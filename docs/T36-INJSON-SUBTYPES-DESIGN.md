@@ -1213,3 +1213,93 @@ the composite's outputs bean (`runMade`) beside its bean (`runRecorded`). Nothin
 first element's outputs bean (nothing, for `when` "otherwise", when the composite held no element); `answer` takes the composite's outputs bean (`runMade`) beside its bean (`runRecorded`); a variable the
 composite does not share is refused by name ("no output of"). Tested against the fixture's composite, which shares an `xsd:int` output given as the constant `-1`.
 
+
+## 15. Part G — structured values: decimals, dates, records and lists of records (T49; proposed 2026-12-08)
+
+**Experimental**, as the rest of T36.
+
+### 15.1 Why
+
+An application whose requests are typed bodies (a JSON API whose bodies are the request and reply classes of §12) needs
+values that §4 cannot type: an amount that must not lose a cent (`xsd:double` does), a calendar date, and a list of lines,
+each a small record of its own (product, quantity, unit price). Today such a list is a `json` value: a `String` in the
+typed bean, in the request class and in the reply class, which the application parses and checks by hand.
+
+### 15.2 What the compiler does today (read 2026-12-08)
+
+- **Where a value's type becomes a field.** `CompilerUtil.getPastClassForType` maps the declared `@type` of an in-JSON
+  value to a PAST class: `xsd:int`, `xsd:long`, `xsd:string`, `xsd:boolean`, `xsd:float`, `xsd:double`; `xsd:dateTime`,
+  `xsd:date` and `json` are `String`. `InJsonSplitter.TYPES` is the closed set of types an in-JSON value may declare.
+  `CompilerSubtype.values` builds each value of a subtype with that type, and `generateRequestOrReply` gives the request
+  and reply classes one public field per value, "of the type it has in the typed bean" (§12.4).
+- **Where in-JSON values sit.** In the carrier, a text variable holding a JSON object (§4). The typed bean's conversions
+  (§5.3) read and write it through the runtime class `JsonText` (Java; ports in Python and JavaScript): a `json` value is
+  kept in the carrier as the JSON it is (nested), and read back as its text (`getJson`).
+- **T41's flows** (§14) give the request's values to a record by name (`asked`), or as text (`text`): they see a value's
+  type only through the typed bean's field.
+- **The languages.** Request and reply classes are PAST classes, emitted in Java, Python, JavaScript and Rust (fields,
+  `into` and `of`).
+
+### 15.3 Proposal
+
+**H1. Two new scalar types**, for in-JSON values only (an ordinary variable's types are unchanged):
+
+| declared | typed bean, request, reply (Java) | in the carrier | Python, JavaScript | Rust |
+|---|---|---|---|---|
+| `xsd:decimal` (new) | `java.math.BigDecimal` | a JSON string, plain digits, no exponent (`"12.50"`) | `str` / `string` | `String` |
+| `xsd:date` (changed) | `java.time.LocalDate` | a JSON string, ISO 8601 (`"2026-12-08"`) | `str` / `string` | `String` |
+
+A decimal is a JSON string in the carrier, not a number: `JsonText` reads every number as a `Long` or a `Double`, and a
+`Double` loses the cents a decimal is for. Reading accepts a string or a number (a number is read through its text).
+`xsd:date` is today a `String`; no in-JSON value of the applications declares it (checked: none), so the change alters no
+generated code of theirs, but it is a change of the declared meaning, stated here.
+
+**H2. Records.** A catalogue declares record types once, in a new section `records` of the catalogue (beside `templates`):
+
+```json
+"records": [
+  { "name": "Line", "package": "com.example.flows",
+    "fields": {
+      "product":   { "@type": "xsd:string",  "@documentation": "The product's reference", "@input": "compulsory" },
+      "quantity":  { "@type": "xsd:decimal", "@documentation": "How many",                "@input": "compulsory" },
+      "unitPrice": { "@type": "xsd:decimal", "@documentation": "The price of one",        "@input": "optional" } } }
+]
+```
+
+A field's `@type` is one of the in-JSON scalar types of H1, or another record by name (no cycle). Generated: one PAST
+class per record, public fields in the declared order, and two conversions through `JsonText`, `toJson()` (an ordered map,
+the declared fields first) and static `fromJson(map)`; an absent compulsory field is refused by name in `fromJson`.
+
+**H3. A record or a list of records as a value.** An in-JSON value declares `"@type": "json"` and, new, `"@record":
+"Line"`, with `"@list": true` for a list. Its field in the typed bean, the request and the reply is then `Line` or
+`List<Line>`; in the carrier it is the nested JSON object or array, as a `json` value is today. Without `@record`, a `json`
+value is what it was: a `String`.
+
+**H4. The classes stay PAST classes with public fields, not Java records.** The plan that asked for this work proposed
+Java records with Jackson annotations. Proposed instead: the request, reply and record classes keep the form of §12.4,
+public fields and a no-argument constructor, which every JSON library of the four languages reads and writes as they are,
+and which `into` and `of` need (they assign fields). What the annotations would have said is the application's reader's
+configuration: unknown properties refused, nulls left out, `BigDecimal` for decimals, `LocalDate` as ISO text (in
+Jackson: `FAIL_ON_UNKNOWN_PROPERTIES`, `NON_NULL`, the `java.time` module). Nothing generated depends on Jackson.
+
+**H5. The languages.** Java: everything above. Python and JavaScript: the record classes and their conversions are
+emitted; decimals and dates are strings there (H1). Rust: the record classes' fields; the conversions marked `NotInRust`,
+as the typed bean's are (R4).
+
+### 15.4 Old declarations unchanged
+
+A catalogue without `records`, `xsd:decimal`, `@record` or an in-JSON `xsd:date` generates exactly what it did. The test:
+the compiler's tests, unchanged, and the applications' libraries generated with and without the change, compared file by
+file.
+
+### 15.5 The test of part G
+
+A fixture catalogue with a record `Line` (a string, two decimals), a subtype carrying a list of `Line`, a decimal and a
+date as request values: the classes generated; a request read from JSON, copied `into` the typed bean, turned into the
+general bean (the carrier's text checked: the decimal as `"12.50"`, the date ISO, the list nested), read back with
+`fromGeneral` and `of` to an equal request; a missing compulsory field of a line refused by name.
+
+### 15.6 Not verified
+
+Everything: this section is a proposal. In particular, how the Python and JavaScript emitters write a `List<Line>` field
+and its conversion (a loop over the list) has not been tried.

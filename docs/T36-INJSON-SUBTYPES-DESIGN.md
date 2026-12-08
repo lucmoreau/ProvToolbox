@@ -1214,7 +1214,7 @@ first element's outputs bean (nothing, for `when` "otherwise", when the composit
 composite does not share is refused by name ("no output of"). Tested against the fixture's composite, which shares an `xsd:int` output given as the constant `-1`.
 
 
-## 15. Part G — structured values: decimals, dates, records and lists of records (T49; proposed 2026-12-08)
+## 15. Part G — structured values: decimals, dates, records and lists of records (T49; proposed and built 2026-12-08)
 
 **Experimental**, as the rest of T36.
 
@@ -1299,7 +1299,32 @@ date as request values: the classes generated; a request read from JSON, copied 
 general bean (the carrier's text checked: the decimal as `"12.50"`, the date ISO, the list nested), read back with
 `fromGeneral` and `of` to an equal request; a missing compulsory field of a line refused by name.
 
-### 15.6 Not verified
+### 15.6 Built (2026-12-08, branch `claude/fp-p1c-structured-values`)
 
-Everything: this section is a proposal. In particular, how the Python and JavaScript emitters write a `List<Line>` field
-and its conversion (a loop over the list) has not been tried.
+H1 to H5 as proposed, H4 included (public-field classes, no Java records, no Jackson annotation).
+
+- **The declarations.** `xsd:decimal` in the bindings schema's types; `@record` and `@list` on a value (bindings schema,
+  `AttributeDescriptor`, `InJsonValue`); `records` in the catalogue (`RecordConfig`, the catalogue schema's
+  `RecordDescriptor`). The splitter refuses `@record` on a type other than `json`, an empty `@record`, and `@list` without
+  `@record`. The catalogue's records are checked once, before anything is generated (`CompilerRecord.setRecords`): a name
+  and a package each, names unique, each field of a known type, each `@record` a record of the catalogue, no record
+  containing itself; an in-JSON value naming an unknown record is refused when its typed bean is generated.
+- **What is generated.** `CompilerRecord`: per record, a PAST class with its fields and `toJson`, `fromJson`, `toJsonList`,
+  `fromJsonList` (all through `JsonText`); in Rust its fields only. The typed bean's, request's and reply's field of a record
+  value is the record, of a list value `List<Record>`, of a decimal `BigDecimal`, of a date `LocalDate`. A typed bean that
+  carries a record has its fields only in Rust. The subtype's JSON schema gives a record value the type `object`, a list
+  `array`, and says which record (the record's own fields are not described in the schema).
+- **The runtime.** `JsonText` gains `getDecimal`, `decimal`, `getDate`, `date`, `getObject`, `getList`, `element`, `newList`
+  (Java, the jsweet candy, Python); the Rust runtime gains `get_decimal`, `decimal`, `get_date`, `date`.
+- **An ordinary variable** declared `xsd:decimal` is a text, as `xsd:date` is (its type unchanged for the beans and SQL).
+- **The tests.** `T49StructuredValuesTest` (§15.5: the classes generated, a request read with Jackson, copied into the
+  typed bean, written into the carrier and read back equal; the refusals; a catalogue whose record no value names adds only
+  the record's class; Python generated). The compiler's tests otherwise unchanged, but one: `T36InJsonTest` used
+  `xsd:decimal` as its example of an unknown type, now `xsd:duration`.
+
+### 15.7 Not verified
+
+- The Python and JavaScript record classes and conversions are generated, not run; the JavaScript ones are not looked at.
+- The Rust request and reply classes with a `List<Line>` field are not compiled by cargo.
+- A record whose field is another record (or a list of records) is generated, not run.
+- A JAX-RS resource taking a generated request class: ProvToolbox's compiler has no JAX-RS dependency; to be tried in an application.

@@ -128,7 +128,7 @@ public class T36InJsonTest extends TestCase {
         refused("carrier is a node", "[[{\"@type\":\"xsd:int\",\"@inJson\":\"order\"}]]", "carrier order is a node");
         refused("on a node", "[{\"@id\":\"ex:*\",\"@inJson\":\"customer_hash\"}]", "not a node");
         refused("no type", "[[{\"@inJson\":\"customer_hash\"}]]", "@type");
-        refused("unknown type", "[[{\"@type\":\"xsd:decimal\",\"@inJson\":\"customer_hash\"}]]", "xsd:decimal");
+        refused("unknown type", "[[{\"@type\":\"xsd:duration\",\"@inJson\":\"customer_hash\"}]]", "xsd:duration");   // T49: xsd:decimal is now a type
         refused("empty carrier", "[[{\"@type\":\"xsd:int\",\"@inJson\":\" \"}]]", "@inJson is empty");
         refused("key without carrier", "[[{\"@type\":\"xsd:int\",\"@inJson.key\":\"k\"}]]", "@inJson.key without @inJson");
         refused("empty key", "[[{\"@type\":\"xsd:int\",\"@inJson\":\"customer_hash\",\"@inJson.key\":\"\"}]]", "@inJson.key is empty");

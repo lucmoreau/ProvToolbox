@@ -235,6 +235,7 @@ public class Python implements Emitter<StringBuilder> {
             case "past.lang.Float" -> "float";
             case "past.lang.Boolean" -> "bool";
             case "past.lang.Double" -> "float";
+            case "past.lang.Decimal", "past.lang.Date" -> "str";   // T49 (H1): text in Python
             default -> imprt.substring(imprt.lastIndexOf('.') + 1);
         };
     }

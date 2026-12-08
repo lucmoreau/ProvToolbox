@@ -50,6 +50,12 @@ records (an order's lines). Today these are `xsd:double` and `json` strings in t
 classes. Design: `docs/T36-INJSON-SUBTYPES-DESIGN.md` §15 (Part G), proposals H1–H5. **Done when**: the compiler's tests
 green; the applications' libraries generated identically without the new declarations; the test of §15.5 green.
 
+**Built 2026-12-08** on `claude/fp-p1c-structured-values` (design §15.6, what is not verified §15.7): the compiler's 294 tests
+green (`T49StructuredValuesTest` new; `T36InJsonTest`'s example of an unknown type changed from `xsd:decimal` to
+`xsd:duration`). The first application's library (4,532 files) generated with the compiler before and after the change:
+identical, but for the generator's own line numbers in comments, timestamps, and the key order of one JSON schema, which
+differs between two runs of the compiler before the change too. Not released: the version is unchanged.
+
 ---
 
 ### ⬜ T48: The python tests of the template library fail

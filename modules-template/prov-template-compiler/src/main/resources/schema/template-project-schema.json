@@ -197,6 +197,37 @@
                 }
             ]
         },
+        "RecordDescriptor": {
+            "description": "EXPERIMENTAL (T49). A record type: its name, the package of its generated class, its fields in order.",
+            "type": "object",
+            "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "package": { "type": "string", "minLength": 1 },
+                "documentation": { "type": "string" },
+                "fields": {
+                    "type": "object",
+                    "minProperties": 1,
+                    "patternProperties": {
+                        "^(.*)$": { "$ref": "#/definitions/RecordFieldDescriptor" }
+                    }
+                }
+            },
+            "required": ["name", "package", "fields"],
+            "additionalProperties": false
+        },
+        "RecordFieldDescriptor": {
+            "description": "EXPERIMENTAL (T49). A field of a record: an in-JSON scalar type, or json with @record (and @list for a list of records).",
+            "type": "object",
+            "properties": {
+                "@type": { "type": "string", "enum": ["xsd:string", "xsd:int", "xsd:long", "xsd:float", "xsd:double", "xsd:boolean", "xsd:dateTime", "xsd:date", "xsd:decimal", "json"] },
+                "@documentation": { "type": "string" },
+                "@input": { "type": "string", "enum": ["compulsory", "optional"] },
+                "@record": { "type": "string", "minLength": 1 },
+                "@list": { "type": "boolean" }
+            },
+            "required": ["@type"],
+            "additionalProperties": false
+        },
         "TableDescriptor": {
             "type": "object",
             "properties": {
@@ -333,6 +364,13 @@
                 "^(.*)$": {
                     "$ref": "#/definitions/TableDescriptor"
                 }
+            }
+        },
+        "records": {
+            "description": "EXPERIMENTAL (T49, may change without notice). Record types, named by the @record of in-JSON values: a class is generated for each.",
+            "type": "array",
+            "items": {
+                "$ref": "#/definitions/RecordDescriptor"
             }
         },
         "past-generators": {

@@ -278,6 +278,64 @@ class JsonText:
     def getFloat(m, key):
         return JsonText.getDouble(m, key)
 
+    # T49 (H1): decimals and dates are text in Python, as the carrier keeps them (a decimal as plain digits, a date ISO 8601)
+    @staticmethod
+    def getDecimal(m, key):
+        v = m.get(key)
+        if v is None:
+            return None
+        if isinstance(v, str):
+            return v
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise _not_a(key, "a decimal")
+        return JsonText.text(v)
+
+    @staticmethod
+    def decimal(value):
+        return value
+
+    @staticmethod
+    def getDate(m, key):
+        v = m.get(key)
+        if v is None:
+            return None
+        if not isinstance(v, str):
+            raise _not_a(key, "a date")
+        return v
+
+    @staticmethod
+    def date(value):
+        return value
+
+    # T49 (H2, H3): a record is an object member, a list of records a list member
+    @staticmethod
+    def getObject(m, key):
+        v = m.get(key)
+        if v is None:
+            return None
+        if not isinstance(v, dict):
+            raise _not_a(key, "an object")
+        return v
+
+    @staticmethod
+    def getList(m, key):
+        v = m.get(key)
+        if v is None:
+            return None
+        if not isinstance(v, list):
+            raise _not_a(key, "a list")
+        return v
+
+    @staticmethod
+    def element(v, where):
+        if not isinstance(v, dict):
+            raise ValueError("T49: " + where + ": an element is not an object")
+        return v
+
+    @staticmethod
+    def newList():
+        return []
+
     @staticmethod
     def same(actual, constant):
         """Whether a value is a constant: equal, numbers by value; a boolean is not a number."""

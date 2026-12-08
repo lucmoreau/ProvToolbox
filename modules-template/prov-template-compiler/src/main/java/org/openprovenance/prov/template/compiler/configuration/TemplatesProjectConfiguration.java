@@ -89,5 +89,9 @@ public class TemplatesProjectConfiguration {
     @JsonProperty("sql.tables")
     public Map<String,Map<String,String>> sqlTables;
 
+    /** T49 (H2): the catalogue's record types, named by the {@code @record} of in-JSON values. Experimental. */
+    @JsonProperty("records")
+    public RecordConfig [] records;
+
 
 }

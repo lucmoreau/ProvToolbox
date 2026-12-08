@@ -518,7 +518,7 @@ public class FlowModel {
         }
         for (Map.Entry<String, List<InJsonValue>> e : CompilerSubtype.carried(schema, st).entrySet()) {
             for (InJsonValue v : e.getValue()) {
-                res.put(v.getName(), new Field(v.getName(), v.getType(), compilerUtil.getPastClassForType(v.getType()),
+                res.put(v.getName(), new Field(v.getName(), v.getType(), compilerSubtype.inJsonType(v),
                         SubtypeTemplateCompilerConfig.REQUIRED.equals(st.carries.get(v.getName())), v.getPerformative(), e.getKey(), v.getDocumentation()));
             }
             String other = CompilerSubtype.otherKeysField(e.getKey());
@@ -1061,7 +1061,7 @@ public class FlowModel {
         if (from.isOtherKeys() || to.isOtherKeys()) return from.isOtherKeys() && to.isOtherKeys() && as == null;
         if (as == null) return from.isNode() == to.isNode() && String.valueOf(from.past).equals(String.valueOf(to.past));
         if (!"text".equals(as)) return false;
-        return !to.isNode() && "xsd:string".equals(to.declared) && !from.isNode() && Set.of("xsd:int", "xsd:long", "xsd:float", "xsd:double", "xsd:boolean").contains(from.declared);
+        return !to.isNode() && "xsd:string".equals(to.declared) && !from.isNode() && Set.of("xsd:int", "xsd:long", "xsd:float", "xsd:double", "xsd:boolean", "xsd:decimal", "xsd:date").contains(from.declared);   // T49: a decimal and a date have a text too
     }
 
     /** The type of the value a node's field holds: its {@code @type}, else a text. */

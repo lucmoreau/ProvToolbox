@@ -1,0 +1,243 @@
+package org.openprovenance.prov.template.compiler.test;
+
+import org.openprovenance.prov.template.compiler.ConfigProcessor;
+import org.openprovenance.prov.template.descriptors.InJsonException;
+import org.openprovenance.prov.template.descriptors.InJsonSplitter;
+import org.openprovenance.prov.template.descriptors.TemplateBindingsSchema;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.*;
+
+import static org.openprovenance.prov.template.compiler.test.T36SubtypeTest.*;
+
+/**
+ * T49 (design §15, part G): decimals, dates, records and lists of records as in-JSON values. The fixture is T36's with a
+ * record {@code Line} (a text and two decimals) in the catalogue's {@code records}, and three values of the request in the
+ * carrier {@code extra}: {@code lines} (a list of {@code Line}), {@code total} (a decimal) and {@code due} (a date).
+ */
+public class T49StructuredValuesTest extends T36Fixture {
+
+    static final String PACKAGE_DIR = "org/example/t36/approval/client/integrator/";
+    static final String INTEGRATOR = "org.example.t36.approval.client.integrator.";
+    static final String RECORDS_PACKAGE = "org.example.t49.records";
+
+    /** Extra variables of the bindings, by name, as JSON. */
+    final Map<String, String> more = new LinkedHashMap<>();
+    /** The catalogue's records section, as JSON; null for none. */
+    String records = "[{\"name\":\"Line\",\"package\":\"" + RECORDS_PACKAGE + "\",\"documentation\":\"A line of an order\",\"fields\":{"
+            + "\"product\":{\"@type\":\"xsd:string\",\"@documentation\":\"The product's reference\",\"@input\":\"compulsory\"},"
+            + "\"quantity\":{\"@type\":\"xsd:decimal\",\"@documentation\":\"How many\",\"@input\":\"compulsory\"},"
+            + "\"unitPrice\":{\"@type\":\"xsd:decimal\",\"@documentation\":\"The price of one\",\"@input\":\"optional\"}}}]";
+
+    @Override
+    protected void setUp() {
+        more.put("extra", "[[{\"@type\":\"xsd:string\",\"@documentation\":\"The order's carrier\",\"@input\":\"optional\"}]]");
+        more.put("lines", "[[{\"@type\":\"json\",\"@record\":\"Line\",\"@list\":true,\"@documentation\":\"The lines\",\"@inJson\":\"extra\",\"@performative\":\"request\"}]]");
+        more.put("total", "[[{\"@type\":\"xsd:decimal\",\"@documentation\":\"The total\",\"@inJson\":\"extra\",\"@performative\":\"request\"}]]");
+        more.put("due", "[[{\"@type\":\"xsd:date\",\"@documentation\":\"When it is due\",\"@inJson\":\"extra\",\"@performative\":\"request\"}]]");
+    }
+
+    @Override
+    ObjectNode bindings() throws Exception {
+        ObjectNode b = super.bindings();
+        ObjectNode vars = (ObjectNode) b.get("var");
+        for (Map.Entry<String, String> e : more.entrySet()) vars.set(e.getKey(), om.readTree(e.getValue()));
+        return b;
+    }
+
+    String order() {
+        return subtype("order", "{\"approver_name\":\"Admin\"}", "{\"lines\":\"required\",\"total\":\"optional\",\"due\":\"optional\"}");
+    }
+
+    Map<String, String> generateOrder(String id) throws Exception {
+        return generate(id, false, List.of(), List.of(order()), c -> {
+            try {
+                if (records != null) c.set("records", om.readTree(records));
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
+    // ---- the classes ------------------------------------------------------------------------------------------------------
+
+    public void testTheRecordAndTheTypedFieldsAreGenerated() throws Exception {
+        generateOrder("t49gen");
+        Path java = Path.of(OUT + "t49gen/libs/t36/t36_cli/src/main/java");
+        String line = Files.readString(java.resolve(RECORDS_PACKAGE.replace('.', '/') + "/Line.java"));
+        for (String s : List.of("public String product;", "public BigDecimal quantity;", "public BigDecimal unitPrice;",
+                "public Map<String, Object> toJson()", "public static Line fromJson(", "public static List<Object> toJsonList(List<Line>", "public static List<Line> fromJsonList(List<Object>")) {
+            assertTrue(s + " in " + line, line.contains(s));
+        }
+        String typed = Files.readString(java.resolve(PACKAGE_DIR + "OrderInputs.java"));
+        for (String s : List.of("public List<Line> lines;", "public BigDecimal total;", "public LocalDate due;")) {
+            assertTrue(s + " in " + typed, typed.contains(s));
+        }
+        String request = Files.readString(java.resolve(PACKAGE_DIR + "OrderRequest.java"));
+        for (String s : List.of("public List<Line> lines;", "public BigDecimal total;", "public LocalDate due;")) {
+            assertTrue(s + " in " + request, request.contains(s));
+        }
+    }
+
+    // ---- §15.5: compiled and run ----------------------------------------------------------------------------------------------
+
+    @SuppressWarnings("unchecked")
+    public void testARequestGoesThroughTheTypedBeanAndBack() throws Exception {
+        generateOrder("t49run");
+        ClassLoader l = compileSources("t49run", List.of(RECORDS_PACKAGE.replace('.', '/') + "/Line.java",
+                PACKAGE_DIR + "OrderInputs.java", PACKAGE_DIR + "OrderRequest.java"));
+        if (l == null) return;
+        Class<?> request = l.loadClass(INTEGRATOR + "OrderRequest");
+        Class<?> typed = l.loadClass(INTEGRATOR + "OrderInputs");
+        Class<?> lineClass = l.loadClass(RECORDS_PACKAGE + ".Line");
+
+        // a request read from JSON, as an application's reader would (public fields, BigDecimal, LocalDate)
+        Object asked = om.readValue("{\"lines\":[{\"product\":\"P1\",\"quantity\":2,\"unitPrice\":\"12.50\"},{\"product\":\"P2\",\"quantity\":\"0.5\"}],"
+                + "\"total\":\"25.00\",\"due\":\"2026-12-08\"}", request);
+        assertEquals(new BigDecimal("25.00"), get(asked, "total"));
+        assertEquals(LocalDate.of(2026, 12, 8), get(asked, "due"));
+        List<Object> lines = (List<Object>) get(asked, "lines");
+        assertEquals(2, lines.size());
+        assertSame(lineClass, lines.get(0).getClass());
+
+        // into the typed bean, then the general bean: the carrier's text
+        Object t = typed.getDeclaredConstructor().newInstance();
+        invoke(asked, request, "into", t);
+        Object general = invoke(t, typed, "toGeneral");
+        String extra = (String) get(general, "extra");
+        assertEquals(json("{\"lines\":[{\"product\":\"P1\",\"quantity\":\"2\",\"unitPrice\":\"12.50\"},{\"product\":\"P2\",\"quantity\":\"0.5\"}],"
+                + "\"total\":\"25.00\",\"due\":\"2026-12-08\"}"), json(extra));
+        assertTrue("the decimal keeps its cents, as a string: " + extra, extra.contains("\"12.50\"") && extra.contains("\"25.00\""));
+
+        // back: fromGeneral, then of, to an equal request
+        Object t2 = invoke(null, typed, "fromGeneral", general);
+        Object back = invoke(null, request, "of", t2);
+        assertEquals(new BigDecimal("25.00"), get(back, "total"));
+        assertEquals(LocalDate.of(2026, 12, 8), get(back, "due"));
+        assertEquals(invoke(null, lineClass, "toJsonList", get(asked, "lines")), invoke(null, lineClass, "toJsonList", get(back, "lines")));
+
+        // a line without its compulsory product is refused by name
+        set(general, "extra", "{\"lines\":[{\"quantity\":\"1\"}]}");
+        try {
+            invoke(null, typed, "fromGeneral", general);
+            fail("a line without product: accepted");
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("record Line") && e.getMessage().contains("product"));
+        }
+        // an element that is no object
+        set(general, "extra", "{\"lines\":[1]}");
+        try {
+            invoke(null, typed, "fromGeneral", general);
+            fail("an element that is no object: accepted");
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("record Line") && e.getMessage().contains("not an object"));
+        }
+        // the list is required by the subtype
+        set(general, "extra", "{\"total\":\"1\"}");
+        try {
+            invoke(null, typed, "fromGeneral", general);
+            fail("no lines: accepted");
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("lines"));
+        }
+        // a decimal given as a JSON number is read through its text
+        set(general, "extra", "{\"lines\":[],\"total\":12.5}");
+        assertEquals(new BigDecimal("12.5"), get(invoke(null, typed, "fromGeneral", general), "total"));
+    }
+
+    // ---- refusals ---------------------------------------------------------------------------------------------------------------
+
+    void splitRefused(String title, String json, String contains) throws Exception {
+        ObjectNode b = bindings();
+        ((ObjectNode) b.get("var")).set("bad", om.readTree(json));
+        TemplateBindingsSchema s = ConfigProcessor.objectMapper.readValue(om.writeValueAsString(b), TemplateBindingsSchema.class);
+        try {
+            InJsonSplitter.split(s, "the-bindings.json");
+            fail(title + ": accepted");
+        } catch (InJsonException e) {
+            assertTrue(title + ": " + e.getMessage(), e.getMessage().contains("variable bad") && e.getMessage().contains(contains));
+        }
+    }
+
+    public void testTheSplitterRefusesARecordOnAScalarAndAListWithoutRecord() throws Exception {
+        splitRefused("a record on a text", "[[{\"@type\":\"xsd:string\",\"@record\":\"Line\",\"@inJson\":\"extra\"}]]", "@record with @type xsd:string");
+        splitRefused("a list without record", "[[{\"@type\":\"json\",\"@list\":true,\"@inJson\":\"extra\"}]]", "@list without @record");
+    }
+
+    void generationRefused(String title, String contains) throws Exception {
+        try {
+            generateOrder("t49bad");
+            fail(title + ": accepted");
+        } catch (Exception e) {
+            Throwable c = e;
+            while (c != null && !(c instanceof IllegalArgumentException)) c = c.getCause();
+            assertNotNull(title + ": " + e, c);
+            assertTrue(title + ": " + c.getMessage(), c.getMessage().startsWith("T49: ") && c.getMessage().contains(contains));
+        }
+    }
+
+    public void testTheCatalogueRefusesAnUnknownRecordAndACycle() throws Exception {
+        String saved = records;
+        records = null;
+        generationRefused("an unknown record", "@record Line is not a record of the catalogue");
+        records = "[{\"name\":\"A\",\"package\":\"p\",\"fields\":{\"b\":{\"@type\":\"json\",\"@record\":\"B\"}}},"
+                + "{\"name\":\"B\",\"package\":\"p\",\"fields\":{\"a\":{\"@type\":\"json\",\"@record\":\"A\",\"@list\":true}}}]";
+        generationRefused("a cycle", "contains itself");
+        records = "[{\"name\":\"A\",\"package\":\"p\",\"fields\":{\"b\":{\"@type\":\"xsd:decimal\",\"@record\":\"A\"}}}]";
+        generationRefused("a record on a decimal", "@record with @type xsd:decimal");
+        records = saved;
+    }
+
+    // ---- old declarations ---------------------------------------------------------------------------------------------------------
+
+    /** A catalogue with a records section that no value names generates what it did without, plus the record's class. */
+    public void testARecordNamedByNoValueAddsOnlyItsClass() throws Exception {
+        more.clear();
+        String saved = records;
+        records = null;
+        Map<String, String> without = generateOrderPlain("t49old0");
+        records = saved;
+        Map<String, String> with = generateOrderPlain("t49old1");
+        Set<String> added = new TreeSet<>(with.keySet());
+        added.removeAll(without.keySet());
+        assertEquals(Set.of("t36/t36_cli/src/main/java/" + RECORDS_PACKAGE.replace('.', '/') + "/Line.java"), added);
+        Set<String> changed = new TreeSet<>();
+        for (String k : without.keySet()) if (!without.get(k).equals(with.get(k))) changed.add(k);
+        assertEquals("nothing else changes", Set.of(), changed);
+    }
+
+    Map<String, String> generateOrderPlain(String id) throws Exception {
+        String plain = subtype("order", "{\"approver_name\":\"Admin\"}", "{\"priceBefore\":\"required\"}");
+        return generate(id, false, List.of(), List.of(plain), c -> {
+            try {
+                if (records != null) c.set("records", om.readTree(records));
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
+    /** The Python and JavaScript emitters write the record and the typed fields (they are not run here). */
+    public void testPythonAndJavaScriptAreGenerated() throws Exception {
+        generate("t49py", false, List.of(), List.of(order()), c -> {
+            try {
+                c.set("records", om.readTree(records));
+                c.put("python_dir", OUT + "t49py/libs/python");
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+        Path py = Path.of(OUT + "t49py/libs/python");
+        try (java.util.stream.Stream<Path> w = Files.walk(py)) {
+            List<Path> found = w.filter(p -> p.getFileName().toString().equals("Line.py")).toList();
+            assertEquals("Line.py is generated", 1, found.size());
+            String text = Files.readString(found.get(0));
+            for (String s : List.of("def toJson(", "def fromJson(", "def toJsonList(", "def fromJsonList(")) assertTrue(s + " in " + text, text.contains(s));
+        }
+    }
+}

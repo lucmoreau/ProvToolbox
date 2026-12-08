@@ -763,6 +763,8 @@ public class Poet implements Emitter<TypeSpec> {
                     case "String" ->  { return ClassName.get(String.class); }
                     case "Integer" ->  { return ClassName.get(Integer.class); }
                     case "Double" ->  { return ClassName.get(Double.class); }
+                    case "Decimal" ->  { return ClassName.get(java.math.BigDecimal.class); }   // T49 (H1)
+                    case "Date" ->  { return ClassName.get(java.time.LocalDate.class); }       // T49 (H1)
                     case "Long" ->  { return ClassName.get(Long.class); }
                     case "bool" ->  { return TypeName.get(boolean.class); }
                     case "Boolean" ->  { return ClassName.get(Boolean.class); }

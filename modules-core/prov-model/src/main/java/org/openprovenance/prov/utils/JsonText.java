@@ -61,6 +61,8 @@ public final class JsonText {
     public static String text(Object value) {
         if (value == null) return null;
         if (value instanceof String) return (String) value;
+        if (value instanceof BigDecimal) return ((BigDecimal) value).toPlainString();   // T49 (H1)
+        if (value instanceof java.time.LocalDate) return value.toString();               // T49 (H1)
         if (value instanceof Double || value instanceof Float) return plain(toText(value));
         if (value instanceof Number || value instanceof Boolean) return toText(value);
         throw new IllegalArgumentException("T36: a value of that kind has no text");
@@ -482,6 +484,75 @@ public final class JsonText {
         if (v == null) return null;
         if (!(v instanceof Number)) throw notA(key, "a number", v);
         return ((Number) v).floatValue();
+    }
+
+    /**
+     * T49 (H1): an {@code xsd:decimal} member. The carrier keeps a decimal as a JSON string of plain digits, so that it keeps
+     * every digit; a JSON number is read through its text too. Absent (or null) is null.
+     */
+    public static BigDecimal getDecimal(Map<String, Object> m, String key) {
+        Object v = m.get(key);
+        if (v == null) return null;
+        try {
+            if (v instanceof String) return new BigDecimal((String) v);
+            if (v instanceof Long) return BigDecimal.valueOf((Long) v);
+            if (v instanceof Number) return new BigDecimal(plain(toText(v)));
+        } catch (NumberFormatException e) {
+            throw notA(key, "a decimal", v);
+        }
+        throw notA(key, "a decimal", v);
+    }
+
+    /** T49 (H1): the text the carrier keeps for a decimal: plain digits, no exponent ({@code 12.50}, {@code 1000000}). Null is null. */
+    public static String decimal(BigDecimal value) {
+        return value == null ? null : value.toPlainString();
+    }
+
+    /** T49 (H1): an {@code xsd:date} member, ISO 8601 ({@code 2026-12-08}). Absent (or null) is null. */
+    public static java.time.LocalDate getDate(Map<String, Object> m, String key) {
+        Object v = m.get(key);
+        if (v == null) return null;
+        if (!(v instanceof String)) throw notA(key, "a date", v);
+        try {
+            return java.time.LocalDate.parse((String) v);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw notA(key, "a date (yyyy-mm-dd)", v);
+        }
+    }
+
+    /** T49 (H1): the text the carrier keeps for a date, ISO 8601. Null is null. */
+    public static String date(java.time.LocalDate value) {
+        return value == null ? null : value.toString();
+    }
+
+    /** T49 (H2, H3): an object member (a record), as the map it was read as. Absent (or null) is null. */
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> getObject(Map<String, Object> m, String key) {
+        Object v = m.get(key);
+        if (v == null) return null;
+        if (!(v instanceof Map)) throw notA(key, "an object", v);
+        return (Map<String, Object>) v;
+    }
+
+    /** T49 (H3): a list member (a list of records), as the list it was read as. Absent (or null) is null. */
+    @SuppressWarnings("unchecked")
+    public static List<Object> getList(Map<String, Object> m, String key) {
+        Object v = m.get(key);
+        if (v == null) return null;
+        if (!(v instanceof List)) throw notA(key, "a list", v);
+        return (List<Object>) v;
+    }
+
+    /** T49 (H3): an element of a list of records, as the object it must be. */
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> element(Object v, String where) {
+        if (!(v instanceof Map)) throw new IllegalArgumentException("T49: " + where + ": an element is not an object");
+        return (Map<String, Object>) v;
+    }
+
+    /** T49 (H3): a new empty list, to which the generated code adds the objects of a list of records. */
+    public static List<Object> newList() {
+        return new ArrayList<>();
     }
 
     private static IllegalArgumentException notA(String key, String what, Object v) {

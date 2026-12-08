@@ -311,10 +311,15 @@ public class CompilerJsonSchema {
         Map<String, Object> atype = new HashMap<>();
         atype.put(get$id(), id);
         atype.put("title", title(v.getName()));
-        final String jsonType = convertToJsonType(compilerUtil.getJavaTypeForDeclaredType(Map.of(v.getName(), List.of(wrapInJson(v))), v.getName()).getName());
+        // T49 (H3): a record is an object, a list of records an array; a decimal and a date are strings (H1)
+        final String jsonType = v.getRecord() != null ? (v.isList() ? "array" : "object")
+                : convertToJsonType(compilerUtil.getJavaTypeForDeclaredType(Map.of(v.getName(), List.of(wrapInJson(v))), v.getName()).getName());
         atype.put("type", jsonType);
         boolean required = SubtypeTemplateCompilerConfig.REQUIRED.equals(st.carries.get(v.getName()));
-        atype.put("description", (v.getDocumentation() == null ? "" : v.getDocumentation()) + " (" + jsonType + ("json".equals(v.getType()) ? ", JSON text" : "")
+        String kind = v.getRecord() != null ? (v.isList() ? ", a list of the record " : ", the record ") + v.getRecord()
+                : "json".equals(v.getType()) ? ", JSON text"
+                : "xsd:decimal".equals(v.getType()) ? ", a decimal" : "";   // an in-JSON date says nothing more than it did
+        atype.put("description", (v.getDocumentation() == null ? "" : v.getDocumentation()) + " (" + jsonType + kind
                 + "; the key \"" + v.getKey() + "\" of " + carrier + ", " + (required ? "required" : "optional") + ")"
                 + (v.getPerformative() == null ? "" : " [@performative: " + v.getPerformative() + "]"));
         return atype;

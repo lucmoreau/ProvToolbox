@@ -54,6 +54,7 @@ public class CompilerSubtype {
     static final String REFINES = "refines";
 
     private final CompilerUtil compilerUtil;
+    private final CompilerRecord compilerRecord;
     private boolean found = false;
     private final List<Class> generated = new ArrayList<>();
 
@@ -64,6 +65,24 @@ public class CompilerSubtype {
 
     public CompilerSubtype(ProvFactory pFactory) {
         this.compilerUtil = new CompilerUtil(pFactory);
+        this.compilerRecord = new CompilerRecord(pFactory);
+    }
+
+    /** T49 (H2): the catalogue's records, read by {@link ConfigProcessor#checkSubtypes} before anything is generated. */
+    public CompilerRecord getCompilerRecord() {
+        return compilerRecord;
+    }
+
+    /** T49: the PAST type of an in-JSON value: its scalar type (H1), or the record or list of records it is (H3). */
+    TypeName inJsonType(InJsonValue v) {
+        compilerRecord.checkValue("in-JSON value " + v.getName() + " (in " + v.getCarrier() + ")", v.getType(), v.getRecord(), v.getDescriptor().getList());
+        return compilerRecord.typeOf(v.getType(), v.getRecord(), v.isList());
+    }
+
+    /** T49 (H3): whether a value of these is a record or a list of records. */
+    static boolean carriesRecord(Map<String, List<InJsonValue>> carried) {
+        for (List<InJsonValue> values : carried.values()) for (InJsonValue v : values) if (v.getRecord() != null) return true;
+        return false;
     }
 
     /** Whether the catalogue has a subtype: its client project needs the JSON text runtime (prov-model). */
@@ -168,7 +187,7 @@ public class CompilerSubtype {
         }
         for (Map.Entry<String, List<InJsonValue>> e : carried.entrySet()) {
             for (InJsonValue v : e.getValue()) {
-                pastClass.FIELDS(FIELD(v.getName(), compilerUtil.getPastClassForType(v.getType())).MODIFIERS(Modifier.PUBLIC)
+                pastClass.FIELDS(FIELD(v.getName(), inJsonType(v)).MODIFIERS(Modifier.PUBLIC)
                         .COMMENT("$N: $L (in $N as \"$N\", $L)\n", v.getName(), v.getDocumentation() == null ? CompilerBeanGenerator.JAVADOC_NO_DOCUMENTATION : v.getDocumentation(),
                                 e.getKey(), v.getKey(), SubtypeTemplateCompilerConfig.REQUIRED.equals(st.carries.get(v.getName())) ? "required" : "optional"));
             }
@@ -189,8 +208,21 @@ public class CompilerSubtype {
         Supplier<Boolean> pythonGenerator = () -> generatePython(pastClass, packge, locations, stackTraceElement);
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, packge, configs, directory, stackTraceElement, compilerUtil);
         Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, packge, locations, stackTraceElement);
-        Supplier<Boolean> rustGenerator = () -> { writeRustRuntime(locations); return generateRust(pastClass, packge, locations, stackTraceElement); };
+        // T49 (H5): a typed bean that carries a record has its fields only in Rust: the records' conversions are not in Rust
+        Class rustClass = carriesRecord(carried) ? fieldsOnly(pastClass, "Its conversions are not in Rust: it carries a record (T49, H5).\n") : pastClass;
+        Supplier<Boolean> rustGenerator = () -> { writeRustRuntime(locations); return generateRust(rustClass, packge, locations, stackTraceElement); };
         return new SpecificationFile(javaGenerator, pythonGenerator, jsGenerator, rustGenerator);
+    }
+
+    /** A copy of a class with its comments, modifiers, annotations and fields, without its methods. */
+    Class fieldsOnly(Class c, String why) {
+        Class res = compilerUtil.getPastFactory().CLASS(c.name);
+        res.modifiers.addAll(c.modifiers);
+        res.comments.addAll(c.comments);
+        res.annotation.addAll(c.annotation);
+        res.fields.addAll(c.fields);
+        res.COMMENT("$L", why);
+        return res;
     }
 
     /**
@@ -237,8 +269,9 @@ public class CompilerSubtype {
             String map = Constants.GENERATED_VAR_PREFIX + "map_" + carrier;
             m.BODY(DEFINITION(MAP_STRING_OBJECT, VARIABLE(map), METHOD_CALL(JSON_TEXT, "newObject", List.of())));
             for (InJsonValue v : e.getValue()) {
-                Expression value = VARIABLE(v.getName(), org.openprovenance.prov.template.compiler.past.Variable.VariableKind.FIELD_VARIABLE);
-                if ("json".equals(v.getType())) value = METHOD_CALL(JSON_TEXT, "parse", List.of(value));
+                // json parsed; T49: a decimal as plain digits, a date ISO 8601, a record (or list of records) as its JSON
+                Expression value = compilerRecord.toJsonValue(VARIABLE(v.getName(), org.openprovenance.prov.template.compiler.past.Variable.VariableKind.FIELD_VARIABLE),
+                        v.getType(), v.getRecord(), v.isList());
                 m.BODY(IF(BINARY_OP(VARIABLE(v.getName(), org.openprovenance.prov.template.compiler.past.Variable.VariableKind.FIELD_VARIABLE), "!=", Constant.getNull()),
                         List.of(METHOD_CALL(VARIABLE(map), "put", List.of(CONSTANT(v.getKey()), value))), List.of()));
             }
@@ -275,7 +308,7 @@ public class CompilerSubtype {
             m.BODY(DEFINITION(MAP_STRING_OBJECT, VARIABLE(map), METHOD_CALL(JSON_TEXT, "read", List.of(METHOD_CALL(VARIABLE(GENERAL), carrier)))));
             List<Expression> declaredKeys = new ArrayList<>();
             for (InJsonValue v : e.getValue()) {
-                m.BODY(ASSIGNMENT(METHOD_CALL(VARIABLE(TYPED), v.getName()), METHOD_CALL(JSON_TEXT, getter(v.getType()), List.of(VARIABLE(map), CONSTANT(v.getKey())))));
+                m.BODY(ASSIGNMENT(METHOD_CALL(VARIABLE(TYPED), v.getName()), compilerRecord.fromJsonValue(VARIABLE(map), v.getKey(), v.getType(), v.getRecord(), v.isList())));
                 declaredKeys.add(CONSTANT(v.getKey()));
             }
             m.BODY(ASSIGNMENT(METHOD_CALL(VARIABLE(TYPED), otherKeysField(carrier)),
@@ -309,7 +342,9 @@ public class CompilerSubtype {
             case "xsd:float": return "getFloat";
             case "xsd:boolean": return "getBoolean";
             case "json": return "getJson";
-            default: return "getString";   // xsd:string, xsd:date, xsd:dateTime
+            case "xsd:decimal": return "getDecimal";   // T49 (H1)
+            case "xsd:date": return "getDate";         // T49 (H1)
+            default: return "getString";   // xsd:string, xsd:dateTime
         }
     }
 
@@ -368,7 +403,7 @@ public class CompilerSubtype {
         }
         for (Map.Entry<String, List<InJsonValue>> e : carried(schema, st).entrySet()) {
             for (InJsonValue v : e.getValue()) {
-                res.add(new Value(v.getName(), compilerUtil.getPastClassForType(v.getType()), v.getDocumentation(), v.getPerformative(), e.getKey(), v.getKey()));
+                res.add(new Value(v.getName(), inJsonType(v), v.getDocumentation(), v.getPerformative(), e.getKey(), v.getKey()));
             }
         }
         return res;

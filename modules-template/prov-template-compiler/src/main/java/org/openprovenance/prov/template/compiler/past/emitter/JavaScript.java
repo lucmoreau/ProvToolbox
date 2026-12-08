@@ -1309,6 +1309,7 @@ public class JavaScript implements Emitter<StringBuilder> {
             case "past.lang.Float" -> "float";
             case "past.lang.Boolean" -> "bool";
             case "past.lang.Double" -> "float";
+            case "past.lang.Decimal", "past.lang.Date" -> "String";   // T49 (H1): text in JavaScript
             default -> imprt.substring(imprt.lastIndexOf('.') + 1);
         };
     }

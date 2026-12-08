@@ -48,6 +48,16 @@ public class InJsonValue {
         return descriptor.getPerformative();
     }
 
+    /** T49 (H3): the record type of a {@code json} value's content, or null (the value is a JSON text). */
+    public String getRecord() {
+        return descriptor.getRecord();
+    }
+
+    /** T49 (H3): whether the content is a list of {@link #getRecord()}. */
+    public boolean isList() {
+        return Boolean.TRUE.equals(descriptor.getList());
+    }
+
     public InputFieldValue getInput() {
         return descriptor.getInput();
     }

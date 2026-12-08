@@ -401,6 +401,57 @@ public class JsonText {
         return d == null ? null : Float.valueOf((float) d.doubleValue());
     }
 
+    /** T49 (H1): decimals and dates are text in JavaScript, as the carrier keeps them (a decimal as plain digits, a date ISO 8601). */
+    public static String getDecimal(Map<String, Object> m, String key) {
+        Object v = m.get(key);
+        if (v == null) return null;
+        if (v instanceof String) return (String) v;
+        if (v instanceof Number) return text(v);
+        throw notA(key, "a decimal");
+    }
+
+    public static Object decimal(Object value) {
+        return value;
+    }
+
+    public static String getDate(Map<String, Object> m, String key) {
+        Object v = m.get(key);
+        if (v == null) return null;
+        if (!(v instanceof String)) throw notA(key, "a date");
+        return (String) v;
+    }
+
+    public static Object date(Object value) {
+        return value;
+    }
+
+    /** T49 (H2, H3): a record is an object member, a list of records a list member. */
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> getObject(Map<String, Object> m, String key) {
+        Object v = m.get(key);
+        if (v == null) return null;
+        if (!(v instanceof Map)) throw notA(key, "an object");
+        return (Map<String, Object>) v;
+    }
+
+    @SuppressWarnings("unchecked")
+    public static List<Object> getList(Map<String, Object> m, String key) {
+        Object v = m.get(key);
+        if (v == null) return null;
+        if (!(v instanceof List)) throw notA(key, "a list");
+        return (List<Object>) v;
+    }
+
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> element(Object v, String where) {
+        if (!(v instanceof Map)) throw new IllegalArgumentException("T49: " + where + ": an element is not an object");
+        return (Map<String, Object>) v;
+    }
+
+    public static List<Object> newList() {
+        return new ArrayList<>();
+    }
+
     public static boolean same(Object actual, Object constant) {
         if (actual instanceof Number && constant instanceof Number) {
             return ((Number) actual).doubleValue() == ((Number) constant).doubleValue();

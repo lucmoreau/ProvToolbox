@@ -18,7 +18,7 @@
         "XsdType": {
             "$id": "#/definitions/XsdType",
             "type": "string",
-            "enum": ["xsd:string", "xsd:int", "xsd:long", "xsd:float", "xsd:double", "xsd:boolean", "xsd:dateTime", "xsd:date", "json"]
+            "enum": ["xsd:string", "xsd:int", "xsd:long", "xsd:float", "xsd:double", "xsd:boolean", "xsd:dateTime", "xsd:date", "json", "xsd:decimal"]
         },
 
         "lang_string": {
@@ -213,6 +213,15 @@
                     "description": "EXPERIMENTAL (T36, may change without notice). T36 part D: whose content the value is: the caller's (request) or the service's (reply). Absent: the service's own. A subtype gets a request and a reply class from it.",
                     "type": "string",
                     "enum": ["request", "reply"]
+                },
+                "@record" : {
+                    "description": "EXPERIMENTAL (T49, may change without notice). On an in-JSON value of type json: the record (declared in the catalogue's records) the value is, or the type of each element of the list it is with @list",
+                    "type": "string",
+                    "minLength": 1
+                },
+                "@list" : {
+                    "description": "EXPERIMENTAL (T49, may change without notice). With @record: the value is a list of records",
+                    "type": "boolean"
                 }
             },
             "additionalProperties": false

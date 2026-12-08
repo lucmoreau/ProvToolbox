@@ -14,7 +14,7 @@ public class InJsonSplitter {
 
     /** The types a value can be declared with (those {@code CompilerUtil.getPastClassForType} knows). */
     static final Set<String> TYPES = Set.of("xsd:int", "xsd:long", "xsd:string", "xsd:boolean", "xsd:float", "xsd:double",
-                                           "xsd:dateTime", "xsd:date", "json");
+                                           "xsd:dateTime", "xsd:date", "json", "xsd:decimal");   // T49 (H1): xsd:decimal
     /** The types a carrier can have: a text. */
     static final Set<String> CARRIER_TYPES = Set.of("xsd:string", "json");
 
@@ -88,6 +88,15 @@ public class InJsonSplitter {
         }
         if (ad.getType() == null || !TYPES.contains(ad.getType())) {
             throw refusal(origin, schema, name, "its @type " + ad.getType() + " is not one of " + new TreeSet<>(TYPES));
+        }
+        if (ad.getRecord() != null && !"json".equals(ad.getType())) {   // T49 (H3)
+            throw refusal(origin, schema, name, "@record with @type " + ad.getType() + ": a record is the content of a json value");
+        }
+        if (ad.getRecord() != null && ad.getRecord().isBlank()) {
+            throw refusal(origin, schema, name, "@record is empty: it names a record of the catalogue's records");
+        }
+        if (ad.getList() != null && ad.getRecord() == null) {
+            throw refusal(origin, schema, name, "@list without @record: it says the content is a list of records");
         }
         String[] clashing = {
                 ad.getSqlType() == null ? null : "@sql.type",

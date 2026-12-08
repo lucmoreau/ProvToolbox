@@ -440,6 +440,18 @@ public class CompilerUtil {
         throw new UnsupportedOperationException("This exception is never reached");
     }
 
+    /**
+     * T49 (H1): the PAST type of an in-JSON value's declared {@code @type}: {@code xsd:decimal} is a decimal and {@code xsd:date} a date,
+     * where an ordinary variable of those types stays text ({@link #getPastClassForType}).
+     */
+    public ClassName getPastClassForInJsonType(String keyType) {
+        return switch (keyType) {
+            case "xsd:decimal" -> ClassName.DECIMAL;
+            case "xsd:date" -> ClassName.DATE;
+            default -> getPastClassForType(keyType);
+        };
+    }
+
     /** The PAST type of a declared {@code @type} such as {@code xsd:double} (public since T36: typed beans use it for in-JSON values). */
     public ClassName getPastClassForType(String keyType) {
         return switch (keyType) {
@@ -451,6 +463,7 @@ public class CompilerUtil {
             case "xsd:double" -> ClassName.DOUBLE;
             case "xsd:dateTime" -> ClassName.STRING;
             case "xsd:date" -> ClassName.STRING;
+            case "xsd:decimal" -> ClassName.STRING;   // T49: an ordinary variable's decimal is its text (an in-JSON one is a decimal: getPastClassForInJsonType)
             case "json" -> ClassName.STRING;
             default -> throw new UnsupportedOperationException("getPastClassForType " + keyType);
         };
@@ -465,6 +478,7 @@ public class CompilerUtil {
             case "xsd:double" -> Double.class;
             case "xsd:dateTime" -> String.class;
             case "xsd:date" -> String.class;
+            case "xsd:decimal" -> String.class;   // T49: a decimal is a JSON string of plain digits
             case "json" -> String.class;
             default -> throw new UnsupportedOperationException("getClassForType " + keyType);
         };

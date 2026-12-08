@@ -340,6 +340,36 @@ impl JsonText {
         Ok(Self::get_double(m, key)?.map(|d| d as f32))
     }
 
+    /// T49 (H1): an `xsd:decimal` member, as text (Rust has no decimal in the standard library): the carrier keeps a decimal
+    /// as a string of plain digits; a number is read through its text. Absent (or null) is `None`.
+    pub fn get_decimal(m: &Object, key: &str) -> Result<Option<String>> {
+        match get(m, key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::Str(s)) => Ok(Some(s.clone())),
+            Some(v @ Value::Int(_)) | Some(v @ Value::Double(_)) => Self::text_of(v),
+            Some(_) => not_a(key, "a decimal"),
+        }
+    }
+
+    /// T49 (H1): the text the carrier keeps for a decimal, which Rust holds as text already.
+    pub fn decimal<T: Clone>(value: &T) -> T {
+        value.clone()
+    }
+
+    /// T49 (H1): an `xsd:date` member, as its ISO 8601 text. Absent (or null) is `None`.
+    pub fn get_date(m: &Object, key: &str) -> Result<Option<String>> {
+        match get(m, key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::Str(s)) => Ok(Some(s.clone())),
+            Some(_) => not_a(key, "a date"),
+        }
+    }
+
+    /// T49 (H1): the text the carrier keeps for a date, which Rust holds as text already.
+    pub fn date<T: Clone>(value: &T) -> T {
+        value.clone()
+    }
+
     /// Whether a value is a constant: equal, numbers by value (`3` as an int is `3` as a double).
     pub fn same<A: ToValue + ?Sized, B: ToValue + ?Sized>(actual: &A, constant: &B) -> bool {
         Self::same_value(&actual.to_value(), &constant.to_value())

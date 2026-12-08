@@ -25,7 +25,9 @@ import java.util.Objects;
         "@sql.foreign",
         "@inJson",
         "@inJson.key",
-        "@performative"
+        "@performative",
+        "@record",
+        "@list"
 
 })
 public class AttributeDescriptor implements Descriptor {
@@ -64,6 +66,13 @@ public class AttributeDescriptor implements Descriptor {
     @JsonProperty("@performative")
     private String performative;
 
+    /** T49 (H3): for an in-JSON value of type {@code json}, the record type (declared in the catalogue's {@code records}) its content is. Experimental. */
+    @JsonProperty("@record")
+    private String record;
+    /** T49 (H3): with {@code @record}, the content is a list of such records. Experimental. */
+    @JsonProperty("@list")
+    private Boolean list;
+
     /** T31: {@code true}, {@code false} or a transient method name, as declared in the bindings schema. */
     @JsonProperty("@transient")
     private Object transientDeclared;
@@ -82,6 +91,26 @@ public class AttributeDescriptor implements Descriptor {
     @JsonProperty("@performative")
     public void setPerformative(String performative) {
         this.performative = performative;
+    }
+
+    @JsonProperty("@record")
+    public String getRecord() {
+        return record;
+    }
+
+    @JsonProperty("@record")
+    public void setRecord(String record) {
+        this.record = record;
+    }
+
+    @JsonProperty("@list")
+    public Boolean getList() {
+        return list;
+    }
+
+    @JsonProperty("@list")
+    public void setList(Boolean list) {
+        this.list = list;
     }
 
     @JsonProperty("@inJson")
@@ -255,12 +284,12 @@ public class AttributeDescriptor implements Descriptor {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         AttributeDescriptor that = (AttributeDescriptor) o;
-        return Objects.equals(value, that.value) && Objects.equals(type, that.type) && Objects.equals(documentation, that.documentation) && Objects.equals(escape, that.escape) && Objects.equals(examplar, that.examplar) && input == that.input && output == that.output && Objects.equals(sqlType, that.sqlType) && Objects.equals(sqlForeign, that.sqlForeign) && Objects.equals(inJson, that.inJson) && Objects.equals(inJsonKey, that.inJsonKey) && Objects.equals(performative, that.performative);
+        return Objects.equals(value, that.value) && Objects.equals(type, that.type) && Objects.equals(documentation, that.documentation) && Objects.equals(escape, that.escape) && Objects.equals(examplar, that.examplar) && input == that.input && output == that.output && Objects.equals(sqlType, that.sqlType) && Objects.equals(sqlForeign, that.sqlForeign) && Objects.equals(inJson, that.inJson) && Objects.equals(inJsonKey, that.inJsonKey) && Objects.equals(performative, that.performative) && Objects.equals(record, that.record) && Objects.equals(list, that.list);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(value, type, documentation, escape, examplar, input, output, sqlType, sqlForeign, inJson, inJsonKey, performative);
+        return Objects.hash(value, type, documentation, escape, examplar, input, output, sqlType, sqlForeign, inJson, inJsonKey, performative, record, list);
     }
 
     @JsonIgnore

@@ -421,6 +421,7 @@ public class ConfigProcessor implements Constants {
 
     /** T36 stage 2: refuses an ill-declared {@code subtype} entry of the catalogue; nothing for a catalogue with none. */
     public void checkSubtypes(TemplatesProjectConfiguration configs, String cbindingsBaseDir) {
+        compilerSubtype.getCompilerRecord().setRecords(configs.records);   // T49 (H2): the records, before the values that name them
         new SubtypeChecker(compilerUtil, cbindingsBaseDir).check(configs);
         compilerFlow.check(configs, cbindingsBaseDir);   // T36 part E: the flows, read and checked once, before anything is generated
     }
@@ -568,6 +569,8 @@ public class ConfigProcessor implements Constants {
 
         // T36 (stage 3): the typed beans of the catalogue's subtypes and their dispatcher; nothing for a catalogue without subtype.
         // Generated before the project's POM is written, which needs prov-model (JsonText) when there is one.
+        // T49 (H2): the catalogue's records, which typed beans, requests and replies may have as values
+        for (SpecificationFile record : compilerSubtype.getCompilerRecord().generateRecords(configs, locations)) record.save();
         for (SpecificationFile typedBean : compilerSubtype.generateTypedBeans(configs, locations)) typedBean.save();
         // T36 part D: the request and the reply of each subtype that has a value with a performative
         for (SpecificationFile message : compilerSubtype.generateRequestReplyClasses(configs, locations)) message.save();
@@ -577,7 +580,7 @@ public class ConfigProcessor implements Constants {
         for (SpecificationFile flow : compilerFlow.generateFlows(configs, locations)) flow.save();
 
         compilerMaven.makeSubPom(configs, cli_dir, cli_lib, false, configs.jsweet, true,
-                compilerCommon.getFoundEscape() || compilerCommon.getFoundPrivacy() || compilerSubtype.foundSubtype()); // T31 (R16): Pseudonyms is in prov-model; T36: so is JsonText
+                compilerCommon.getFoundEscape() || compilerCommon.getFoundPrivacy() || compilerSubtype.foundSubtype() || compilerSubtype.getCompilerRecord().foundRecord()); // T31 (R16): Pseudonyms is in prov-model; T36: so is JsonText
         compilerMaven.makeSubPomJweet(configs, cli_dir, cli_lib, configs.jsweet);
 
 

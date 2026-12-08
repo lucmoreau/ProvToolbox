@@ -48,7 +48,12 @@ public final class RustRuntimeCalls {
             Map.entry("getLong", new Spec("get_long", "rv", true, true)),
             Map.entry("getInteger", new Spec("get_integer", "rv", true, true)),
             Map.entry("getDouble", new Spec("get_double", "rv", true, true)),
-            Map.entry("getFloat", new Spec("get_float", "rv", true, true)));
+            Map.entry("getFloat", new Spec("get_float", "rv", true, true)),
+            // T49 (H1): decimals and dates are text in Rust
+            Map.entry("getDecimal", new Spec("get_decimal", "rv", true, true)),
+            Map.entry("getDate", new Spec("get_date", "rv", true, true)),
+            Map.entry("decimal", new Spec("decimal", "r", false, true)),
+            Map.entry("date", new Spec("date", "r", false, true)));
 
     /** The spec of a static call to {@code className.methodName}, or null when the class is not a runtime class or has no such call. */
     static Spec lookup(String className, String methodName) {

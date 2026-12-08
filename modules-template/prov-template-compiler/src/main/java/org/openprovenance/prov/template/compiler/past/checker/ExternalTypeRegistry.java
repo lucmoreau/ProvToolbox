@@ -370,6 +370,15 @@ public class ExternalTypeRegistry {
                 .method("getInteger", INTEGER, MAP_STRING_OBJECT, STRING)
                 .method("getDouble", DOUBLE, MAP_STRING_OBJECT, STRING)
                 .method("getFloat", FLOAT, MAP_STRING_OBJECT, STRING)
+                // T49 (H1, H2, H3)
+                .method("getDecimal", ClassName.DECIMAL, MAP_STRING_OBJECT, STRING)
+                .method("decimal", STRING, ClassName.DECIMAL)
+                .method("getDate", ClassName.DATE, MAP_STRING_OBJECT, STRING)
+                .method("date", STRING, ClassName.DATE)
+                .method("getObject", MAP_STRING_OBJECT, MAP_STRING_OBJECT, STRING)
+                .method("getList", ParameterizedType.get(ClassName.LIST, OBJECT), MAP_STRING_OBJECT, STRING)
+                .method("element", MAP_STRING_OBJECT, OBJECT, STRING)
+                .method("newList", ParameterizedType.get(ClassName.LIST, OBJECT))
                 .method("same", _bool, OBJECT, OBJECT)
                 .register();
 

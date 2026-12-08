@@ -290,6 +290,22 @@ public class T49StructuredValuesTest extends T36Fixture {
         return response;
     }
 
+    // ---- the JSON schema: an in-JSON long is an integer (a decimal and a date are their text) ---------------------------------------------------------
+
+    public void testTheSchemaTypesALongADecimalAndADate() throws Exception {
+        more.put("count", "[[{\"@type\":\"xsd:long\",\"@documentation\":\"How many\",\"@inJson\":\"extra\",\"@performative\":\"request\"}]]");
+        generateOrder("t49schema");
+        Path resources = Path.of(OUT + "t49schema/libs/t36/t36_cli/src/main/resources");
+        StringBuilder all = new StringBuilder();
+        try (java.util.stream.Stream<Path> files = Files.walk(resources)) {
+            for (Path p : files.filter(f -> f.toString().endsWith(".json")).toList()) all.append(Files.readString(p));
+        }
+        String schema = all.toString();
+        for (String s : List.of("count (integer", "total (string", "due (string")) {
+            assertTrue(s + " in the schema", schema.contains(s));
+        }
+    }
+
     // ---- refusals ---------------------------------------------------------------------------------------------------------------
 
     void splitRefused(String title, String json, String contains) throws Exception {

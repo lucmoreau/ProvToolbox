@@ -408,7 +408,12 @@ public class CompilerJsonSchema {
             case "java.lang.String":
                 return "string";
             case "java.lang.Integer":
+            case "java.lang.Long":          // an in-JSON xsd:long (T49)
                 return "integer";
+            case "java.math.BigDecimal":    // an in-JSON xsd:decimal (T49)
+                return "number";
+            case "java.time.LocalDate":     // an in-JSON xsd:date (T49): its ISO text
+                return "string";
             case "java.lang.Float":
                 return "number";
             case "java.lang.Double":

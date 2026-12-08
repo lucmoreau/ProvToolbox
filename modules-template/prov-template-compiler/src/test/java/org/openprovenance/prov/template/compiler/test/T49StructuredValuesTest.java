@@ -4,6 +4,18 @@ import org.openprovenance.prov.template.compiler.ConfigProcessor;
 import org.openprovenance.prov.template.descriptors.InJsonException;
 import org.openprovenance.prov.template.descriptors.InJsonSplitter;
 import org.openprovenance.prov.template.descriptors.TemplateBindingsSchema;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.ext.MessageBodyReader;
+import jakarta.ws.rs.ext.MessageBodyWriter;
+import org.jboss.resteasy.mock.MockDispatcherFactory;
+import org.jboss.resteasy.mock.MockHttpRequest;
+import org.jboss.resteasy.mock.MockHttpResponse;
+import org.jboss.resteasy.spi.Dispatcher;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -148,6 +160,134 @@ public class T49StructuredValuesTest extends T36Fixture {
         // a decimal given as a JSON number is read through its text
         set(general, "extra", "{\"lines\":[],\"total\":12.5}");
         assertEquals(new BigDecimal("12.5"), get(invoke(null, typed, "fromGeneral", general), "total"));
+    }
+
+    // ---- §15.5: a JAX-RS resource taking the generated class ------------------------------------------------------------------
+
+    /** A resource as an application would write it: it takes the generated request, goes through the typed and general beans and back. */
+    static final String RESOURCE = """
+            package org.example.t49.rest;
+
+            import jakarta.ws.rs.Consumes;
+            import jakarta.ws.rs.POST;
+            import jakarta.ws.rs.Path;
+            import jakarta.ws.rs.Produces;
+            import jakarta.ws.rs.core.MediaType;
+            import jakarta.ws.rs.core.Response;
+            import org.example.t36.approval.client.integrator.ApprovalInputs;
+            import org.example.t36.approval.client.integrator.OrderInputs;
+            import org.example.t36.approval.client.integrator.OrderRequest;
+            import org.example.t49.records.Line;
+
+            import java.math.BigDecimal;
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+
+            @Path("/orders")
+            public class OrderResource {
+                @POST
+                @Consumes(MediaType.APPLICATION_JSON)
+                @Produces(MediaType.APPLICATION_JSON)
+                public Response post(OrderRequest order) {
+                    try {
+                        ApprovalInputs general = order.into(new OrderInputs()).toGeneral();
+                        OrderRequest back = OrderRequest.of(OrderInputs.fromGeneral(general));
+                        BigDecimal sum = BigDecimal.ZERO;
+                        for (Line l : back.lines) if (l.unitPrice != null) sum = sum.add(l.unitPrice.multiply(l.quantity));
+                        Map<String, Object> answer = new LinkedHashMap<>();
+                        answer.put("extra", general.extra);
+                        answer.put("sum", sum.toPlainString());
+                        answer.put("dueNext", back.due == null ? null : back.due.plusDays(1).toString());
+                        answer.put("back", back);
+                        return Response.ok(answer).build();
+                    } catch (IllegalArgumentException e) {
+                        return Response.status(400).entity(Map.of("refused", e.getMessage())).build();
+                    }
+                }
+            }
+            """;
+
+    public void testAJaxRsResourceTakesTheGeneratedClass() throws Exception {
+        generateOrder("t49rest");
+        Path src = Path.of(OUT + "t49rest/libs/t36/t36_cli/src/main/java");
+        String resource = "org/example/t49/rest/OrderResource.java";
+        Files.createDirectories(src.resolve(resource).getParent());
+        Files.writeString(src.resolve(resource), RESOURCE);
+        ClassLoader l = compileSources("t49rest", List.of(RECORDS_PACKAGE.replace('.', '/') + "/Line.java",
+                PACKAGE_DIR + "OrderInputs.java", PACKAGE_DIR + "OrderRequest.java", resource));
+        if (l == null) return;
+
+        // dispatched in memory, JSON read and written by the test's mapper
+        Dispatcher dispatcher = MockDispatcherFactory.createDispatcher();
+        dispatcher.getProviderFactory().registerProviderInstance(new Json(om));
+        dispatcher.getRegistry().addSingletonResource(l.loadClass("org.example.t49.rest.OrderResource").getDeclaredConstructor().newInstance());
+
+        // a request: a list of records, decimals given as numbers and as strings, a date
+        MockHttpResponse ok = post(dispatcher, "{\"lines\":[{\"product\":\"P1\",\"quantity\":2,\"unitPrice\":\"12.50\"},{\"product\":\"P2\",\"quantity\":\"0.5\"}],"
+                + "\"total\":\"25.00\",\"due\":\"2026-12-08\"}");
+        assertEquals(ok.getContentAsString(), 200, ok.getStatus());
+        JsonNode answer = om.readTree(ok.getContentAsString());
+        assertEquals("25.00", answer.get("sum").asString());
+        assertEquals("2026-12-09", answer.get("dueNext").asString());
+        assertEquals(json("{\"lines\":[{\"product\":\"P1\",\"quantity\":\"2\",\"unitPrice\":\"12.50\"},{\"product\":\"P2\",\"quantity\":\"0.5\"}],"
+                + "\"total\":\"25.00\",\"due\":\"2026-12-08\"}"), json(answer.get("extra").asString()));
+        JsonNode back = answer.get("back");
+        assertEquals(2, back.get("lines").size());
+        assertEquals("P2", back.get("lines").get(1).get("product").asString());
+        assertEquals(0, new BigDecimal("12.50").compareTo(back.get("lines").get(0).get("unitPrice").decimalValue()));
+        assertEquals(0, new BigDecimal("25.00").compareTo(back.get("total").decimalValue()));
+        // the date as the mapper writes dates (this one keeps Jackson 2's defaults: an array), read back to the same date
+        assertEquals(LocalDate.of(2026, 12, 8), om.treeToValue(back.get("due"), LocalDate.class));
+
+        // a line without its compulsory product: refused by the generated reader, by name
+        MockHttpResponse refused = post(dispatcher, "{\"lines\":[{\"quantity\":1}]}");
+        assertEquals(refused.getContentAsString(), 400, refused.getStatus());
+        String why = om.readTree(refused.getContentAsString()).get("refused").asString();
+        assertTrue(why, why.contains("record Line") && why.contains("product"));
+
+        // a date that is no date: refused by the JSON reader before the resource
+        MockHttpResponse badDate = post(dispatcher, "{\"lines\":[],\"due\":\"8 December\"}");
+        assertEquals(badDate.getContentAsString(), 400, badDate.getStatus());
+    }
+
+    /** JSON in and out through a Jackson 3 mapper, as an application's provider would (the test needs no provider module). */
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public static class Json implements MessageBodyReader<Object>, MessageBodyWriter<Object> {
+        final ObjectMapper mapper;
+
+        Json(ObjectMapper mapper) {
+            this.mapper = mapper;
+        }
+
+        public boolean isReadable(Class<?> type, java.lang.reflect.Type generic, java.lang.annotation.Annotation[] annotations, MediaType media) {
+            return true;
+        }
+
+        public Object readFrom(Class<Object> type, java.lang.reflect.Type generic, java.lang.annotation.Annotation[] annotations, MediaType media,
+                               MultivaluedMap<String, String> headers, java.io.InputStream in) throws java.io.IOException {
+            try {
+                return mapper.readValue(in, mapper.constructType(generic));
+            } catch (tools.jackson.core.JacksonException e) {
+                throw new jakarta.ws.rs.BadRequestException(e.getOriginalMessage(), e);
+            }
+        }
+
+        public boolean isWriteable(Class<?> type, java.lang.reflect.Type generic, java.lang.annotation.Annotation[] annotations, MediaType media) {
+            return true;
+        }
+
+        public void writeTo(Object value, Class<?> type, java.lang.reflect.Type generic, java.lang.annotation.Annotation[] annotations, MediaType media,
+                            MultivaluedMap<String, Object> headers, java.io.OutputStream out) {
+            mapper.writeValue(out, value);
+        }
+    }
+
+    static MockHttpResponse post(Dispatcher dispatcher, String body) throws Exception {
+        MockHttpRequest request = MockHttpRequest.post("/orders").contentType("application/json").accept("application/json").content(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        MockHttpResponse response = new MockHttpResponse();
+        dispatcher.invoke(request, response);
+        return response;
     }
 
     // ---- refusals ---------------------------------------------------------------------------------------------------------------

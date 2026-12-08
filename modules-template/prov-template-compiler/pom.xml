@@ -96,6 +96,14 @@
           <scope>compile</scope>
       </dependency>
 
+      <!-- tests: a JAX-RS resource taking a generated record class, dispatched in memory (T49) -->
+      <dependency>
+          <groupId>org.jboss.resteasy</groupId>
+          <artifactId>resteasy-core</artifactId>
+          <version>${resteasy.version}</version>
+          <scope>test</scope>
+      </dependency>
+
       <!-- testing
 
       <dependency>

@@ -1322,6 +1322,32 @@ H1 to H5 as proposed, H4 included (public-field classes, no Java records, no Jac
   the record's class; Python generated). The compiler's tests otherwise unchanged, but one: `T36InJsonTest` used
   `xsd:decimal` as its example of an unknown type, now `xsd:duration`.
 
+### 15.8 Lists of scalars and a key typed by subtype (H6, H7; built 2026-12-09, same branch)
+
+An application whose requests list references (numbers) or names (texts), and whose subtypes share one carrier while each
+types a key its own way (one subtype's `lines` a list of one record, another's a list of another record), needs two more
+things.
+
+**H6. A list of a scalar type.** `@list: true` on an in-JSON value (or a record's field) of a scalar type of H1: its field
+is `List<Long>`, `List<String>`, `List<BigDecimal>`, … In the carrier it is a JSON array, decimals as their plain digits and
+dates ISO, as one of them is. `JsonText` reads it element by element with the scalar's own reader, each element named
+`key[i]`, so a refusal says which (`the member refs[1] is not an integer`): `getStrings`, `getLongs`, `getIntegers`,
+`getBooleans`, `getDoubles`, `getFloats`, `getDecimals`, `getDates`; it writes decimals and dates with `decimals` and
+`dates`. Java, the jsweet candy and Python; a typed bean carrying a list has its fields only in Rust, as one carrying a
+record (H5). `@list` on a `json` value still needs `@record`.
+
+**H7. A key once per subtype, not once per template.** The splitter refused a key declared by two values of one carrier.
+It now accepts it: each value is a field of its own (named by the value, as before), and the key says where it sits in the
+carrier. What must hold is that a record has one value for a key, so the subtype checker refuses a subtype that carries two
+values with the same key in the same carrier. Nothing else read a key across a template: the dispatcher picks a subtype by
+its fixed values, and each typed bean reads only its own values. The template's documentation and JSON schema then list the
+key once per value.
+
+Tests: `T49StructuredValuesTest` (a list of texts, of integers and of decimals as values and a list of integers as a record's
+field, through the typed bean and back, an element of the wrong type and a text for a list refused; two subtypes typing
+one key a long and a decimal, a subtype carrying both refused); `T36InJsonTest`'s case of one key twice in a carrier is now
+accepted by the splitter.
+
 ### 15.7 Not verified
 
 - The Python and JavaScript record classes and conversions are generated, not run; the JavaScript ones are not looked at.

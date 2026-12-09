@@ -158,12 +158,9 @@ public class T36InJsonTest extends TestCase {
         vars = (ObjectNode) b.get("var");
         vars.set("a", om.readTree("[[{\"@type\":\"xsd:int\",\"@inJson\":\"customer_hash\",\"@inJson.key\":\"k\"}]]"));
         vars.set("b", om.readTree("[[{\"@type\":\"xsd:int\",\"@inJson\":\"customer_hash\",\"@inJson.key\":\"k\"}]]"));
-        try {
-            InJsonSplitter.split(read(b), "f.json");
-            fail("accepted");
-        } catch (InJsonException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("variable b") && e.getMessage().contains("key \"k\" is already declared in the carrier customer_hash"));
-        }
+        // T49 (H7): the same key twice in one carrier is accepted by the splitter (two subtypes may type it each their way);
+        // a subtype carrying both is refused by the subtype checker (T49StructuredValuesTest)
+        InJsonSplitter.split(read(b), "f.json");
 
         // the same key in two different carriers is what @inJson.key is for (R2): accepted
         b = base();

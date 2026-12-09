@@ -379,6 +379,17 @@ public class ExternalTypeRegistry {
                 .method("getList", ParameterizedType.get(ClassName.LIST, OBJECT), MAP_STRING_OBJECT, STRING)
                 .method("element", MAP_STRING_OBJECT, OBJECT, STRING)
                 .method("newList", ParameterizedType.get(ClassName.LIST, OBJECT))
+                // T49 (H6): lists of scalars
+                .method("getStrings", ParameterizedType.get(ClassName.LIST, STRING), MAP_STRING_OBJECT, STRING)
+                .method("getLongs", ParameterizedType.get(ClassName.LIST, LONG), MAP_STRING_OBJECT, STRING)
+                .method("getIntegers", ParameterizedType.get(ClassName.LIST, INTEGER), MAP_STRING_OBJECT, STRING)
+                .method("getBooleans", ParameterizedType.get(ClassName.LIST, BOOLEAN), MAP_STRING_OBJECT, STRING)
+                .method("getDoubles", ParameterizedType.get(ClassName.LIST, DOUBLE), MAP_STRING_OBJECT, STRING)
+                .method("getFloats", ParameterizedType.get(ClassName.LIST, FLOAT), MAP_STRING_OBJECT, STRING)
+                .method("getDecimals", ParameterizedType.get(ClassName.LIST, ClassName.DECIMAL), MAP_STRING_OBJECT, STRING)
+                .method("getDates", ParameterizedType.get(ClassName.LIST, ClassName.DATE), MAP_STRING_OBJECT, STRING)
+                .method("decimals", ParameterizedType.get(ClassName.LIST, OBJECT), ParameterizedType.get(ClassName.LIST, ClassName.DECIMAL))
+                .method("dates", ParameterizedType.get(ClassName.LIST, OBJECT), ParameterizedType.get(ClassName.LIST, ClassName.DATE))
                 .method("same", _bool, OBJECT, OBJECT)
                 .register();
 

@@ -111,6 +111,17 @@ public class SubtypeChecker {
                 }
             }
 
+            // T49 (H7): a key of a carrier is carried once by a subtype (the template may declare it by more than one value)
+            Map<String, String> keyOwner = new HashMap<>();
+            for (String carried : st.carries.keySet()) {
+                InJsonValue v = schema.getInJson().get(carried);
+                String before = keyOwner.put(v.getCarrier() + "\u0000" + v.getKey(), carried);
+                if (before != null) {
+                    throw refusal(st, "carries " + before + " and " + carried + ", both the key \"" + v.getKey() + "\" of the carrier " + v.getCarrier()
+                            + ": a subtype carries a key once");
+                }
+            }
+
             String clash = fixedBy.computeIfAbsent(st.refines, x -> new HashMap<>()).put(fixedText, st.fullyQualifiedName);
             if (clash != null) {
                 throw refusal(st, "fixes the same values (" + fixedText + ") as the subtype " + clash + " of " + st.refines

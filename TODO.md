@@ -56,6 +56,10 @@ green (`T49StructuredValuesTest` new; `T36InJsonTest`'s example of an unknown ty
 identical, but for the generator's own line numbers in comments, timestamps, and the key order of one JSON schema, which
 differs between two runs of the compiler before the change too. Not released: the version is unchanged.
 
+**Extended 2026-12-09** (design §15.8, H6 and H7), same branch: lists of a scalar type (`@list` on an `xsd:long`, an
+`xsd:string`, …: `List<Long>`, `List<String>`), and a key declared by two values of one carrier, each subtype carrying one
+of them (the key once per subtype, not once per template), so subtypes sharing a carrier can each type a key their own way.
+
 ---
 
 ### ⬜ T48: The python tests of the template library fail

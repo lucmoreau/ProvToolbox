@@ -220,7 +220,7 @@
                     "minLength": 1
                 },
                 "@list" : {
-                    "description": "EXPERIMENTAL (T49, may change without notice). With @record: the value is a list of records",
+                    "description": "EXPERIMENTAL (T49, may change without notice). With @record: the value is a list of records; on a value of a scalar type: a list of that type",
                     "type": "boolean"
                 }
             },

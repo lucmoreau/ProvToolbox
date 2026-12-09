@@ -106,7 +106,7 @@ public class CompilerRecord {
 
     private void checkTyped(String where, String type, String record, Boolean list) {
         if (record == null) {
-            if (list != null) throw new IllegalArgumentException("T49: " + where + ": @list without @record");
+            if (list != null && "json".equals(type)) throw new IllegalArgumentException("T49: " + where + ": @list on json without @record (a list is of records or of a scalar type)");
             if (!SCALARS.contains(type) && !"json".equals(type)) throw new IllegalArgumentException("T49: " + where + ": @type " + type + " is not one of " + new TreeSet<>(SCALARS) + " or json");
             return;
         }
@@ -130,9 +130,12 @@ public class CompilerRecord {
         return get(r.name, r.package_);
     }
 
-    /** The PAST type of a value: its in-JSON scalar type, else (a {@code json} value with a record) the record or a list of it. */
+    /** The PAST type of a value: its in-JSON scalar type (or a list of it, H6), else (a {@code json} value with a record) the record or a list of it. */
     public TypeName typeOf(String type, String record, boolean list) {
-        if (record == null) return compilerUtil.getPastClassForInJsonType(type);
+        if (record == null) {
+            ClassName scalar = compilerUtil.getPastClassForInJsonType(type);
+            return list ? ParameterizedType.get(LIST, scalar) : scalar;
+        }
         ClassName r = recordType(record);
         return list ? ParameterizedType.get(LIST, r) : r;
     }
@@ -143,6 +146,13 @@ public class CompilerRecord {
     Expression toJsonValue(Variable value, String type, String record, boolean list) {
         if (record != null) {
             return list ? METHOD_CALL(recordType(record), TO_JSON_LIST, List.of(value)) : METHOD_CALL(value, TO_JSON, List.of());
+        }
+        if (list) {   // T49 (H6): a list of scalars as a JSON array, decimals as their digits and dates ISO
+            switch (type) {
+                case "xsd:decimal": return METHOD_CALL(CompilerSubtype.JSON_TEXT, "decimals", List.of(value));
+                case "xsd:date": return METHOD_CALL(CompilerSubtype.JSON_TEXT, "dates", List.of(value));
+                default: return value;
+            }
         }
         switch (type) {
             case "json": return METHOD_CALL(CompilerSubtype.JSON_TEXT, "parse", List.of(value));
@@ -159,7 +169,21 @@ public class CompilerRecord {
                     ? METHOD_CALL(recordType(record), FROM_JSON_LIST, List.of(METHOD_CALL(CompilerSubtype.JSON_TEXT, "getList", List.of(map, CONSTANT(key)))))
                     : METHOD_CALL(recordType(record), FROM_JSON, List.of(METHOD_CALL(CompilerSubtype.JSON_TEXT, "getObject", List.of(map, CONSTANT(key)))));
         }
-        return METHOD_CALL(CompilerSubtype.JSON_TEXT, CompilerSubtype.getter(type), List.of(map, CONSTANT(key)));
+        return METHOD_CALL(CompilerSubtype.JSON_TEXT, list ? listGetter(type) : CompilerSubtype.getter(type), List.of(map, CONSTANT(key)));
+    }
+
+    /** T49 (H6): the runtime's reader of a list of a scalar type. */
+    static String listGetter(String type) {
+        switch (type) {
+            case "xsd:int": return "getIntegers";
+            case "xsd:long": return "getLongs";
+            case "xsd:double": return "getDoubles";
+            case "xsd:float": return "getFloats";
+            case "xsd:boolean": return "getBooleans";
+            case "xsd:decimal": return "getDecimals";
+            case "xsd:date": return "getDates";
+            default: return "getStrings";   // xsd:string, xsd:dateTime
+        }
     }
 
     // ---- the record classes ----------------------------------------------------------------------------------------------

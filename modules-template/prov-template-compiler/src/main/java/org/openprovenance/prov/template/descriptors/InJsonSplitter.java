@@ -48,7 +48,6 @@ public class InJsonSplitter {
         }
         if (found.isEmpty()) return;
 
-        Set<String> seen = new HashSet<>();
         for (InJsonValue v : found.values()) {
             String carrier = v.getCarrier();
             if (found.containsKey(carrier)) {
@@ -65,9 +64,8 @@ public class InJsonSplitter {
             if (!CARRIER_TYPES.contains(carrierType)) {
                 throw refusal(origin, schema, v.getName(), "its carrier " + carrier + " has type " + carrierType + ", not xsd:string or json");
             }
-            if (!seen.add(carrier + "\u0000" + v.getKey())) {
-                throw refusal(origin, schema, v.getName(), "the key \"" + v.getKey() + "\" is already declared in the carrier " + carrier);
-            }
+            // T49 (H7): two values of a carrier may name the same key (two subtypes each typing it their way); a subtype
+            // carries one of them at most, which SubtypeChecker checks
         }
 
         for (String name : found.keySet()) var.remove(name);
@@ -95,8 +93,8 @@ public class InJsonSplitter {
         if (ad.getRecord() != null && ad.getRecord().isBlank()) {
             throw refusal(origin, schema, name, "@record is empty: it names a record of the catalogue's records");
         }
-        if (ad.getList() != null && ad.getRecord() == null) {
-            throw refusal(origin, schema, name, "@list without @record: it says the content is a list of records");
+        if (ad.getList() != null && ad.getRecord() == null && "json".equals(ad.getType())) {   // T49 (H6): a list of scalars has their @type
+            throw refusal(origin, schema, name, "@list on a json value without @record: a list is of records (@record) or of a scalar type");
         }
         String[] clashing = {
                 ad.getSqlType() == null ? null : "@sql.type",

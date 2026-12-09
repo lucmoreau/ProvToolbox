@@ -306,6 +306,107 @@ public class T49StructuredValuesTest extends T36Fixture {
         }
     }
 
+    // ---- H6: lists of scalars; H7: a key typed differently by two subtypes ----------------------------------------------------
+
+    /** A list of texts, of integers and of decimals as values, and a list of integers as a record's field: typed, and back equal. */
+    @SuppressWarnings("unchecked")
+    public void testListsOfScalarsGoThroughTheTypedBeanAndBack() throws Exception {
+        more.put("tags", "[[{\"@type\":\"xsd:string\",\"@list\":true,\"@documentation\":\"Tags\",\"@inJson\":\"extra\",\"@performative\":\"request\"}]]");
+        more.put("refs", "[[{\"@type\":\"xsd:long\",\"@list\":true,\"@documentation\":\"References\",\"@inJson\":\"extra\",\"@performative\":\"request\"}]]");
+        more.put("amounts", "[[{\"@type\":\"xsd:decimal\",\"@list\":true,\"@documentation\":\"Amounts\",\"@inJson\":\"extra\",\"@performative\":\"request\"}]]");
+        records = records.replace("\"unitPrice\":{", "\"marks\":{\"@type\":\"xsd:long\",\"@list\":true,\"@documentation\":\"Marks\",\"@input\":\"optional\"},\"unitPrice\":{");
+        String order = subtype("order", "{\"approver_name\":\"Admin\"}",
+                "{\"lines\":\"required\",\"tags\":\"optional\",\"refs\":\"optional\",\"amounts\":\"optional\"}");
+        generate("t49lists", false, List.of(), List.of(order), c -> {
+            try {
+                c.set("records", om.readTree(records));
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+        Path java = Path.of(OUT + "t49lists/libs/t36/t36_cli/src/main/java");
+        String request = Files.readString(java.resolve(PACKAGE_DIR + "OrderRequest.java"));
+        for (String f : List.of("public List<String> tags;", "public List<Long> refs;", "public List<BigDecimal> amounts;")) {
+            assertTrue(f + " in " + request, request.contains(f));
+        }
+        assertTrue(Files.readString(java.resolve(RECORDS_PACKAGE.replace('.', '/') + "/Line.java")).contains("public List<Long> marks;"));
+
+        ClassLoader l = compileSources("t49lists", List.of(RECORDS_PACKAGE.replace('.', '/') + "/Line.java",
+                PACKAGE_DIR + "OrderInputs.java", PACKAGE_DIR + "OrderRequest.java"));
+        if (l == null) return;
+        Class<?> requestClass = l.loadClass(INTEGRATOR + "OrderRequest");
+        Class<?> typed = l.loadClass(INTEGRATOR + "OrderInputs");
+        Object asked = om.readValue("{\"lines\":[{\"product\":\"P1\",\"quantity\":2,\"marks\":[3,4]}],\"tags\":[\"a\",\"b\"],"
+                + "\"refs\":[7,8],\"amounts\":[\"1.10\",2]}", requestClass);
+        Object t = typed.getDeclaredConstructor().newInstance();
+        invoke(asked, requestClass, "into", t);
+        Object general = invoke(t, typed, "toGeneral");
+        assertEquals(json("{\"lines\":[{\"product\":\"P1\",\"quantity\":\"2\",\"marks\":[3,4]}],\"tags\":[\"a\",\"b\"],\"refs\":[7,8],"
+                + "\"amounts\":[\"1.10\",\"2\"]}"), json((String) get(general, "extra")));
+        Object back = invoke(null, requestClass, "of", invoke(null, typed, "fromGeneral", general));
+        assertEquals(List.of("a", "b"), get(back, "tags"));
+        assertEquals(List.of(7L, 8L), get(back, "refs"));
+        assertEquals(List.of(new BigDecimal("1.10"), new BigDecimal("2")), get(back, "amounts"));
+
+        // an element of the wrong type is refused, by its key and place
+        set(general, "extra", "{\"lines\":[],\"refs\":[7,\"x\"]}");
+        try {
+            invoke(null, typed, "fromGeneral", general);
+            fail("a text among integers: accepted");
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("refs[1]") && e.getMessage().contains("an integer"));
+        }
+        set(general, "extra", "{\"lines\":[],\"tags\":\"a\"}");
+        try {
+            invoke(null, typed, "fromGeneral", general);
+            fail("a text for a list: accepted");
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("tags") && e.getMessage().contains("a list"));
+        }
+    }
+
+    /** Two values of one carrier name the same key, each typed its way; each subtype carries one: each gets its type. */
+    public void testTwoSubtypesTypeOneKeyTheirWay() throws Exception {
+        more.put("count_whole", "[[{\"@type\":\"xsd:long\",\"@documentation\":\"How many, whole\",\"@inJson\":\"extra\",\"@inJson.key\":\"count\",\"@performative\":\"request\"}]]");
+        more.put("count_part", "[[{\"@type\":\"xsd:decimal\",\"@documentation\":\"How many, in part\",\"@inJson\":\"extra\",\"@inJson.key\":\"count\",\"@performative\":\"request\"}]]");
+        String whole = subtype("whole", "{\"approver_name\":\"Admin\"}", "{\"count_whole\":\"required\"}");
+        String part = subtype("part", "{\"approver_name\":\"Other\"}", "{\"count_part\":\"required\"}");
+        generate("t49key", false, List.of(), List.of(whole, part), c -> {
+            try {
+                c.set("records", om.readTree(records));
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+        Path java = Path.of(OUT + "t49key/libs/t36/t36_cli/src/main/java");
+        assertTrue(Files.readString(java.resolve(PACKAGE_DIR + "WholeRequest.java")).contains("public Long count_whole;"));
+        assertTrue(Files.readString(java.resolve(PACKAGE_DIR + "PartRequest.java")).contains("public BigDecimal count_part;"));
+        ClassLoader l = compileSources("t49key", List.of(RECORDS_PACKAGE.replace('.', '/') + "/Line.java",
+                PACKAGE_DIR + "WholeInputs.java", PACKAGE_DIR + "PartInputs.java"));
+        if (l == null) return;
+        Class<?> wholeTyped = l.loadClass(INTEGRATOR + "WholeInputs");
+        Class<?> partTyped = l.loadClass(INTEGRATOR + "PartInputs");
+        Object w = wholeTyped.getDeclaredConstructor().newInstance();
+        set(w, "count_whole", 3L);
+        Object g = invoke(w, wholeTyped, "toGeneral");
+        assertEquals(json("{\"count\":3}"), json((String) get(g, "extra")));
+        Object p = partTyped.getDeclaredConstructor().newInstance();
+        set(p, "count_part", new BigDecimal("2.5"));
+        assertEquals(json("{\"count\":\"2.5\"}"), json((String) get(invoke(p, partTyped, "toGeneral"), "extra")));
+
+        // a subtype carrying both is refused: it would have two values for one key
+        String both = subtype("both", "{\"approver_name\":\"Both\"}", "{\"count_whole\":\"required\",\"count_part\":\"optional\"}");
+        try {
+            generate("t49keybad", false, List.of(), List.of(both), c -> { });
+            fail("a subtype carrying one key twice: accepted");
+        } catch (Exception e) {
+            Throwable c = e;
+            while (c != null && (c.getMessage() == null || !c.getMessage().contains("carries a key once"))) c = c.getCause();
+            assertNotNull("refused for its key: " + e, c);
+            assertTrue(c.getMessage(), c.getMessage().contains("\"count\""));
+        }
+    }
+
     // ---- refusals ---------------------------------------------------------------------------------------------------------------
 
     void splitRefused(String title, String json, String contains) throws Exception {
@@ -322,7 +423,7 @@ public class T49StructuredValuesTest extends T36Fixture {
 
     public void testTheSplitterRefusesARecordOnAScalarAndAListWithoutRecord() throws Exception {
         splitRefused("a record on a text", "[[{\"@type\":\"xsd:string\",\"@record\":\"Line\",\"@inJson\":\"extra\"}]]", "@record with @type xsd:string");
-        splitRefused("a list without record", "[[{\"@type\":\"json\",\"@list\":true,\"@inJson\":\"extra\"}]]", "@list without @record");
+        splitRefused("a json list without record", "[[{\"@type\":\"json\",\"@list\":true,\"@inJson\":\"extra\"}]]", "@list on a json value without @record");
     }
 
     void generationRefused(String title, String contains) throws Exception {

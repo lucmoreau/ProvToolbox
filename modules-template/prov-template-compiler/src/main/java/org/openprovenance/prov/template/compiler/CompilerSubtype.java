@@ -79,9 +79,9 @@ public class CompilerSubtype {
         return compilerRecord.typeOf(v.getType(), v.getRecord(), v.isList());
     }
 
-    /** T49 (H3): whether a value of these is a record or a list of records. */
+    /** T49 (H3, H6): whether a value of these is a record or a list (of records or of scalars). */
     static boolean carriesRecord(Map<String, List<InJsonValue>> carried) {
-        for (List<InJsonValue> values : carried.values()) for (InJsonValue v : values) if (v.getRecord() != null) return true;
+        for (List<InJsonValue> values : carried.values()) for (InJsonValue v : values) if (v.getRecord() != null || v.isList()) return true;
         return false;
     }
 
@@ -209,7 +209,7 @@ public class CompilerSubtype {
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, packge, configs, directory, stackTraceElement, compilerUtil);
         Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, packge, locations, stackTraceElement);
         // T49 (H5): a typed bean that carries a record has its fields only in Rust: the records' conversions are not in Rust
-        Class rustClass = carriesRecord(carried) ? fieldsOnly(pastClass, "Its conversions are not in Rust: it carries a record (T49, H5).\n") : pastClass;
+        Class rustClass = carriesRecord(carried) ? fieldsOnly(pastClass, "Its conversions are not in Rust: it carries a record or a list (T49, H5).\n") : pastClass;
         Supplier<Boolean> rustGenerator = () -> { writeRustRuntime(locations); return generateRust(rustClass, packge, locations, stackTraceElement); };
         return new SpecificationFile(javaGenerator, pythonGenerator, jsGenerator, rustGenerator);
     }

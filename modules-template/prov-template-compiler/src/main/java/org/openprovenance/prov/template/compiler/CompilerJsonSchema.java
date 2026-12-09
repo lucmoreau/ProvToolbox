@@ -312,11 +312,12 @@ public class CompilerJsonSchema {
         atype.put(get$id(), id);
         atype.put("title", title(v.getName()));
         // T49 (H3): a record is an object, a list of records an array; a decimal and a date are strings (H1)
-        final String jsonType = v.getRecord() != null ? (v.isList() ? "array" : "object")
+        final String jsonType = v.isList() ? "array" : v.getRecord() != null ? "object"
                 : convertToJsonType(compilerUtil.getJavaTypeForDeclaredType(Map.of(v.getName(), List.of(wrapInJson(v))), v.getName()).getName());
         atype.put("type", jsonType);
         boolean required = SubtypeTemplateCompilerConfig.REQUIRED.equals(st.carries.get(v.getName()));
         String kind = v.getRecord() != null ? (v.isList() ? ", a list of the record " : ", the record ") + v.getRecord()
+                : v.isList() ? ", a list of " + v.getType()
                 : "json".equals(v.getType()) ? ", JSON text"
                 : "xsd:decimal".equals(v.getType()) ? ", a decimal" : "";   // an in-JSON date says nothing more than it did
         atype.put("description", (v.getDocumentation() == null ? "" : v.getDocumentation()) + " (" + jsonType + kind

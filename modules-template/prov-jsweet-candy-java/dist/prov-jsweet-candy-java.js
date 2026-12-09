@@ -145,11 +145,11 @@ var org;
                         }
                     }
                     static writeString(sb, s) {
-                        /* append */ (sb => { sb.str += '\"'; return sb; })(sb);
+                        /* append */ (sb => { sb.str += '"'; return sb; })(sb);
                         for (let i = 0; i < s.length; i++) {
                             {
                                 const c = s.charAt(i);
-                                if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(c) == '\"'.charCodeAt(0)) {
+                                if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(c) == '"'.charCodeAt(0)) {
                                     /* append */ (sb => { sb.str += "\\\""; return sb; })(sb);
                                 }
                                 else if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(c) == '\\'.charCodeAt(0)) {
@@ -179,7 +179,7 @@ var org;
                             }
                             ;
                         }
-                        /* append */ (sb => { sb.str += '\"'; return sb; })(sb);
+                        /* append */ (sb => { sb.str += '"'; return sb; })(sb);
                     }
                     static read(text) {
                         if (text == null || text.trim().length === 0)
@@ -297,6 +297,198 @@ var org;
                         const d = JsonText.getDouble(m, key);
                         return d == null ? null : Math.fround(/* doubleValue */ d);
                     }
+                    /**
+                     * T49 (H1): decimals and dates are text in JavaScript, as the carrier keeps them (a decimal as plain digits, a date ISO 8601).
+                     * @param {*} m
+                     * @param {string} key
+                     * @return {string}
+                     */
+                    static getDecimal(m, key) {
+                        const v = ((m, k) => m[k] === undefined ? null : m[k])(m, key);
+                        if (v == null)
+                            return null;
+                        if (typeof v === 'string')
+                            return v;
+                        if (typeof v === 'number')
+                            return JsonText.text(v);
+                        throw JsonText.notA(key, "a decimal");
+                    }
+                    static decimal(value) {
+                        return value;
+                    }
+                    static getDate(m, key) {
+                        const v = ((m, k) => m[k] === undefined ? null : m[k])(m, key);
+                        if (v == null)
+                            return null;
+                        if (!(typeof v === 'string'))
+                            throw JsonText.notA(key, "a date");
+                        return v;
+                    }
+                    static date(value) {
+                        return value;
+                    }
+                    /**
+                     * T49 (H2, H3): a record is an object member, a list of records a list member.
+                     * @param {*} m
+                     * @param {string} key
+                     * @return {*}
+                     */
+                    static getObject(m, key) {
+                        const v = ((m, k) => m[k] === undefined ? null : m[k])(m, key);
+                        if (v == null)
+                            return null;
+                        if (!(v != null && (v instanceof Object)))
+                            throw JsonText.notA(key, "an object");
+                        return v;
+                    }
+                    static getList(m, key) {
+                        const v = ((m, k) => m[k] === undefined ? null : m[k])(m, key);
+                        if (v == null)
+                            return null;
+                        if (!(v != null && (v instanceof Array)))
+                            throw JsonText.notA(key, "a list");
+                        return v;
+                    }
+                    static element(v, where) {
+                        if (!(v != null && (v instanceof Object)))
+                            throw Object.defineProperty(new Error("T49: " + where + ": an element is not an object"), '__classes', { configurable: true, value: ['java.lang.Throwable', 'java.lang.Object', 'java.lang.RuntimeException', 'java.lang.IllegalArgumentException', 'java.lang.Exception'] });
+                        return v;
+                    }
+                    static newList() {
+                        return ([]);
+                    }
+                    /**
+                     * T49 (H6): lists of scalars, each element read as its scalar is, as the member key[i]; decimals and dates are text here.
+                     * @param {*} m
+                     * @param {string} key
+                     * @return {string[]}
+                     */
+                    static getStrings(m, key) {
+                        const list = JsonText.getList(m, key);
+                        if (list == null)
+                            return null;
+                        const res = ([]);
+                        for (let i = 0; i < /* size */ list.length; i++) {
+                            {
+                                const one = JsonText.newObject();
+                                /* put */ (one[key + "[" + i + "]"] = /* get */ list[i]);
+                                /* add */ (res.push(JsonText.getString(one, key + "[" + i + "]")) > 0);
+                            }
+                            ;
+                        }
+                        return res;
+                    }
+                    static getLongs(m, key) {
+                        const list = JsonText.getList(m, key);
+                        if (list == null)
+                            return null;
+                        const res = ([]);
+                        for (let i = 0; i < /* size */ list.length; i++) {
+                            {
+                                const one = JsonText.newObject();
+                                /* put */ (one[key + "[" + i + "]"] = /* get */ list[i]);
+                                /* add */ (res.push(JsonText.getLong(one, key + "[" + i + "]")) > 0);
+                            }
+                            ;
+                        }
+                        return res;
+                    }
+                    static getIntegers(m, key) {
+                        const list = JsonText.getList(m, key);
+                        if (list == null)
+                            return null;
+                        const res = ([]);
+                        for (let i = 0; i < /* size */ list.length; i++) {
+                            {
+                                const one = JsonText.newObject();
+                                /* put */ (one[key + "[" + i + "]"] = /* get */ list[i]);
+                                /* add */ (res.push(JsonText.getInteger(one, key + "[" + i + "]")) > 0);
+                            }
+                            ;
+                        }
+                        return res;
+                    }
+                    static getBooleans(m, key) {
+                        const list = JsonText.getList(m, key);
+                        if (list == null)
+                            return null;
+                        const res = ([]);
+                        for (let i = 0; i < /* size */ list.length; i++) {
+                            {
+                                const one = JsonText.newObject();
+                                /* put */ (one[key + "[" + i + "]"] = /* get */ list[i]);
+                                /* add */ (res.push(JsonText.getBoolean(one, key + "[" + i + "]")) > 0);
+                            }
+                            ;
+                        }
+                        return res;
+                    }
+                    static getDoubles(m, key) {
+                        const list = JsonText.getList(m, key);
+                        if (list == null)
+                            return null;
+                        const res = ([]);
+                        for (let i = 0; i < /* size */ list.length; i++) {
+                            {
+                                const one = JsonText.newObject();
+                                /* put */ (one[key + "[" + i + "]"] = /* get */ list[i]);
+                                /* add */ (res.push(JsonText.getDouble(one, key + "[" + i + "]")) > 0);
+                            }
+                            ;
+                        }
+                        return res;
+                    }
+                    static getFloats(m, key) {
+                        const list = JsonText.getList(m, key);
+                        if (list == null)
+                            return null;
+                        const res = ([]);
+                        for (let i = 0; i < /* size */ list.length; i++) {
+                            {
+                                const one = JsonText.newObject();
+                                /* put */ (one[key + "[" + i + "]"] = /* get */ list[i]);
+                                /* add */ (res.push(JsonText.getFloat(one, key + "[" + i + "]")) > 0);
+                            }
+                            ;
+                        }
+                        return res;
+                    }
+                    static getDecimals(m, key) {
+                        const list = JsonText.getList(m, key);
+                        if (list == null)
+                            return null;
+                        const res = ([]);
+                        for (let i = 0; i < /* size */ list.length; i++) {
+                            {
+                                const one = JsonText.newObject();
+                                /* put */ (one[key + "[" + i + "]"] = /* get */ list[i]);
+                                /* add */ (res.push(JsonText.getDecimal(one, key + "[" + i + "]")) > 0);
+                            }
+                            ;
+                        }
+                        return res;
+                    }
+                    static getDates(m, key) {
+                        const list = JsonText.getList(m, key);
+                        if (list == null)
+                            return null;
+                        const res = ([]);
+                        for (let i = 0; i < /* size */ list.length; i++) {
+                            {
+                                const one = JsonText.newObject();
+                                /* put */ (one[key + "[" + i + "]"] = /* get */ list[i]);
+                                /* add */ (res.push(JsonText.getDate(one, key + "[" + i + "]")) > 0);
+                            }
+                            ;
+                        }
+                        return res;
+                    }
+                    static decimals(values) {
+                        return values;
+                    }
+                    static dates(values) {
+                        return values;
+                    }
                     static same(actual, constant) {
                         if ((typeof actual === 'number') && (typeof constant === 'number')) {
                             return /* doubleValue */ actual === /* doubleValue */ constant;
@@ -335,7 +527,7 @@ var org;
                                 return this.object();
                             if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(c) == '['.charCodeAt(0))
                                 return this.array();
-                            if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(c) == '\"'.charCodeAt(0))
+                            if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(c) == '"'.charCodeAt(0))
                                 return this.string();
                             if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(c) == 't'.charCodeAt(0)) {
                                 this.literal("true");
@@ -369,12 +561,12 @@ var org;
                             while ((true)) {
                                 {
                                     this.ws();
-                                    if (this.i >= this.s.length || (c => c.charCodeAt == null ? c : c.charCodeAt(0))(this.s.charAt(this.i)) != '\"'.charCodeAt(0))
+                                    if (this.i >= this.s.length || (c => c.charCodeAt == null ? c : c.charCodeAt(0))(this.s.charAt(this.i)) != '"'.charCodeAt(0))
                                         throw this.error("expected a key");
                                     const k = this.string();
                                     this.ws();
                                     if (this.i >= this.s.length || (c => c.charCodeAt == null ? c : c.charCodeAt(0))(this.s.charAt(this.i)) != ':'.charCodeAt(0))
-                                        throw this.error("expected \':\'");
+                                        throw this.error("expected ':'");
                                     this.i++;
                                     this.ws();
                                     /* put */ (m[k] = this.value());
@@ -386,7 +578,7 @@ var org;
                                     if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(c) == '}'.charCodeAt(0))
                                         return m;
                                     if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(c) != ','.charCodeAt(0))
-                                        throw this.error("expected \',\' or \'}\'");
+                                        throw this.error("expected ',' or '}'");
                                 }
                             }
                             ;
@@ -411,7 +603,7 @@ var org;
                                     if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(c) == ']'.charCodeAt(0))
                                         return l;
                                     if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(c) != ','.charCodeAt(0))
-                                        throw this.error("expected \',\' or \']\'");
+                                        throw this.error("expected ',' or ']'");
                                 }
                             }
                             ;
@@ -431,7 +623,7 @@ var org;
                                         throw this.error("unterminated string");
                                     const c = this.s.charAt(this.i);
                                     this.i++;
-                                    if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(c) == '\"'.charCodeAt(0))
+                                    if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(c) == '"'.charCodeAt(0))
                                         return /* toString */ sb.str;
                                     if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(c) < 32)
                                         throw this.error("control character in string");
@@ -443,8 +635,8 @@ var org;
                                         throw this.error("unterminated escape");
                                     const e = this.s.charAt(this.i);
                                     this.i++;
-                                    if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(e) == '\"'.charCodeAt(0)) /* append */
-                                        (sb => { sb.str += '\"'; return sb; })(sb);
+                                    if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(e) == '"'.charCodeAt(0)) /* append */
+                                        (sb => { sb.str += '"'; return sb; })(sb);
                                     else if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(e) == '\\'.charCodeAt(0)) /* append */
                                         (sb => { sb.str += '\\'; return sb; })(sb);
                                     else if ((c => c.charCodeAt == null ? c : c.charCodeAt(0))(e) == '/'.charCodeAt(0)) /* append */

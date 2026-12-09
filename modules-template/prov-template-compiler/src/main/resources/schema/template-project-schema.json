@@ -216,7 +216,7 @@
             "additionalProperties": false
         },
         "RecordFieldDescriptor": {
-            "description": "EXPERIMENTAL (T49). A field of a record: an in-JSON scalar type, or json with @record (and @list for a list of records).",
+            "description": "EXPERIMENTAL (T49). A field of a record: an in-JSON scalar type (with @list for a list of it), or json with @record (and @list for a list of records).",
             "type": "object",
             "properties": {
                 "@type": { "type": "string", "enum": ["xsd:string", "xsd:int", "xsd:long", "xsd:float", "xsd:double", "xsd:boolean", "xsd:dateTime", "xsd:date", "xsd:decimal", "json"] },

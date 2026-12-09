@@ -48,6 +48,42 @@ declare namespace org.openprovenance.prov.utils {
         static getInteger(m: any, key: string): number;
         static getDouble(m: any, key: string): number;
         static getFloat(m: any, key: string): number;
+        /**
+         * T49 (H1): decimals and dates are text in JavaScript, as the carrier keeps them (a decimal as plain digits, a date ISO 8601).
+         * @param {*} m
+         * @param {string} key
+         * @return {string}
+         */
+        static getDecimal(m: any, key: string): string;
+        static decimal(value: any): any;
+        static getDate(m: any, key: string): string;
+        static date(value: any): any;
+        /**
+         * T49 (H2, H3): a record is an object member, a list of records a list member.
+         * @param {*} m
+         * @param {string} key
+         * @return {*}
+         */
+        static getObject(m: any, key: string): any;
+        static getList(m: any, key: string): Array<any>;
+        static element(v: any, where: string): any;
+        static newList(): Array<any>;
+        /**
+         * T49 (H6): lists of scalars, each element read as its scalar is, as the member key[i]; decimals and dates are text here.
+         * @param {*} m
+         * @param {string} key
+         * @return {string[]}
+         */
+        static getStrings(m: any, key: string): Array<string>;
+        static getLongs(m: any, key: string): Array<number>;
+        static getIntegers(m: any, key: string): Array<number>;
+        static getBooleans(m: any, key: string): Array<boolean>;
+        static getDoubles(m: any, key: string): Array<number>;
+        static getFloats(m: any, key: string): Array<number>;
+        static getDecimals(m: any, key: string): Array<string>;
+        static getDates(m: any, key: string): Array<string>;
+        static decimals(values: any): any;
+        static dates(values: any): any;
         static same(actual: any, constant: any): boolean;
     }
     namespace JsonText {

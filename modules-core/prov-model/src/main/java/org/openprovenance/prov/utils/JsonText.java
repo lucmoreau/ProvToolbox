@@ -534,7 +534,7 @@ public final class JsonText {
         return (Map<String, Object>) v;
     }
 
-    /** T49 (H3): a list member (a list of records), as the list it was read as. Absent (or null) is null. */
+    /** T49 (H3): a list member (a list of records, or of scalars), as the list it was read as. Absent (or null) is null. */
     @SuppressWarnings("unchecked")
     public static List<Object> getList(Map<String, Object> m, String key) {
         Object v = m.get(key);
@@ -553,6 +553,75 @@ public final class JsonText {
     /** T49 (H3): a new empty list, to which the generated code adds the objects of a list of records. */
     public static List<Object> newList() {
         return new ArrayList<>();
+    }
+
+    /** T49 (H6): a list of strings; absent (or null) is null; an element that is not a string refused by its key and place. */
+    public static List<String> getStrings(Map<String, Object> m, String key) {
+        return elements(m, key, JsonText::getString);
+    }
+
+    /** T49 (H6): a list of integers (long). */
+    public static List<Long> getLongs(Map<String, Object> m, String key) {
+        return elements(m, key, JsonText::getLong);
+    }
+
+    /** T49 (H6): a list of integers (int). */
+    public static List<Integer> getIntegers(Map<String, Object> m, String key) {
+        return elements(m, key, JsonText::getInteger);
+    }
+
+    /** T49 (H6): a list of true or false. */
+    public static List<Boolean> getBooleans(Map<String, Object> m, String key) {
+        return elements(m, key, JsonText::getBoolean);
+    }
+
+    /** T49 (H6): a list of numbers (double). */
+    public static List<Double> getDoubles(Map<String, Object> m, String key) {
+        return elements(m, key, JsonText::getDouble);
+    }
+
+    /** T49 (H6): a list of numbers (float). */
+    public static List<Float> getFloats(Map<String, Object> m, String key) {
+        return elements(m, key, JsonText::getFloat);
+    }
+
+    /** T49 (H6): a list of decimals, each read as {@link #getDecimal} reads one. */
+    public static List<BigDecimal> getDecimals(Map<String, Object> m, String key) {
+        return elements(m, key, JsonText::getDecimal);
+    }
+
+    /** T49 (H6): a list of dates, each read as {@link #getDate} reads one. */
+    public static List<java.time.LocalDate> getDates(Map<String, Object> m, String key) {
+        return elements(m, key, JsonText::getDate);
+    }
+
+    /** T49 (H6): what the carrier keeps for a list of decimals: each as its plain digits. Null is null. */
+    public static List<Object> decimals(List<BigDecimal> values) {
+        if (values == null) return null;
+        List<Object> res = new ArrayList<>();
+        for (BigDecimal v : values) res.add(decimal(v));
+        return res;
+    }
+
+    /** T49 (H6): what the carrier keeps for a list of dates: each ISO 8601. Null is null. */
+    public static List<Object> dates(List<java.time.LocalDate> values) {
+        if (values == null) return null;
+        List<Object> res = new ArrayList<>();
+        for (java.time.LocalDate v : values) res.add(date(v));
+        return res;
+    }
+
+    /** Each element of a list member read by a scalar reader, as the member {@code key[i]}, so a refusal says which element. */
+    private static <T> List<T> elements(Map<String, Object> m, String key, java.util.function.BiFunction<Map<String, Object>, String, T> reader) {
+        List<Object> list = getList(m, key);
+        if (list == null) return null;
+        List<T> res = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put(key + "[" + i + "]", list.get(i));
+            res.add(reader.apply(one, key + "[" + i + "]"));
+        }
+        return res;
     }
 
     private static IllegalArgumentException notA(String key, String what, Object v) {

@@ -336,6 +336,54 @@ class JsonText:
     def newList():
         return []
 
+    # T49 (H6): lists of scalars, each element read as its scalar is, as the member key[i]; decimals and dates are text here
+    @staticmethod
+    def _elements(m, key, reader):
+        v = JsonText.getList(m, key)
+        if v is None:
+            return None
+        return [reader({key + "[" + str(i) + "]": e}, key + "[" + str(i) + "]") for i, e in enumerate(v)]
+
+    @staticmethod
+    def getStrings(m, key):
+        return JsonText._elements(m, key, JsonText.getString)
+
+    @staticmethod
+    def getLongs(m, key):
+        return JsonText._elements(m, key, JsonText.getLong)
+
+    @staticmethod
+    def getIntegers(m, key):
+        return JsonText._elements(m, key, JsonText.getInteger)
+
+    @staticmethod
+    def getBooleans(m, key):
+        return JsonText._elements(m, key, JsonText.getBoolean)
+
+    @staticmethod
+    def getDoubles(m, key):
+        return JsonText._elements(m, key, JsonText.getDouble)
+
+    @staticmethod
+    def getFloats(m, key):
+        return JsonText._elements(m, key, JsonText.getFloat)
+
+    @staticmethod
+    def getDecimals(m, key):
+        return JsonText._elements(m, key, JsonText.getDecimal)
+
+    @staticmethod
+    def getDates(m, key):
+        return JsonText._elements(m, key, JsonText.getDate)
+
+    @staticmethod
+    def decimals(values):
+        return values
+
+    @staticmethod
+    def dates(values):
+        return values
+
     @staticmethod
     def same(actual, constant):
         """Whether a value is a constant: equal, numbers by value; a boolean is not a number."""

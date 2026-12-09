@@ -452,6 +452,111 @@ public class JsonText {
         return new ArrayList<>();
     }
 
+    /** T49 (H6): lists of scalars, each element read as its scalar is, as the member key[i]; decimals and dates are text here. */
+    public static List<String> getStrings(Map<String, Object> m, String key) {
+        List<Object> list = getList(m, key);
+        if (list == null) return null;
+        List<String> res = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            Map<String, Object> one = newObject();
+            one.put(key + "[" + i + "]", list.get(i));
+            res.add(getString(one, key + "[" + i + "]"));
+        }
+        return res;
+    }
+
+    public static List<Long> getLongs(Map<String, Object> m, String key) {
+        List<Object> list = getList(m, key);
+        if (list == null) return null;
+        List<Long> res = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            Map<String, Object> one = newObject();
+            one.put(key + "[" + i + "]", list.get(i));
+            res.add(getLong(one, key + "[" + i + "]"));
+        }
+        return res;
+    }
+
+    public static List<Integer> getIntegers(Map<String, Object> m, String key) {
+        List<Object> list = getList(m, key);
+        if (list == null) return null;
+        List<Integer> res = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            Map<String, Object> one = newObject();
+            one.put(key + "[" + i + "]", list.get(i));
+            res.add(getInteger(one, key + "[" + i + "]"));
+        }
+        return res;
+    }
+
+    public static List<Boolean> getBooleans(Map<String, Object> m, String key) {
+        List<Object> list = getList(m, key);
+        if (list == null) return null;
+        List<Boolean> res = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            Map<String, Object> one = newObject();
+            one.put(key + "[" + i + "]", list.get(i));
+            res.add(getBoolean(one, key + "[" + i + "]"));
+        }
+        return res;
+    }
+
+    public static List<Double> getDoubles(Map<String, Object> m, String key) {
+        List<Object> list = getList(m, key);
+        if (list == null) return null;
+        List<Double> res = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            Map<String, Object> one = newObject();
+            one.put(key + "[" + i + "]", list.get(i));
+            res.add(getDouble(one, key + "[" + i + "]"));
+        }
+        return res;
+    }
+
+    public static List<Float> getFloats(Map<String, Object> m, String key) {
+        List<Object> list = getList(m, key);
+        if (list == null) return null;
+        List<Float> res = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            Map<String, Object> one = newObject();
+            one.put(key + "[" + i + "]", list.get(i));
+            res.add(getFloat(one, key + "[" + i + "]"));
+        }
+        return res;
+    }
+
+    public static List<String> getDecimals(Map<String, Object> m, String key) {
+        List<Object> list = getList(m, key);
+        if (list == null) return null;
+        List<String> res = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            Map<String, Object> one = newObject();
+            one.put(key + "[" + i + "]", list.get(i));
+            res.add(getDecimal(one, key + "[" + i + "]"));
+        }
+        return res;
+    }
+
+    public static List<String> getDates(Map<String, Object> m, String key) {
+        List<Object> list = getList(m, key);
+        if (list == null) return null;
+        List<String> res = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            Map<String, Object> one = newObject();
+            one.put(key + "[" + i + "]", list.get(i));
+            res.add(getDate(one, key + "[" + i + "]"));
+        }
+        return res;
+    }
+
+    public static Object decimals(Object values) {
+        return values;
+    }
+
+    public static Object dates(Object values) {
+        return values;
+    }
+
     public static boolean same(Object actual, Object constant) {
         if (actual instanceof Number && constant instanceof Number) {
             return ((Number) actual).doubleValue() == ((Number) constant).doubleValue();

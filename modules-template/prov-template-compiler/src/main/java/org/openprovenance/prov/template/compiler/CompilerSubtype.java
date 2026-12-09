@@ -12,6 +12,8 @@ import org.openprovenance.prov.template.compiler.past.Method;
 import org.openprovenance.prov.template.compiler.past.Statement;
 import org.openprovenance.prov.template.compiler.past.annotations.JsonAnyAnnotation;
 import org.openprovenance.prov.template.compiler.past.annotations.JsonPropertyAnnotation;
+import org.openprovenance.prov.template.compiler.past.annotations.JsonRawValueAnnotation;
+import org.openprovenance.prov.template.compiler.past.annotations.JsonSetterAnnotation;
 import org.openprovenance.prov.template.compiler.past.annotations.RustFieldType;
 import org.openprovenance.prov.template.compiler.past.emitter.RustRuntimeCalls;
 import org.openprovenance.prov.template.compiler.past.type.ClassName;
@@ -378,6 +380,8 @@ public class CompilerSubtype {
         /** For an in-JSON value, its carrier and key; null for an ordinary value. */
         final String carrier;
         final String key;
+        /** T49 (H8): an in-JSON {@code json} value (no record, no list): its field holds the value's JSON text. */
+        boolean jsonText;
 
         Value(String name, TypeName type, String documentation, String performative, String carrier, String key) {
             this.name = name;
@@ -405,7 +409,9 @@ public class CompilerSubtype {
         }
         for (Map.Entry<String, List<InJsonValue>> e : carried(schema, st).entrySet()) {
             for (InJsonValue v : e.getValue()) {
-                res.add(new Value(v.getName(), inJsonType(v), v.getDocumentation(), v.getPerformative(), e.getKey(), v.getKey()));
+                Value value = new Value(v.getName(), inJsonType(v), v.getDocumentation(), v.getPerformative(), e.getKey(), v.getKey());
+                value.jsonText = "json".equals(v.getType()) && v.getRecord() == null && !v.isList();
+                res.add(value);
             }
         }
         return res;
@@ -478,17 +484,38 @@ public class CompilerSubtype {
         ClassName typed = typedBeanType(locations, simple, st);
         ClassName self = messageType(locations, simple, st, performative);
         boolean request = PerformativeChecker.REQUEST.equals(performative);
+        if (configs.jacksonNames) jacksonNamesCheck(st, performative, values, otherCarriers);
 
+        Class pastClass = messageClass(configs, st, performative, values, otherCarriers, typed, self, false);
+        generated.add(pastClass);
+        // H8: Jackson's setters of the json values are Java's: the other languages' class is without them
+        boolean setters = configs.jacksonNames && values.stream().anyMatch(v -> v.jsonText);
+        Class javaClass = setters ? messageClass(configs, st, performative, values, otherCarriers, typed, self, true) : pastClass;
+
+        String packge = self.packge;
+        String directory = locations.convertToDirectory(packge);
+        Supplier<Boolean> pythonGenerator = () -> generatePython(pastClass, packge, locations, stackTraceElement);
+        Supplier<Boolean> javaGenerator = () -> generateJava(javaClass, packge, configs, directory, stackTraceElement, compilerUtil);
+        Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, packge, locations, stackTraceElement);
+        // Rust (T46): the whole class, with the runtime beside the generated files
+        Supplier<Boolean> rustGenerator = () -> { writeRustRuntime(locations); return generateRust(pastClass, packge, locations, stackTraceElement); };
+        return new SpecificationFile(javaGenerator, pythonGenerator, jsGenerator, rustGenerator);
+    }
+
+    /** The request or reply class; with {@code jacksonSetters}, Java's, with a Jackson setter per json value (H8). */
+    private Class messageClass(TemplatesProjectConfiguration configs, SubtypeTemplateCompilerConfig st, String performative, List<Value> values,
+                               List<String> otherCarriers, ClassName typed, ClassName self, boolean jacksonSetters) {
+        boolean request = PerformativeChecker.REQUEST.equals(performative);
         Class pastClass = compilerUtil.getPastFactory().CLASS(self.simpleName).MODIFIERS(Modifier.PUBLIC)
                 .COMMENT("The $N of the subtype $N: only the values that are content of the $N (declared with @performative \"$N\").\n",
                         request ? "request" : "reply", st.fullyQualifiedName, request ? "request" : "reply", performative)
                 .COMMENT("It is copied into the typed bean $N with $N, and built from one with $N; it has no field for any other value.\n",
                         typed.simpleName, "into", "of");
-        if (configs.jacksonNames) jacksonNamesCheck(st, performative, values, otherCarriers);
         for (Value v : values) {
             Field field = FIELD(v.name, v.type).MODIFIERS(Modifier.PUBLIC)
                     .COMMENT("$N: $L\n", v.name, v.documentation == null ? CompilerBeanGenerator.JAVADOC_NO_DOCUMENTATION : v.documentation);
             if (configs.jacksonNames && !jsonName(v).equals(v.name)) field.ANNOTATION(new JsonPropertyAnnotation(jsonName(v)));   // H8
+            if (configs.jacksonNames && v.jsonText) field.ANNOTATION(new JsonRawValueAnnotation());   // H8: written as the JSON it holds
             pastClass.FIELDS(field);
         }
         for (String carrier : otherCarriers) {
@@ -527,16 +554,21 @@ public class CompilerSubtype {
         of.BODY(RETURN(VARIABLE(local)));
         pastClass.METHOD(into);
         pastClass.METHOD(of);
-        generated.add(pastClass);
-
-        String packge = self.packge;
-        String directory = locations.convertToDirectory(packge);
-        Supplier<Boolean> pythonGenerator = () -> generatePython(pastClass, packge, locations, stackTraceElement);
-        Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, packge, configs, directory, stackTraceElement, compilerUtil);
-        Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, packge, locations, stackTraceElement);
-        // Rust (T46): the whole class, with the runtime beside the generated files
-        Supplier<Boolean> rustGenerator = () -> { writeRustRuntime(locations); return generateRust(pastClass, packge, locations, stackTraceElement); };
-        return new SpecificationFile(javaGenerator, pythonGenerator, jsGenerator, rustGenerator);
+        if (jacksonSetters) {
+            for (Value v : values) {
+                if (!v.jsonText) continue;
+                String value = Constants.GENERATED_VAR_PREFIX + "value";
+                Expression field = VARIABLE(v.name, org.openprovenance.prov.template.compiler.past.Variable.VariableKind.FIELD_VARIABLE);
+                pastClass.METHOD(METHOD(v.name + "FromJson").MODIFIERS(Modifier.PUBLIC).RETURNS(VOID).PARAMETER(OBJECT, value)
+                        .COMMENT("Jackson's reader of $N (key $N): the value as Jackson read it, kept as its JSON text; null is null.\n", v.name, jsonName(v))
+                        .ANNOTATION(new JsonSetterAnnotation(jsonName(v)))
+                        .commentFileLocation()
+                        .BODY(IF(BINARY_OP(VARIABLE(value), "==", Constant.getNull()),
+                                List.of(ASSIGNMENT(field, Constant.getNull())),
+                                List.of(ASSIGNMENT(field, METHOD_CALL(JSON_TEXT, "toText", List.of(VARIABLE(value))))))));
+            }
+        }
+        return pastClass;
     }
 
     /** T49 (H8): the JSON name of a value in its message: its key in its carrier, or its own name for an ordinary input. */

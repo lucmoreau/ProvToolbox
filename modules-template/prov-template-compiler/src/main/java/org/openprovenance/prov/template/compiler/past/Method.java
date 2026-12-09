@@ -120,6 +120,16 @@ public class Method {
         return new Method(name);
     }
 
+    public Method ANNOTATION(org.openprovenance.prov.template.compiler.past.annotations.PastAnnotation... annot) {
+        for (org.openprovenance.prov.template.compiler.past.annotations.PastAnnotation a: annot) {
+            if (a==null) {
+                throw new IllegalArgumentException("Annotation cannot be null");
+            }
+            this.annotation.add(a);
+        }
+        return this;
+    }
+
     public Method ANNOTATIONS(String... annot) {
         for (String a: annot) {
             if (a==null) {

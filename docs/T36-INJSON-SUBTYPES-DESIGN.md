@@ -1362,7 +1362,12 @@ reply classes of the catalogue's subtypes then carry Jackson's annotations, whic
 - a field whose name is not its JSON name (its key in its carrier; an ordinary input's own name) has
   `@JsonProperty("<key>")`; a field named as its key has nothing;
 - a request's map of the other keys of its carrier (R13) has `@JsonAnySetter` and `@JsonAnyGetter`: it takes the members no
-  field names, and gives them back among the object's members.
+  field names, and gives them back among the object's members;
+- a `json` value (no record, no list), whose field holds the value's JSON text, has `@JsonRawValue` (written as the JSON it
+  holds), and the Java class gains a method `<name>FromJson(Object)` with `@JsonSetter("<key>")`: Jackson reads the member
+  as any JSON and the method keeps `JsonText.toText` of it (null is null). The method is the Java class's alone: Python,
+  JavaScript and Rust get the class without it. A mapper reading a fraction as a double (Jackson's default) gives its
+  shortest text (`2.50` is `2.5`).
 
 The message is then one JSON object, its values by their JSON names. With the option, the compiler refuses a message in which
 two values would have one name (two carriers each holding the key), or that keeps the other keys of two carriers (one object
@@ -1370,8 +1375,8 @@ has one set of other members). The annotations are Java only: the other emitters
 included). A reply has no map of other keys: a member it does not declare is the mapper's to refuse or ignore.
 
 Tests: `T49StructuredValuesTest`: without the option no annotation; with it, a value keyed `count` and named `count_whole`,
-and a request with an undeclared member, read and written by a plain Jackson 3 mapper, the typed bean's carrier holding the
-same members; one name twice refused.
+a `json` value keyed `meta` holding an object, and a request with an undeclared member, read and written by a plain Jackson
+3 mapper, the typed bean's carrier holding the same members, the Python class without the setter; one name twice refused.
 
 ### 15.7 Not verified
 

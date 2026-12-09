@@ -410,13 +410,15 @@ public class T49StructuredValuesTest extends T36Fixture {
     // ---- H8: Jackson's names ------------------------------------------------------------------------------------------------------
 
     /**
-     * With jacksonNames, a value whose name is not its key is read and written by its key, and the request's other keys go into
-     * and come out of its map, through a plain Jackson mapper; without it, the classes carry no Jackson annotation.
+     * With jacksonNames, a value whose name is not its key is read and written by its key, a json value is read as any JSON and
+     * written as the JSON its text holds, and the request's other keys go into and come out of its map, through a plain Jackson
+     * mapper; the Java class alone has the json value's setter. Without it, the classes carry no Jackson annotation.
      */
     @SuppressWarnings("unchecked")
     public void testJacksonNamesReadAndWriteTheMessagesJson() throws Exception {
         more.put("count_whole", "[[{\"@type\":\"xsd:long\",\"@documentation\":\"How many, whole\",\"@inJson\":\"extra\",\"@inJson.key\":\"count\",\"@performative\":\"request\"}]]");
-        String whole = subtype("whole", "{\"approver_name\":\"Admin\"}", "{\"lines\":\"optional\",\"count_whole\":\"required\"}");
+        more.put("meta_whole", "[[{\"@type\":\"json\",\"@documentation\":\"Anything\",\"@inJson\":\"extra\",\"@inJson.key\":\"meta\",\"@performative\":\"request\"}]]");
+        String whole = subtype("whole", "{\"approver_name\":\"Admin\"}", "{\"lines\":\"optional\",\"count_whole\":\"required\",\"meta_whole\":\"optional\"}");
         generate("t49plain", false, List.of(), List.of(whole), c -> {
             try {
                 c.set("records", om.readTree(records));
@@ -431,6 +433,7 @@ public class T49StructuredValuesTest extends T36Fixture {
             try {
                 c.set("records", om.readTree(records));
                 c.put("jacksonNames", true);
+                c.put("python_dir", OUT + "t49names/libs/python");
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
@@ -440,23 +443,33 @@ public class T49StructuredValuesTest extends T36Fixture {
         assertTrue(request, request.contains("@JsonProperty(\"count\")") && request.contains("public Long count_whole;"));
         assertTrue(request, request.contains("@JsonAnySetter") && request.contains("@JsonAnyGetter"));
         assertFalse("a field named as its key needs no name: " + request, request.contains("@JsonProperty(\"lines\")"));
+        assertTrue(request, request.contains("@JsonRawValue") && request.contains("@JsonSetter(\"meta\")") && request.contains("public void meta_wholeFromJson(Object"));
+        try (java.util.stream.Stream<Path> files = Files.walk(Path.of(OUT + "t49names/libs/python"))) {
+            List<Path> python = files.filter(f -> f.getFileName().toString().equals("WholeRequest.py")).toList();
+            assertEquals("WholeRequest.py is generated", 1, python.size());
+            String text = Files.readString(python.get(0));
+            assertTrue(text, text.contains("meta_whole"));
+            assertFalse("Jackson's setter is Java's: " + text, text.contains("FromJson"));
+        }
 
         ClassLoader l = compileSources("t49names", List.of(RECORDS_PACKAGE.replace('.', '/') + "/Line.java",
                 PACKAGE_DIR + "WholeInputs.java", PACKAGE_DIR + "WholeRequest.java"));
         if (l == null) return;
         Class<?> requestClass = l.loadClass(INTEGRATOR + "WholeRequest");
-        String given = "{\"lines\":[{\"product\":\"P1\",\"quantity\":2}],\"count\":3,\"note\":\"kept\"}";
+        String given = "{\"lines\":[{\"product\":\"P1\",\"quantity\":2}],\"count\":3,\"meta\":{\"a\":[1,\"x\",true]},\"note\":\"kept\"}";
         Object asked = om.readValue(given, requestClass);
         assertEquals(3L, get(asked, "count_whole"));
+        assertEquals(json("{\"a\":[1,\"x\",true]}"), json((String) get(asked, "meta_whole")));
         assertEquals(Map.of("note", "kept"), get(asked, "extraOther"));
         JsonNode written = om.valueToTree(asked);
         assertEquals(3, written.get("count").asInt());
         assertEquals("kept", written.get("note").asString());
+        assertEquals(json("{\"a\":[1,\"x\",true]}"), json(written.get("meta").toString()));
         assertFalse(written.toString(), written.has("count_whole") || written.has("extraOther"));
         // and the typed bean's carrier holds the same members
         Class<?> typed = l.loadClass(INTEGRATOR + "WholeInputs");
         Object general = invoke(invoke(asked, requestClass, "into", typed.getDeclaredConstructor().newInstance()), typed, "toGeneral");
-        assertEquals(json("{\"lines\":[{\"product\":\"P1\",\"quantity\":\"2\"}],\"count\":3,\"note\":\"kept\"}"), json((String) get(general, "extra")));
+        assertEquals(json("{\"lines\":[{\"product\":\"P1\",\"quantity\":\"2\"}],\"count\":3,\"meta\":{\"a\":[1,\"x\",true]},\"note\":\"kept\"}"), json((String) get(general, "extra")));
     }
 
     /** With jacksonNames, a message whose JSON object would have one name twice is refused. */

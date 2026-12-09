@@ -61,8 +61,9 @@ differs between two runs of the compiler before the change too. Not released: th
 of them (the key once per subtype, not once per template), so subtypes sharing a carrier can each type a key their own way.
 **Extended 2026-12-09** (design §15.9, H8), same branch: `"jacksonNames": true` in the project configuration (off by
 default) gives the request and reply classes Jackson's annotations: a field whose name is not its key is named by the key
-(`@JsonProperty`), and a request's map of other keys takes and gives the undeclared members (`@JsonAnySetter`,
-`@JsonAnyGetter`), so a plain Jackson mapper reads and writes the message's JSON through them.
+(`@JsonProperty`), a request's map of other keys takes and gives the undeclared members (`@JsonAnySetter`,
+`@JsonAnyGetter`), and a `json` value is written as its JSON (`@JsonRawValue`) and read through a Java-only
+`@JsonSetter` method, so a plain Jackson mapper reads and writes the message's JSON through them.
 
 ---
 

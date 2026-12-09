@@ -111,6 +111,8 @@ public class Poet implements Emitter<TypeSpec> {
                 builder.addAnnotation(Override.class);
             } else if (annotation instanceof org.openprovenance.prov.template.compiler.past.annotations.JsonIgnoreAnnotation) {
                 builder.addAnnotation(JsonIgnore.class);
+            } else if (annotation instanceof org.openprovenance.prov.template.compiler.past.annotations.JsonSetterAnnotation s) {   // T49 (H8)
+                builder.addAnnotation(AnnotationSpec.builder(com.fasterxml.jackson.annotation.JsonSetter.class).addMember("value", "$S", s.getKey()).build());
             }
         });
 
@@ -463,6 +465,8 @@ public class Poet implements Emitter<TypeSpec> {
         field.annotation.forEach(annotation -> {   // T49 (H8): a field named by its JSON key; a map of the other members
             if (annotation instanceof org.openprovenance.prov.template.compiler.past.annotations.JsonPropertyAnnotation p) {
                 builder.addAnnotation(AnnotationSpec.builder(com.fasterxml.jackson.annotation.JsonProperty.class).addMember("value", "$S", p.getKey()).build());
+            } else if (annotation instanceof org.openprovenance.prov.template.compiler.past.annotations.JsonRawValueAnnotation) {
+                builder.addAnnotation(com.fasterxml.jackson.annotation.JsonRawValue.class);
             } else if (annotation instanceof org.openprovenance.prov.template.compiler.past.annotations.JsonAnyAnnotation) {
                 builder.addAnnotation(com.fasterxml.jackson.annotation.JsonAnySetter.class);
                 builder.addAnnotation(com.fasterxml.jackson.annotation.JsonAnyGetter.class);

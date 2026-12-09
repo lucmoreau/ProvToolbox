@@ -1,6 +1,7 @@
 package org.openprovenance.prov.template.compiler.configuration;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -23,6 +24,13 @@ public class SubtypeTemplateCompilerConfig extends ClientSideTemplateCompilerCon
     public Map<String, Object> fixed = new LinkedHashMap<>();
     /** The in-JSON values of that template this subtype has, each {@link #REQUIRED} or {@link #OPTIONAL}. */
     public Map<String, String> carries = new LinkedHashMap<>();
+    /**
+     * When the required values are waived, by variable name: an ordinary input of that template and the constants for which
+     * the subtype's required values may be absent (a record of a request refused or failed, say, holds what was asked,
+     * which may lack a required value). In the catalogue: {@code "waived": {"outcome": ["refused", "failed"]}}. Empty: always
+     * required.
+     */
+    public Map<String, List<Object>> waived = new LinkedHashMap<>();
 
     @Override
     public String toString() {
@@ -34,6 +42,7 @@ public class SubtypeTemplateCompilerConfig extends ClientSideTemplateCompilerCon
                 ", refines='" + refines + '\'' +
                 ", fixed=" + fixed +
                 ", carries=" + carries +
+                ", waived=" + waived +
                 '}';
     }
 }

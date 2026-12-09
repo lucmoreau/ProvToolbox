@@ -170,6 +170,7 @@ T36 compiles to exactly what it compiled to before.
 - `refines`: a `simple` template of the same catalogue, by its fully qualified name (as `consistsOf` names one).
 - `fixed`: inputs of the general template given a constant for every record of the subtype.
 - `carries`: the in-JSON values of the general template this subtype has, each `required` or `optional`.
+- `waived` (optional, §15.10): the ordinary inputs whose constants waive the required values.
 
 Refused at compile time: `refines` naming no simple template; a fixed variable that is not an input value of that
 template (an output, a carrier, an in-JSON value; a node input may be fixed by its local part, §13.8 F1, Luc 2026-11-16), or whose constant does not fit its type; a carried name
@@ -1377,6 +1378,24 @@ included). A reply has no map of other keys: a member it does not declare is the
 Tests: `T49StructuredValuesTest`: without the option no annotation; with it, a value keyed `count` and named `count_whole`,
 a `json` value keyed `meta` holding an object, and a request with an undeclared member, read and written by a plain Jackson
 3 mapper, the typed bean's carrier holding the same members, the Python class without the setter; one name twice refused.
+
+### 15.10 Required values waived (built 2026-12-09, same branch)
+
+A subtype whose records say what was asked of an application holds the request's values, `required` where the request needs
+them. An application may refuse a request, or fail on it, because a required value is absent; its record still says what
+was asked, and the subtype's checks (toGeneral, fromGeneral) refused to build it.
+
+**`waived`.** A subtype may name ordinary inputs of its template and, for each, the constants for which its required values
+may be absent: `"waived": {"outcome": ["refused", "failed"]}`. toGeneral and fromGeneral check the required values unless one
+of those inputs holds one of its constants (`JsonText.same`, as `fixed` is tested); the bean's schema requires them likewise,
+with `if` (the input present and one of the constants) and `else` (the required values). Without `waived`, nothing changes.
+
+Refused at compile time: a waiving variable that is not an ordinary input of the template (fixed, in-JSON, a carrier, an
+output, unknown), one with no constant, a constant that does not fit the variable's type.
+
+Tests: `T36SubtypeTest.testRequiredValuesWaivedByAnOrdinaryInput` (toGeneral and fromGeneral with each constant, another value
+and none; a subtype that waives nothing; the schema's `if`/`else`, run against three records with ajv; the generated Python
+compiled) and six refusals in `testRefusals`. Not verified: the JavaScript and Rust beans' checks are generated, not run.
 
 ### 15.7 Not verified
 

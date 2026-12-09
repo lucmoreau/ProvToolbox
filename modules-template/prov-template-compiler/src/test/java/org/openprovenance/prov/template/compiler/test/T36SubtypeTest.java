@@ -95,6 +95,18 @@ public class T36SubtypeTest extends T36Fixture {
         refused("carries an ordinary variable", List.of(subtype("x", "{}", "{\"approver_name\":\"required\"}")), "carries approver_name", "no in-JSON value");
         refused("carries an unknown key", List.of(subtype("x", "{}", "{\"nope\":\"required\"}")), "carries nope");
         refused("carries with a bad mode", List.of(subtype("x", "{}", "{\"priceBefore\":\"always\"}")), "'always'", "'required' or 'optional'");
+        refused("waives by a fixed variable", List.of(waiving(subtype("x", "{\"approver_name\":\"Admin\"}", "{\"priceBefore\":\"required\"}"), "{\"approver_name\":[\"Admin\"]}")),
+                "waives its required values by approver_name", "no ordinary input");
+        refused("waives by an in-JSON value", List.of(waiving(subtype("x", "{}", "{\"priceBefore\":\"required\"}"), "{\"unitCode\":[\"kg\"]}")),
+                "waives its required values by unitCode", "no ordinary input");
+        refused("waives by an output", List.of(waiving(subtype("x", "{}", "{\"priceBefore\":\"required\"}"), "{\"approving\":[\"a\"]}")),
+                "waives its required values by approving", "no ordinary input");
+        refused("waives by an unknown variable", List.of(waiving(subtype("x", "{}", "{\"priceBefore\":\"required\"}"), "{\"nobody\":[\"a\"]}")),
+                "waives its required values by nobody");
+        refused("waives with no constant", List.of(waiving(subtype("x", "{}", "{\"priceBefore\":\"required\"}"), "{\"order_note\":[]}")),
+                "by order_note with no constant");
+        refused("waives with a constant of the wrong type", List.of(waiving(subtype("x", "{}", "{\"priceBefore\":\"required\"}"), "{\"level\":[\"three\"]}")),
+                "by level (xsd:int)", "is not an integer");
         refused("two subtypes fixing the same values", List.of(
                 subtype("x", "{\"approver_name\":\"Admin\"}", "{}"), subtype("y", "{\"approver_name\":\"Admin\"}", "{\"priceBefore\":\"optional\"}")),
                 "subtype t31.y", "same values", "t31.x");
@@ -183,6 +195,119 @@ public class T36SubtypeTest extends T36Fixture {
             }
         }
         return r;
+    }
+
+    /** The subtype entry with {@code waived}, the variables and constants that waive its required values. */
+    static String waiving(String subtype, String waived) {
+        return subtype.replace("\"carries\":", "\"waived\":" + waived + ",\"carries\":");
+    }
+
+    /**
+     * The required values waived: a subtype whose records hold what was asked, required values included, unless the request was refused or
+     * failed, when what was asked may lack them. Its required values are checked, by toGeneral and fromGeneral, unless an ordinary input holds one of the
+     * constants that waive them; the bean's schema requires them likewise ({@code if}/{@code else}); the generated Python compiles.
+     */
+    @SuppressWarnings("unchecked")
+    public void testRequiredValuesWaivedByAnOrdinaryInput() throws Exception {
+        String s1 = waiving(subtype("approval_big", "{\"approver_name\":\"Admin\"}", "{\"priceBefore\":\"required\",\"unitCode\":\"optional\"}"),
+                "{\"order_note\":[\"refused\",\"failed\"]}");
+        String s2 = subtype("approval_small", "{\"approver_name\":\"Other\"}", "{\"lineCount\":\"required\"}");
+        generate("waived", false, List.of(), List.of(s1, s2), c -> c.put("python_dir", OUT + "waived/libs/python"));
+
+        JsonNode schema = om.readTree(Files.readString(Path.of(OUT + "waived/libs/t36/t36_cli/src/main/resources/schema.json")));
+        JsonNode big = schema.get("definitions").get("t31.approval_big");
+        assertFalse("not required whatever the record", big.get("required").toString().contains("priceBefore"));
+        assertEquals("{\"properties\":{\"order_note\":{\"enum\":[\"refused\",\"failed\"]}},\"required\":[\"order_note\"]}", om.writeValueAsString(sorted(big.get("if"))));
+        assertEquals("{\"required\":[\"priceBefore\"]}", big.get("else").toString());
+        assertTrue("the other subtype as it was", schema.get("definitions").get("t31.approval_small").get("required").toString().contains("lineCount"));
+        // the schema run against records: waived when refused, required when accepted
+        Map<String, String> recs = new LinkedHashMap<>();
+        for (String[] c : new String[][]{{"refused", null}, {"accepted", null}, {"accepted", "2.5"}}) {
+            ObjectNode rec = recordOf(big, "t31.approval_big");
+            rec.put("order_note", c[0]);
+            if (c[1] != null) rec.put("priceBefore", Double.parseDouble(c[1]));
+            Path f = Path.of(OUT + "waived/" + c[0] + (c[1] == null ? "" : "-priced") + ".json");
+            Files.writeString(f, rec.toString());
+            recs.put(f.getFileName().toString(), f.toString());
+        }
+        List<String> validate = new ArrayList<>(List.of("node", RES.replace("t31/", "t36/") + "validate_schema.js",
+                OUT + "waived/libs/t36/t36_cli/src/main/resources/schema.json"));
+        validate.addAll(recs.values());
+        String[] v = run(validate, new File("."));
+        if (v == null || v[1].startsWith("NO-AJV")) {
+            System.out.println("[T36] node or ajv is not installed: the schema is not run against records");
+        } else {
+            assertTrue("refused, no price: " + v[1], v[1].contains(recs.get("refused.json") + " valid"));
+            assertTrue("accepted, no price: " + v[1], v[1].contains(recs.get("accepted.json") + " invalid"));
+            assertTrue("accepted, priced: " + v[1], v[1].contains(recs.get("accepted-priced.json") + " valid"));
+        }
+
+        List<String> command = new ArrayList<>(List.of("python3", "-m", "py_compile"));
+        try (java.util.stream.Stream<Path> w = Files.walk(Path.of(OUT + "waived/libs/python"))) {
+            w.filter(p -> p.toString().endsWith(".py")).forEach(p -> command.add(p.toString()));
+        }
+        String[] r = run(command, null);
+        if (r == null) System.out.println("[T36] python3 is not installed: the generated Python is not compiled");
+        else assertEquals("py_compile: " + r[1], "0", r[0]);
+
+        ClassLoader l = compileGenerated("waived");
+        if (l == null) return;
+        Class<?> typed = l.loadClass(INTEGRATOR + "Approval_bigInputs"), small = l.loadClass(INTEGRATOR + "Approval_smallInputs");
+        Class<?> generalClass = l.loadClass(INTEGRATOR + "ApprovalInputs");
+        String absent = "T36: subtype t31.approval_big: the required value priceBefore is absent";
+
+        // toGeneral: waived by either constant, required otherwise (another value, or none)
+        for (String note : List.of("refused", "failed")) {
+            Object b = newInstance(l, typed.getName());
+            set(b, "order_note", note);
+            set(b, "unitCode", "kg");
+            assertEquals(note, "{\"unit\":\"kg\"}", get(invoke(b, typed, "toGeneral"), "customer_hash"));
+        }
+        for (String note : java.util.Arrays.asList("accepted", null)) {
+            Object b = newInstance(l, typed.getName());
+            set(b, "order_note", note);
+            try {
+                invoke(b, typed, "toGeneral");
+                fail("required with " + note);
+            } catch (IllegalArgumentException e) {
+                assertEquals(absent, e.getMessage());
+            }
+        }
+
+        // fromGeneral likewise
+        Object g = generalClass.getDeclaredConstructor().newInstance();
+        set(g, "approver_name", "Admin");
+        set(g, "order_note", "failed");
+        assertNull(get(invoke(null, typed, "fromGeneral", g), "priceBefore"));
+        set(g, "order_note", "done");
+        try {
+            invoke(null, typed, "fromGeneral", g);
+            fail("required when not waived");
+        } catch (IllegalArgumentException e) {
+            assertEquals(absent, e.getMessage());
+        }
+
+        // a subtype that waives nothing: required whatever the record
+        Object b = newInstance(l, small.getName());
+        set(b, "order_note", "refused");
+        try {
+            invoke(b, small, "toGeneral");
+            fail("waived by a subtype that waives nothing");
+        } catch (IllegalArgumentException e) {
+            assertEquals("T36: subtype t31.approval_small: the required value lineCount is absent", e.getMessage());
+        }
+    }
+
+    /** A JSON tree with its objects' members in name order, so a schema the compiler writes from hash maps compares as text. */
+    static JsonNode sorted(JsonNode n) {
+        if (n.isObject()) {
+            ObjectNode o = JsonMapper.builder().build().createObjectNode();
+            java.util.TreeMap<String, JsonNode> byName = new java.util.TreeMap<>();
+            n.properties().forEach(e -> byName.put(e.getKey(), e.getValue()));
+            byName.forEach((k, v) -> o.set(k, sorted(v)));
+            return o;
+        }
+        return n;
     }
 
     /**

@@ -268,13 +268,24 @@ public class CompilerJsonSchema {
             if (descriptorUtils.isCompulsoryInput(key, schema)) requiredProperties.add(key);
         }
 
+        List<String> carriedRequired = new LinkedList<>();
         for (Map.Entry<String, List<InJsonValue>> e : CompilerSubtype.carried(schema, st).entrySet()) {
             for (InJsonValue v : e.getValue()) {
                 properties.put(v.getName(), inJsonProperty(st, v, e.getKey(), idPrefix + st.fullyQualifiedName + "/properties/" + v.getName()));
-                if (SubtypeTemplateCompilerConfig.REQUIRED.equals(st.carries.get(v.getName()))) requiredProperties.add(v.getName());
+                if (SubtypeTemplateCompilerConfig.REQUIRED.equals(st.carries.get(v.getName()))) carriedRequired.add(v.getName());
             }
             String other = CompilerSubtype.otherKeysField(e.getKey());
             properties.put(other, otherKeysProperty(e.getKey(), idPrefix + st.fullyQualifiedName + "/properties/" + other));
+        }
+        if (st.waived.isEmpty() || carriedRequired.isEmpty()) {
+            requiredProperties.addAll(carriedRequired);
+        } else {   // the carried values required unless an ordinary input holds a constant that waives them
+            List<Map<String, Object>> waivers = new LinkedList<>();
+            for (Map.Entry<String, List<Object>> w : st.waived.entrySet()) {
+                waivers.add(Map.of("required", List.of(w.getKey()), "properties", Map.of(w.getKey(), Map.of("enum", w.getValue()))));
+            }
+            aSchema.put("if", waivers.size() == 1 ? waivers.get(0) : Map.of("anyOf", waivers));
+            aSchema.put("else", Map.of("required", carriedRequired));
         }
 
         aSchema.put("required", requiredProperties);

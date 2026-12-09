@@ -111,6 +111,25 @@ public class SubtypeChecker {
                 }
             }
 
+            // the required values waived: by an ordinary input's constants, each fitting its type
+            for (Map.Entry<String, java.util.List<Object>> w : st.waived.entrySet()) {
+                String v = w.getKey();
+                if (!var.containsKey(v) || var.get(v) == null || !du.isInput(v, schema) || schema.getInJson().containsKey(v)
+                        || st.fixed.containsKey(v) || schema.getInJson().values().stream().anyMatch(i -> i.getCarrier().equals(v))) {
+                    throw refusal(st, "waives its required values by " + v + ", which is no ordinary input of " + st.refines
+                            + " (not fixed, not in-JSON, not a carrier)");
+                }
+                if (w.getValue() == null || w.getValue().isEmpty()) {
+                    throw refusal(st, "waives its required values by " + v + " with no constant: list the values that waive them");
+                }
+                String type = du.getFromDescriptor(var.get(v).get(0), AttributeDescriptor::getType, NameDescriptor::getType);
+                if (type == null) type = "xsd:string";
+                for (Object constant : w.getValue()) {
+                    String why = misfit(type, constant);
+                    if (why != null) throw refusal(st, "waives its required values by " + v + " (" + type + "): the constant " + constant + " " + why);
+                }
+            }
+
             // T49 (H7): a key of a carrier is carried once by a subtype (the template may declare it by more than one value)
             Map<String, String> keyOwner = new HashMap<>();
             for (String carried : st.carries.keySet()) {

@@ -263,11 +263,13 @@ public class CompilerSubtype {
         for (Map.Entry<String, Object> f : st.fixed.entrySet()) {
             m.BODY(ASSIGNMENT(METHOD_CALL(VARIABLE(GENERAL), f.getKey()), constant(schema, f.getKey(), f.getValue())));
         }
+        List<Statement> toChecks = new ArrayList<>();
         for (List<InJsonValue> values : carried.values()) {
             for (InJsonValue v : values) {
-                if (SubtypeTemplateCompilerConfig.REQUIRED.equals(st.carries.get(v.getName()))) m.BODY(requiredCheck(VARIABLE(v.getName(), org.openprovenance.prov.template.compiler.past.Variable.VariableKind.FIELD_VARIABLE), v, where));
+                if (SubtypeTemplateCompilerConfig.REQUIRED.equals(st.carries.get(v.getName()))) toChecks.add(requiredCheck(VARIABLE(v.getName(), org.openprovenance.prov.template.compiler.past.Variable.VariableKind.FIELD_VARIABLE), v, where));
             }
         }
+        waivable(m, st, schema, w -> VARIABLE(w, org.openprovenance.prov.template.compiler.past.Variable.VariableKind.FIELD_VARIABLE), toChecks);
         for (Map.Entry<String, List<InJsonValue>> e : carried.entrySet()) {
             String carrier = e.getKey();
             String map = Constants.GENERATED_VAR_PREFIX + "map_" + carrier;
@@ -318,16 +320,39 @@ public class CompilerSubtype {
             m.BODY(ASSIGNMENT(METHOD_CALL(VARIABLE(TYPED), otherKeysField(carrier)),
                     METHOD_CALL(JSON_TEXT, "others", List.of(VARIABLE(map), ARRAY_INITIALISER(STRING, declaredKeys)))));
         }
+        List<Statement> fromChecks = new ArrayList<>();
         for (List<InJsonValue> values : carried.values()) {
             for (InJsonValue v : values) {
-                if (SubtypeTemplateCompilerConfig.REQUIRED.equals(st.carries.get(v.getName()))) m.BODY(requiredCheck(METHOD_CALL(VARIABLE(TYPED), v.getName()), v, where));
+                if (SubtypeTemplateCompilerConfig.REQUIRED.equals(st.carries.get(v.getName()))) fromChecks.add(requiredCheck(METHOD_CALL(VARIABLE(TYPED), v.getName()), v, where));
             }
         }
+        waivable(m, st, schema, w -> METHOD_CALL(VARIABLE(TYPED), w), fromChecks);
         m.BODY(RETURN(VARIABLE(TYPED)));
         return m;
     }
 
     // ---- pieces ------------------------------------------------------------------------------------------------------------
+
+    /**
+     * The required values' checks, run unless the subtype waives them ({@code waived}): then only when none of its ordinary
+     * inputs holds one of the constants that waive them.
+     */
+    private void waivable(Method m, SubtypeTemplateCompilerConfig st, TemplateBindingsSchema schema,
+                          java.util.function.Function<String, Expression> value, List<Statement> checks) {
+        if (checks.isEmpty()) return;
+        Expression waived = null;
+        for (Map.Entry<String, List<Object>> w : st.waived.entrySet()) {
+            for (Object constant : w.getValue()) {
+                Expression one = METHOD_CALL(JSON_TEXT, "same", List.of(value.apply(w.getKey()), constant(schema, w.getKey(), constant)));
+                waived = (waived == null) ? one : BINARY_OP(waived, "||", one);
+            }
+        }
+        if (waived == null) {
+            for (Statement c : checks) m.BODY(c);
+        } else {
+            m.BODY(IF(BINARY_OP(waived, "==", CONSTANT(false)), checks, List.of()));
+        }
+    }
 
     private Statement requiredCheck(Expression value, InJsonValue v, String where) {
         return IF(BINARY_OP(value, "==", Constant.getNull()),

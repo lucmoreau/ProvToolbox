@@ -32,6 +32,13 @@ public class TemplatesProjectConfiguration {
 
     public boolean integrator;
     public boolean jsweet;
+    /**
+     * T49 (H8): the request and reply classes of the catalogue's subtypes carry Jackson's annotations: a field whose name is not
+     * its JSON key is named by the key ({@code @JsonProperty}), and a request's map of the other keys takes and gives the members
+     * no field names ({@code @JsonAnySetter}, {@code @JsonAnyGetter}), so any Jackson mapper reads and writes the message's JSON
+     * through the class. Off by default: the classes are unchanged.
+     */
+    public boolean jacksonNames;
 
     public String jsonschema;
     /** T36 stage 5: the Turtle file describing the catalogue's subtypes and in-JSON values (written beside the JSON schema); needs {@link #turtleNamespace}. */

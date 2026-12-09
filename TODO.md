@@ -59,6 +59,10 @@ differs between two runs of the compiler before the change too. Not released: th
 **Extended 2026-12-09** (design §15.8, H6 and H7), same branch: lists of a scalar type (`@list` on an `xsd:long`, an
 `xsd:string`, …: `List<Long>`, `List<String>`), and a key declared by two values of one carrier, each subtype carrying one
 of them (the key once per subtype, not once per template), so subtypes sharing a carrier can each type a key their own way.
+**Extended 2026-12-09** (design §15.9, H8), same branch: `"jacksonNames": true` in the project configuration (off by
+default) gives the request and reply classes Jackson's annotations: a field whose name is not its key is named by the key
+(`@JsonProperty`), and a request's map of other keys takes and gives the undeclared members (`@JsonAnySetter`,
+`@JsonAnyGetter`), so a plain Jackson mapper reads and writes the message's JSON through them.
 
 ---
 

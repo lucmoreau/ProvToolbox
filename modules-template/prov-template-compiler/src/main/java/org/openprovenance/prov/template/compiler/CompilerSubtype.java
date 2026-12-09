@@ -10,6 +10,8 @@ import org.openprovenance.prov.template.compiler.past.Expression;
 import org.openprovenance.prov.template.compiler.past.Field;
 import org.openprovenance.prov.template.compiler.past.Method;
 import org.openprovenance.prov.template.compiler.past.Statement;
+import org.openprovenance.prov.template.compiler.past.annotations.JsonAnyAnnotation;
+import org.openprovenance.prov.template.compiler.past.annotations.JsonPropertyAnnotation;
 import org.openprovenance.prov.template.compiler.past.annotations.RustFieldType;
 import org.openprovenance.prov.template.compiler.past.emitter.RustRuntimeCalls;
 import org.openprovenance.prov.template.compiler.past.type.ClassName;
@@ -482,14 +484,19 @@ public class CompilerSubtype {
                         request ? "request" : "reply", st.fullyQualifiedName, request ? "request" : "reply", performative)
                 .COMMENT("It is copied into the typed bean $N with $N, and built from one with $N; it has no field for any other value.\n",
                         typed.simpleName, "into", "of");
+        if (configs.jacksonNames) jacksonNamesCheck(st, performative, values, otherCarriers);
         for (Value v : values) {
-            pastClass.FIELDS(FIELD(v.name, v.type).MODIFIERS(Modifier.PUBLIC)
-                    .COMMENT("$N: $L\n", v.name, v.documentation == null ? CompilerBeanGenerator.JAVADOC_NO_DOCUMENTATION : v.documentation));
+            Field field = FIELD(v.name, v.type).MODIFIERS(Modifier.PUBLIC)
+                    .COMMENT("$N: $L\n", v.name, v.documentation == null ? CompilerBeanGenerator.JAVADOC_NO_DOCUMENTATION : v.documentation);
+            if (configs.jacksonNames && !jsonName(v).equals(v.name)) field.ANNOTATION(new JsonPropertyAnnotation(jsonName(v)));   // H8
+            pastClass.FIELDS(field);
         }
         for (String carrier : otherCarriers) {
-            pastClass.FIELDS(FIELD(otherKeysField(carrier), MAP_STRING_OBJECT).MODIFIERS(Modifier.PUBLIC)
+            Field field = FIELD(otherKeysField(carrier), MAP_STRING_OBJECT).MODIFIERS(Modifier.PUBLIC)
                     .COMMENT("The other keys of $N: its members that no value of the subtype declares. Every value the template declares in $N is of the request, so the caller may add keys (the carrier is open).\n", carrier, carrier)
-                    .ANNOTATION(new RustFieldType("Object", "crate::json_text_serde::option", "crate::json_text::Object")));   // an Option<Object>: it has no initialiser
+                    .ANNOTATION(new RustFieldType("Object", "crate::json_text_serde::option", "crate::json_text::Object"));   // an Option<Object>: it has no initialiser
+            if (configs.jacksonNames) field.ANNOTATION(new JsonAnyAnnotation());   // H8
+            pastClass.FIELDS(field);
         }
 
         Method into = METHOD("into").MODIFIERS(Modifier.PUBLIC).RETURNS(typed).PARAMETER(typed, TYPED)
@@ -530,6 +537,30 @@ public class CompilerSubtype {
         // Rust (T46): the whole class, with the runtime beside the generated files
         Supplier<Boolean> rustGenerator = () -> { writeRustRuntime(locations); return generateRust(pastClass, packge, locations, stackTraceElement); };
         return new SpecificationFile(javaGenerator, pythonGenerator, jsGenerator, rustGenerator);
+    }
+
+    /** T49 (H8): the JSON name of a value in its message: its key in its carrier, or its own name for an ordinary input. */
+    static String jsonName(Value v) {
+        return v.key != null ? v.key : v.name;
+    }
+
+    /**
+     * T49 (H8): with Jackson's names, the message is one JSON object whose members are its values by their JSON names, and the
+     * other keys of at most one carrier: refused when two values would have one name, or two carriers' other keys one map.
+     */
+    static void jacksonNamesCheck(SubtypeTemplateCompilerConfig st, String performative, List<Value> values, List<String> otherCarriers) {
+        Map<String, String> seen = new LinkedHashMap<>();
+        for (Value v : values) {
+            String before = seen.put(jsonName(v), v.name);
+            if (before != null) {
+                throw new IllegalArgumentException("T49: jacksonNames: the " + performative + " of subtype " + st.fullyQualifiedName
+                        + " names two values \"" + jsonName(v) + "\" (" + before + ", " + v.name + "); its JSON object has one member of a name");
+            }
+        }
+        if (otherCarriers.size() > 1) {
+            throw new IllegalArgumentException("T49: jacksonNames: the " + performative + " of subtype " + st.fullyQualifiedName
+                    + " keeps the other keys of " + otherCarriers.size() + " carriers " + otherCarriers + "; its JSON object takes the other keys of one");
+        }
     }
 
     // ---- the dispatcher (R9) ---------------------------------------------------------------------------------------------

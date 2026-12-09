@@ -315,6 +315,10 @@
         "jsweet": {
             "type": "boolean"
         },
+        "jacksonNames": {
+            "description": "EXPERIMENTAL (T49, may change without notice). The request and reply classes of the catalogue's subtypes carry Jackson's annotations: a field whose name is not its JSON key is named by the key (@JsonProperty), and a request's map of the other keys takes and gives the members no field names (@JsonAnySetter, @JsonAnyGetter). Default false.",
+            "type": "boolean"
+        },
         "jsonschema": {
             "type": "string"
         },

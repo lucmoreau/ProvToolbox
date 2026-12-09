@@ -1320,7 +1320,8 @@ public class JavaScript implements Emitter<StringBuilder> {
     }
 
     private boolean hasRequiredInitializer(Field field) {
-        return !field.annotation.isEmpty();
+        // a Java annotation (T49 H8: Jackson's names) says nothing of the JavaScript constructor
+        return field.annotation.stream().anyMatch(a -> !(a instanceof JavaAnnotation));
     }
 
     Map<String, String> functionNameConversion = new HashMap<>() {{

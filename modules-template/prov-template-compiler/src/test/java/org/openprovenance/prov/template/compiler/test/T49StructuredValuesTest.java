@@ -407,6 +407,81 @@ public class T49StructuredValuesTest extends T36Fixture {
         }
     }
 
+    // ---- H8: Jackson's names ------------------------------------------------------------------------------------------------------
+
+    /**
+     * With jacksonNames, a value whose name is not its key is read and written by its key, and the request's other keys go into
+     * and come out of its map, through a plain Jackson mapper; without it, the classes carry no Jackson annotation.
+     */
+    @SuppressWarnings("unchecked")
+    public void testJacksonNamesReadAndWriteTheMessagesJson() throws Exception {
+        more.put("count_whole", "[[{\"@type\":\"xsd:long\",\"@documentation\":\"How many, whole\",\"@inJson\":\"extra\",\"@inJson.key\":\"count\",\"@performative\":\"request\"}]]");
+        String whole = subtype("whole", "{\"approver_name\":\"Admin\"}", "{\"lines\":\"optional\",\"count_whole\":\"required\"}");
+        generate("t49plain", false, List.of(), List.of(whole), c -> {
+            try {
+                c.set("records", om.readTree(records));
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+        String plain = Files.readString(Path.of(OUT + "t49plain/libs/t36/t36_cli/src/main/java").resolve(PACKAGE_DIR + "WholeRequest.java"));
+        assertFalse(plain, plain.contains("@Json"));
+
+        generate("t49names", false, List.of(), List.of(whole), c -> {
+            try {
+                c.set("records", om.readTree(records));
+                c.put("jacksonNames", true);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+        Path java = Path.of(OUT + "t49names/libs/t36/t36_cli/src/main/java");
+        String request = Files.readString(java.resolve(PACKAGE_DIR + "WholeRequest.java"));
+        assertTrue(request, request.contains("@JsonProperty(\"count\")") && request.contains("public Long count_whole;"));
+        assertTrue(request, request.contains("@JsonAnySetter") && request.contains("@JsonAnyGetter"));
+        assertFalse("a field named as its key needs no name: " + request, request.contains("@JsonProperty(\"lines\")"));
+
+        ClassLoader l = compileSources("t49names", List.of(RECORDS_PACKAGE.replace('.', '/') + "/Line.java",
+                PACKAGE_DIR + "WholeInputs.java", PACKAGE_DIR + "WholeRequest.java"));
+        if (l == null) return;
+        Class<?> requestClass = l.loadClass(INTEGRATOR + "WholeRequest");
+        String given = "{\"lines\":[{\"product\":\"P1\",\"quantity\":2}],\"count\":3,\"note\":\"kept\"}";
+        Object asked = om.readValue(given, requestClass);
+        assertEquals(3L, get(asked, "count_whole"));
+        assertEquals(Map.of("note", "kept"), get(asked, "extraOther"));
+        JsonNode written = om.valueToTree(asked);
+        assertEquals(3, written.get("count").asInt());
+        assertEquals("kept", written.get("note").asString());
+        assertFalse(written.toString(), written.has("count_whole") || written.has("extraOther"));
+        // and the typed bean's carrier holds the same members
+        Class<?> typed = l.loadClass(INTEGRATOR + "WholeInputs");
+        Object general = invoke(invoke(asked, requestClass, "into", typed.getDeclaredConstructor().newInstance()), typed, "toGeneral");
+        assertEquals(json("{\"lines\":[{\"product\":\"P1\",\"quantity\":\"2\"}],\"count\":3,\"note\":\"kept\"}"), json((String) get(general, "extra")));
+    }
+
+    /** With jacksonNames, a message whose JSON object would have one name twice is refused. */
+    public void testJacksonNamesRefuseOneNameTwice() throws Exception {
+        more.put("lines_again", "[[{\"@type\":\"xsd:string\",\"@documentation\":\"Not the lines\",\"@inJson\":\"other\",\"@inJson.key\":\"lines\",\"@performative\":\"request\"}]]");
+        more.put("other", "[[{\"@type\":\"xsd:string\",\"@documentation\":\"Another carrier\",\"@input\":\"optional\"}]]");
+        String twice = subtype("twice", "{\"approver_name\":\"Admin\"}", "{\"lines\":\"optional\",\"lines_again\":\"optional\"}");
+        try {
+            generate("t49namesbad", false, List.of(), List.of(twice), c -> {
+                try {
+                    c.set("records", om.readTree(records));
+                    c.put("jacksonNames", true);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            });
+            fail("one name twice: accepted");
+        } catch (Exception e) {
+            Throwable c = e;
+            while (c != null && (c.getMessage() == null || !c.getMessage().contains("jacksonNames"))) c = c.getCause();
+            assertNotNull("refused for its names: " + e, c);
+            assertTrue(c.getMessage(), c.getMessage().contains("two values \"lines\"") || c.getMessage().contains("other keys of 2 carriers"));
+        }
+    }
+
     // ---- refusals ---------------------------------------------------------------------------------------------------------------
 
     void splitRefused(String title, String json, String contains) throws Exception {

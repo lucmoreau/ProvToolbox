@@ -1348,6 +1348,31 @@ field, through the typed bean and back, an element of the wrong type and a text 
 one key a long and a decimal, a subtype carrying both refused); `T36InJsonTest`'s case of one key twice in a carrier is now
 accepted by the splitter.
 
+### 15.9 Jackson's names (H8; built 2026-12-09, same branch)
+
+A request or reply class names each field by its value, a template variable. Where the variable is not the key (H7's two
+values of one key, or a variable named apart from its key so that it does not clash with another), a Jackson mapper reads and
+writes the field under the variable's name, not the key's, and misses the member; the request's map of the other keys is
+written as a member of its own. The class then works only with the library's own readers.
+
+**H8.** `"jacksonNames": true` in the project configuration (off by default: the classes are unchanged). The request and
+reply classes of the catalogue's subtypes then carry Jackson's annotations, which Jackson 2 and Jackson 3 both read
+(`com.fasterxml.jackson.annotation`, already a dependency of the generated code):
+
+- a field whose name is not its JSON name (its key in its carrier; an ordinary input's own name) has
+  `@JsonProperty("<key>")`; a field named as its key has nothing;
+- a request's map of the other keys of its carrier (R13) has `@JsonAnySetter` and `@JsonAnyGetter`: it takes the members no
+  field names, and gives them back among the object's members.
+
+The message is then one JSON object, its values by their JSON names. With the option, the compiler refuses a message in which
+two values would have one name (two carriers each holding the key), or that keeps the other keys of two carriers (one object
+has one set of other members). The annotations are Java only: the other emitters ignore them (JavaScript's constructor
+included). A reply has no map of other keys: a member it does not declare is the mapper's to refuse or ignore.
+
+Tests: `T49StructuredValuesTest`: without the option no annotation; with it, a value keyed `count` and named `count_whole`,
+and a request with an undeclared member, read and written by a plain Jackson 3 mapper, the typed bean's carrier holding the
+same members; one name twice refused.
+
 ### 15.7 Not verified
 
 - The Python and JavaScript record classes and conversions are generated, not run; the JavaScript ones are not looked at.

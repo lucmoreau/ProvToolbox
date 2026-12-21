@@ -22,6 +22,7 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * prov-template-archetype: the Documentation tab finds the drawings and bindings of the templates when the project's version is not the library's
 * prov-template-archetype: the Docker image includes the icons of the template library, and its configuration names them, so the Navigator and the Slicer show them
 * prov-dot: the entities view of the Navigator and the Slicer no longer ends in a StackOverflowError
+* prov-service-security-pac: pac4j 5.7.11 (CVE-2026-40458) and guava 33.7.2-jre (CVE-2026-102554)
 
 
 `2.5.0`

@@ -44,6 +44,13 @@
             <version>2.6.0-SNAPSHOT</version>
         </dependency>
 
+        <!-- @NonNull in TemplateService and TemplateLogic; until guava 31.1 it came with guava -->
+        <dependency>
+            <groupId>org.checkerframework</groupId>
+            <artifactId>checker-qual</artifactId>
+            <version>${checker.qual.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-storage-index-redis</artifactId>

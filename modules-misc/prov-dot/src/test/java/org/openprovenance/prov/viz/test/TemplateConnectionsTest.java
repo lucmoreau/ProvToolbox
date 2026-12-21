@@ -81,4 +81,17 @@ public class TemplateConnectionsTest extends TestCase {
         assertTrue(text.contains("style=\"dashed\""));
         assertNull(MermaidValidator.run(List.of("dot", "-Tcanon", "-o", "/dev/null", dot.toString())));
     }
+
+    /** The service's subclass chooses the style in convert: the entities style must not come back to it. */
+    public void testEntitiesStyleChosenInConvert() {
+        TemplatesToDot toDot = new TemplatesToDot(new org.openprovenance.prov.vanilla.ProvFactory(), false, null) {
+            @Override
+            public void convert(org.openprovenance.prov.model.Document ignore, PrintStream out, String title) {
+                convertEntities(graph(), out, title);
+            }
+        };
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        toDot.convert(null, new PrintStream(bytes, true, StandardCharsets.UTF_8), "entities");
+        assertTrue(bytes.toString(StandardCharsets.UTF_8).contains("style=\"dashed\""));
+    }
 }

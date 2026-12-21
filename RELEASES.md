@@ -16,6 +16,8 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * prov-template-compiler: Rust role accessors (getEffect...) compile; the first application's Rust output builds (T47)
 * prov-template-compiler: a client's JSweet build is pom-jsweet.xml run by antrun with --add-opens: it transpiles (T34)
 * prov-template-compiler: the Python emitter writes null as None and compares with is None; escapeCsv ported (T33)
+* prov-template-archetype: the Documentation tab finds the drawings and bindings of the templates when the project's version is not the library's
+* prov-template-archetype: the Docker image includes the icons of the template library, and its configuration names them, so the Navigator and the Slicer show them
 
 
 `2.5.0`

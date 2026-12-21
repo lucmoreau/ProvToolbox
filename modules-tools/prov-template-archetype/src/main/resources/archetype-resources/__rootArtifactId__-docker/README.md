@@ -189,8 +189,13 @@ image make it restart in a loop (`make docker.ps`); empty
 
 `docker.conf/config/` holds the service's non-confidential configuration,
 mounted read-only: `template-config.json` (template catalogue, JDBC URL of the
-`postgres16` container, explanation plans) and `storage-configuration.json`
-(MongoDB and Redis).
+`postgres16` container, explanation plans, folder of the icons) and
+`storage-configuration.json` (MongoDB and Redis).
+
+The image includes the icons of the template library, in `/opt/provtemplates/icons`,
+which `icons.folder.for.graphviz` names in `template-config.json`: graphviz needs
+them as files, and without this entry the Navigator and the Slicer leave the
+icons out, with no message.
 
 ### Keycloak (`TPL_SECURITY_MODE=keycloak`)
 

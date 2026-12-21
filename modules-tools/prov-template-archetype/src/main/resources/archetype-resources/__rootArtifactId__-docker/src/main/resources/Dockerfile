@@ -14,6 +14,10 @@ RUN mkdir /webapp \
     && cd /webapp \
     && jar xf /tmp/service.war \
     && rm -f WEB-INF/classes/properties/jetty.webapp.config.properties
+${symbol_pound} the icons of the templates, from the template library: graphviz needs them as files
+RUN mkdir -p /icons/META-INF/resources/webjars/${templateLibraryArtifactId}/${templateLibraryVersion}/icons \
+    && cd /icons \
+    && jar xf /webapp/WEB-INF/lib/${templateLibraryArtifactId}-${templateLibraryVersion}.jar META-INF/resources/webjars/${templateLibraryArtifactId}/${templateLibraryVersion}/icons
 
 
 FROM tomcat:10.1.48-jdk25-temurin-noble
@@ -39,6 +43,8 @@ ENV TPL_CONTEXT=${serviceContext} \
     TPL_WEBAPP_DIR=/usr/local/tomcat/webapps${serviceContext}
 
 COPY --from=webapp /webapp/ /usr/local/tomcat/webapps${serviceContext}/
+${symbol_pound} named by icons.folder.for.graphviz in docker.conf/config/template-config.json
+COPY --from=webapp /icons/META-INF/resources/webjars/${templateLibraryArtifactId}/${templateLibraryVersion}/icons/ /opt/provtemplates/icons/
 ${symbol_pound} the lexicon of the explanations (LexAccess 2013), named by XPLAIN_LEXICON
 COPY lexAccess2013.data lexAccess2013.script /etc/dictionary/
 ${symbol_pound} web-keycloak.xml, web-github.xml and web-none.xml, from the three WARs

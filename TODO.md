@@ -33,7 +33,6 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 | T53 | `forms.html` of the archetype loads `js/bundle.js` and `js/TemplateManager.js` from the catalogue's webjar and calls `new <logger.constructor>()`; a catalogue made with `compile-catalogue` and `prepare-webjar` has none of them, so the page fails with `org is not defined`. | 🟡 MEDIUM | Archetype / Catalogue | [T53 section](#-t53-the-archetypes-page-needs-javascript-that-a-custom-catalogue-does-not-provide) |
 | T52 | With a catalogue whose templates have no input-output connections (one template, for instance), the service writes `INSERT INTO backward_dispatch ... VALUES` with no rows, and fails at start with a syntax error. | 🟡 MEDIUM | Service / SQL | [T52 section](#-t52-the-service-fails-to-start-when-the-catalogue-has-no-dispatch-rows) |
 | T51 | `IndexedDocument.add` compares a new relation with every relation already indexed on the same entity, activity or agent, one by one with `equals`, so `provconvert -log2prov` takes 1.3 s for 1,000 runs and over 70 s for 10,000. | 🟡 MEDIUM | Core / prov-model | [T51 section](#-t51-indexeddocumentadd-takes-time-quadratic-in-the-number-of-relations-that-share-a-node) |
-| T50 | The Python enactors generated for an `integrator` catalogue do not run, so a Python program cannot number a template's outputs as a Java one does. | 🟡 MEDIUM | Template compiler / Python | [T50 section](#-t50-the-generated-python-enactors-do-not-run) |
 | T49 | Structured values in the flow approach: `xsd:decimal`, `xsd:date` as a date, records declared once in the catalogue, and a record or a list of records as an in-JSON value, typed in the typed bean, the request and the reply. | 🟡 MEDIUM | Template compiler / Flow | [T49 section](#-t49-structured-values-decimals-dates-records-and-lists) |
 | T48 | The python tests of `prov-template-library` (`test.py`, `test2.py`) fail, with the original compiler and with this one: the Python emitter writes Java's static calls literally (`int.valueOf(...)`, 205 times in the library's generated Python, `str.concat`, `str.valueOf`, `float.valueOf`), and the tests are stale (a commented-out `Logger` import; `processorConverter`, which the overloading rename gives other names). Nothing runs them (the pom's `python.test` is commented out). The compiler module's two python tests also have a stale import in one. | ⬜ BACKLOG | Template compiler / Python / Tests | [T48 section](#-t48-the-python-tests-of-the-template-library-fail) |
 | T41 | The `flow` entry of T36 expresses one request that makes one record on a previous record of the same template. Extend it: a flow with nothing that stood, a stood record made by another template, and several records in one flow; and the compiler findings of the first application. | ⬜ BACKLOG | Template compiler / Flow | [T41 section](#-t41-the-flow-entry-expresses-more-requests) |
@@ -298,75 +297,6 @@ relations on those nodes grow with the log. A thread dump shows `Used.equals` an
 tests.
 
 ---
-
-### 🟡 T50: The generated Python enactors do not run
-
-**Priority**: 🟡 MEDIUM.  **Category**: Template compiler / Python.  **Filed 2026-12-22**, from post 20 of the blog.
-
-With `"integrator": true` and `python_dir`, `LocalEnactor(False).process(inputs)` numbers a template's outputs in the generated
-Java, and fails in the generated Python. **Done when**: the generated Python runs as it is written, numbers the outputs as the
-Java does, and `getHistory()` has the merged beans; also with counters given to `BeanHistory(BeanLocalEnactor3(...), ...)`.
-
-**Causes**, all in `past/emitter/Python.java`: (1) a class was written without its superclass; (2) a method annotated
-`@register` was named `_` when it is not overloaded, that is when the catalogue has one template; (3) a call on an object whose
-type is a type variable (`BeanHistory`'s `delegator`) did not take the overload's name, `process_<inputs>`, when the catalogue has
-several; (4) the import of `past.lang.AtomicInteger` was dropped, and the runtime did not have the class; (5) `String.valueOf(x)`
-was written `str.valueOf(x)`, for an output of type `xsd:string`.
-
-**Built 2026-12-22** on `development2_0`. The superclass is written when the catalogue generates it (JUnit's `TestCase` is left
-out); a method that is not overloaded keeps its name; `past/lang/AtomicInteger.py` is added to the runtime
-(`prov-template-library/src/main/python`); `String.valueOf(x)` is `str(x)`. *Test*: `T50PythonEnactorTest`, with one template and
-with two, runs the same calls with the generated Java and the generated Python, which must print the same; both cases fail
-without the change. The compiler's 303 tests pass. *The library's Python regenerated* (309 files): only these lines differ, and the
-Java and the JavaScript are the same; the enactors of its three catalogues number the outputs of each template.
-
-**What was left, done 2026-12-22**: `BeanCompleter3`, `BeanEnactor2Composite`, the
-access-control classes and the runtime's `List` and `Map`.
-
-*Causes*, once the constructors were set aside: the Python emitter wrote the fields and the methods that Java finds without
-`this` as bare names (`realiser.generic_enact(...)`, `setValueInLocation()`), so that hardly any method of these classes could
-run; an overriding method was named by the overloads of its own class (`process`) and not by those of the superclass
-(`process_<inputs>`), so that it overrode nothing; `super.process(bean)` did not take the overload's name; and
-`checker.process(b)`, `new QueryInvoker2(sb).process(b)` and the like, marked as calls of a functional interface, were written
-`checker(b)`, although these are objects.
-
-*Changed* in `Python.java`: a name that is a field or a method of the class, or of a generated class that it extends, and not a
-local variable, is that of `self` (`cls` in a class method, the class in a static one); an overriding method has the name of the
-one it overrides; a call through `super`, or on an object whose type has parameters, takes the overload's name; `super(...)`
-written as a method call is `super().__init__(...)`, or the name of the superclass's other constructor; the method of a
-functional call is written when its object is of a generated class, or of an interface that a generated class implements (a
-function is still called directly); `String.concat(x, y)` is `x + y`, which `QueryInvoker2` needs. *Constructors*: Python has one
-`__init__`. `BeanCompleter3(m)` makes it from a map, and a subclass calls `super().__init2__(getter)` to make it from a getter, as
-`BeanCompleter2` already did; `QueryInvoker2(sb, linking=False)` stands for Java's two constructors (new annotation
-`DefaultArgumentPython`). A realiser written in Python defines the names that `EnactorImplementation.py` gives:
-`beanCompleterFactory_result(rs)` and `beanCompleterFactory_result_integer_array(rs, extra)`.
-
-*Access control: no Python*. `QueryInvoker4`, `BeanEnactor4`, `BeanEnactor4Composite` and `EnactorImplementation4`
-(`sql/access_control`) are not generated in Python any more. `QueryInvoker4` writes in its query the principal and the submission
-key of the request being served, which the Java service puts in prov-model's `SubmissionKeyManager`, by thread. The classes are
-for the server: Java generates them in the server's module, not in the client's, and the classes that realise them
-(`SqlEnactorImplementation4`, ...) exist in Java only. A copy of `SubmissionKeyManager` in Python would have made them load, with
-nothing to set the key: they would have written records without it. `QueryInvoker4` and `BeanEnactor4` could never be imported,
-and the constructor of `BeanEnactor4Composite` always failed, so that no program can have used them. The files of an earlier
-generation are not deleted: remove `sql/access_control` from an existing `python_dir`.
-
-*Runtime* (`past/util`): `List` is a Python `list` and `Map` a `dict`, so that `len`, `[]`, `in`, iteration, slices, `==` and
-`json.dumps` work; `put`, `get`, `size`, `append` (which returns the list), `containsKey`, `toString` and `clear` are as before.
-Three differences: `Map.get(k)` gives `None` for an absent key, as Java gives `null` (it raised `KeyError`); an empty `Map` is
-false in a test; `toJSON()` of a composite bean has its elements (it had `[]`). `Map.clear()` left a list. `StringBuilder.append`
-writes `null`, `true` and `false` as Java does (it wrote `None`, which is not SQL).
-
-*Test*: `T50PythonEnactorTest.testComposite` (new catalogue `t50/composite.json`; `t50/checking` has an optional number) runs
-the same realiser and completers in Java and in Python, which must print the same, and imports each class of the integrator;
-`testPythonCollections` tests the runtime. Each change, undone alone, makes one of them fail. The compiler's 305 tests pass.
-*Regenerated*: the library's Java, JavaScript and SQL are the same, and so are the Java, JavaScript and Rust of the compiler's
-test catalogues; its Python has 297 files (309 less the 12 for access control), of which 76 differ, by the changes above only.
-
-**Not done**: the other `valueOf` calls (T48). Seen on the way, and left: `BeanCompleter` (`common`, the one without an integrator)
-still has two `__init__`, of which the second is used; `Init`, `ExampleTest`, `TableConfiguratorForTypesWithMap` and
-`TableConfiguratorWithMap` cannot be imported, as they need Java-only packages; some configurators and composite builders use names that are not
-defined (`beanConverter` and `builder` in anonymous classes, `throw`, `toBean`, `toInputs`, `Logger`, `System`); the generated JavaScript has
-the bare names too (`realiser.generic_enact(...)`), as its emitter was not changed.
 
 ### 🟡 T49: Structured values: decimals, dates, records and lists
 

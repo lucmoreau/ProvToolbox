@@ -8,6 +8,7 @@
 
 ## Update history
 
+- **2026-12-22** — T50 (the generated Python enactors do not run) retired here.
 - **2026-11-19** — T33, T34, T37–T40 and T42–T47 (the flow approach's compiler tickets) retired here, each with a line in `RELEASES.md`.
 - **2026-11-11** — T35 (`pt:erp-ref` renamed `pt:ext-ref`) retired here.
 - **2026-11-11** — T31 (`@transient` and `@pseudonym` on a template's variables) retired here.
@@ -22,6 +23,7 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T50 | The Python enactors generated for an `integrator` catalogue did not run, so a Python program could not number a template's outputs as a Java one does. Fixed: the generated Python runs as it is written, and gives what the generated Java gives; the runtime's `List` and `Map` are a Python `list` and `dict`; the access-control classes are no longer generated in Python. | 2026-12-22 | [T50 section](#-t50-the-generated-python-enactors-do-not-run-2026-12-22) |
 | T33 | The Python emitter writes Java's `null` as `0`, so a generated Python client never sees an absent value: it logs `None`, and an absent `@escape` field crashes the placeholder `escapeCsv`. | 2026-11-19 | [T33 section](#-t33-the-python-emitter-writes-null-as-0-2026-11-19) |
 | T34 | The jsweet build the compiler generates for a client project transpiles nothing: it predates provenance-templates-library's way of running jsweet (antrun `mvn -f pom-jsweet.xml` with `--add-opens`, the POM at the project's root). | 2026-11-19 | [T34 section](#-t34-the-generated-jsweet-build-transpiles-nothing-2026-11-19) |
 | T47 | The Rust emitter's accessors for a role (node) variable of a template did not compile (the getter returned the field's `Option<i32>` as `i32`; the setter assigned an undeclared name and was `&self`): 418 errors in the first application's generated Rust, none in a subtype or a flow. Fixed: the first application's whole generated Rust tree compiles. | 2026-11-19 | [T47 section](#-t47-the-rust-emitters-accessors-for-a-node-variable-do-not-compile-2026-11-19) |
@@ -44,6 +46,79 @@
 | T20 | Streaming progress for `/templates/viz` (SSE endpoint, per-stage panel in the navigator) | 2026-05-19 | [T20 section](#-t20-streaming-progress-for-templatesviz-2026-05-19) |
 | T1 | template-compiler: CompilerCommon uses the new code generation pattern for the Common Bean | by 2026-05-24 | [T1 section](#-t1-template-compiler-the-common-bean-code-generation-by-2026-05-24) |
 | T14 | Template expansion keeps an association without agent but with a plan | by 2026-05-24 | [T14 section](#-t14-an-association-without-agent-but-with-a-plan-by-2026-05-24) |
+
+---
+
+## ✅ T50: The generated Python enactors do not run (2026-12-22)
+
+**Priority**: 🟡 MEDIUM.  **Category**: Template compiler / Python.  **Filed 2026-12-22**, from post 20 of the blog.
+
+With `"integrator": true` and `python_dir`, `LocalEnactor(False).process(inputs)` numbers a template's outputs in the generated
+Java, and fails in the generated Python. **Done when**: the generated Python runs as it is written, numbers the outputs as the
+Java does, and `getHistory()` has the merged beans; also with counters given to `BeanHistory(BeanLocalEnactor3(...), ...)`.
+
+**Causes**, all in `past/emitter/Python.java`: (1) a class was written without its superclass; (2) a method annotated
+`@register` was named `_` when it is not overloaded, that is when the catalogue has one template; (3) a call on an object whose
+type is a type variable (`BeanHistory`'s `delegator`) did not take the overload's name, `process_<inputs>`, when the catalogue has
+several; (4) the import of `past.lang.AtomicInteger` was dropped, and the runtime did not have the class; (5) `String.valueOf(x)`
+was written `str.valueOf(x)`, for an output of type `xsd:string`.
+
+**Built 2026-12-22** on `development2_0`. The superclass is written when the catalogue generates it (JUnit's `TestCase` is left
+out); a method that is not overloaded keeps its name; `past/lang/AtomicInteger.py` is added to the runtime
+(`prov-template-library/src/main/python`); `String.valueOf(x)` is `str(x)`. *Test*: `T50PythonEnactorTest`, with one template and
+with two, runs the same calls with the generated Java and the generated Python, which must print the same; both cases fail
+without the change. The compiler's 303 tests pass. *The library's Python regenerated* (309 files): only these lines differ, and the
+Java and the JavaScript are the same; the enactors of its three catalogues number the outputs of each template.
+
+**What was left, done 2026-12-22**: `BeanCompleter3`, `BeanEnactor2Composite`, the
+access-control classes and the runtime's `List` and `Map`.
+
+*Causes*, once the constructors were set aside: the Python emitter wrote the fields and the methods that Java finds without
+`this` as bare names (`realiser.generic_enact(...)`, `setValueInLocation()`), so that hardly any method of these classes could
+run; an overriding method was named by the overloads of its own class (`process`) and not by those of the superclass
+(`process_<inputs>`), so that it overrode nothing; `super.process(bean)` did not take the overload's name; and
+`checker.process(b)`, `new QueryInvoker2(sb).process(b)` and the like, marked as calls of a functional interface, were written
+`checker(b)`, although these are objects.
+
+*Changed* in `Python.java`: a name that is a field or a method of the class, or of a generated class that it extends, and not a
+local variable, is that of `self` (`cls` in a class method, the class in a static one); an overriding method has the name of the
+one it overrides; a call through `super`, or on an object whose type has parameters, takes the overload's name; `super(...)`
+written as a method call is `super().__init__(...)`, or the name of the superclass's other constructor; the method of a
+functional call is written when its object is of a generated class, or of an interface that a generated class implements (a
+function is still called directly); `String.concat(x, y)` is `x + y`, which `QueryInvoker2` needs. *Constructors*: Python has one
+`__init__`. `BeanCompleter3(m)` makes it from a map, and a subclass calls `super().__init2__(getter)` to make it from a getter, as
+`BeanCompleter2` already did; `QueryInvoker2(sb, linking=False)` stands for Java's two constructors (new annotation
+`DefaultArgumentPython`). A realiser written in Python defines the names that `EnactorImplementation.py` gives:
+`beanCompleterFactory_result(rs)` and `beanCompleterFactory_result_integer_array(rs, extra)`.
+
+*Access control: no Python*. `QueryInvoker4`, `BeanEnactor4`, `BeanEnactor4Composite` and `EnactorImplementation4`
+(`sql/access_control`) are not generated in Python any more. `QueryInvoker4` writes in its query the principal and the submission
+key of the request being served, which the Java service puts in prov-model's `SubmissionKeyManager`, by thread. The classes are
+for the server: Java generates them in the server's module, not in the client's, and the classes that realise them
+(`SqlEnactorImplementation4`, ...) exist in Java only. A copy of `SubmissionKeyManager` in Python would have made them load, with
+nothing to set the key: they would have written records without it. `QueryInvoker4` and `BeanEnactor4` could never be imported,
+and the constructor of `BeanEnactor4Composite` always failed, so that no program can have used them. The files of an earlier
+generation are not deleted: remove `sql/access_control` from an existing `python_dir`.
+
+*Runtime* (`past/util`): `List` is a Python `list` and `Map` a `dict`, so that `len`, `[]`, `in`, iteration, slices, `==` and
+`json.dumps` work; `put`, `get`, `size`, `append` (which returns the list), `containsKey`, `toString` and `clear` are as before.
+Three differences: `Map.get(k)` gives `None` for an absent key, as Java gives `null` (it raised `KeyError`); an empty `Map` is
+false in a test; `toJSON()` of a composite bean has its elements (it had `[]`). `Map.clear()` left a list. `StringBuilder.append`
+writes `null`, `true` and `false` as Java does (it wrote `None`, which is not SQL).
+
+*Test*: `T50PythonEnactorTest.testComposite` (new catalogue `t50/composite.json`; `t50/checking` has an optional number) runs
+the same realiser and completers in Java and in Python, which must print the same, and imports each class of the integrator;
+`testPythonCollections` tests the runtime. Each change, undone alone, makes one of them fail. The compiler's 305 tests pass.
+*Regenerated*: the library's Java, JavaScript and SQL are the same, and so are the Java, JavaScript and Rust of the compiler's
+test catalogues; its Python has 297 files (309 less the 12 for access control), of which 76 differ, by the changes above only.
+
+**Not done**: the other `valueOf` calls (T48). Seen on the way, and left: `BeanCompleter` (`common`, the one without an integrator)
+still has two `__init__`, of which the second is used; `Init`, `ExampleTest`, `TableConfiguratorForTypesWithMap` and
+`TableConfiguratorWithMap` cannot be imported, as they need Java-only packages; some configurators and composite builders use names that are not
+defined (`beanConverter` and `builder` in anonymous classes, `throw`, `toBean`, `toInputs`, `Logger`, `System`); the generated JavaScript has
+the bare names too (`realiser.generic_enact(...)`), as its emitter was not changed.
+
+**Retired 2026-12-22 on Luc's instruction**; its lines are in `RELEASES.md` (2.6.1).
 
 ---
 

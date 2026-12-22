@@ -86,8 +86,10 @@ public class BearerTokenTest {
     @Test
     public void timeLimits() throws Exception {
         assertEquals("expired", 401, status(claims().expirationTime(in(-300))));
-        assertEquals("expired 20 s ago", 401, status(claims().expirationTime(in(-20))));
-        assertEquals("not before in 5 min", 200, status(claims().notBeforeTime(in(300))));
+        assertEquals("not valid yet", 401, status(claims().notBeforeTime(in(300))));
+        // since pac4j 6.6.1, the clocks may differ by 60 s
+        assertEquals("expired 20 s ago", 200, status(claims().expirationTime(in(-20))));
+        assertEquals("valid in 20 s", 200, status(claims().notBeforeTime(in(20))));
     }
 
     @Test

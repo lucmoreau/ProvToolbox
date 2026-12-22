@@ -453,8 +453,8 @@
 		<jakarta.ws.rs.version>3.1.0</jakarta.ws.rs.version> <!-- 3.1.0 -->
 		<jakarta.xml.bind.version>4.0.0</jakarta.xml.bind.version>  <!-- 3.0.1 -->
 
-		<pac4j.version>5.7.11</pac4j.version> <!-- 5.7.9 (CVE-2026-40458), 5.7.8, 5.7.4, lombok? 6.0.2 -->
-		<guava.version>33.7.2-jre</guava.version> <!-- used by pac4j-oidc only, see prov-service-security-pac; pac4j 5.7.11 brings 31.1-jre (CVE-2026-102554) -->
+		<pac4j.version>6.7.1</pac4j.version> <!-- 5.7.11; 7.x requires jdk 21 -->
+		<jakartaee-pac4j.version>8.0.4</jakartaee-pac4j.version> <!-- the filters, for pac4j 6 -->
 		<checker.qual.version>3.5.0</checker.qual.version> <!-- the version of the postgresql driver -->
 
 		<swagger.version>3.0.0</swagger.version> <!-- Jackson 3 (swagger-core 2.2.x is Jackson 2); was 2.2.41 --> <!-- 2.2.15, 2.0.8 -->

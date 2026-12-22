@@ -35,7 +35,7 @@
         <dependency>
             <groupId>org.pac4j</groupId>
             <artifactId>jakartaee-pac4j</artifactId>
-            <version>7.1.0</version> <!-- 7.1.0 -->
+            <version>${jakartaee-pac4j.version}</version>
             <scope>runtime</scope>
         </dependency>
 
@@ -43,12 +43,6 @@
             <groupId>org.pac4j</groupId>
             <artifactId>pac4j-oidc</artifactId>
             <version>${pac4j.version}</version>
-        </dependency>
-        <!-- not used directly: overrides the version of pac4j-oidc, here and in all projects that depend on this module -->
-        <dependency>
-            <groupId>com.google.guava</groupId>
-            <artifactId>guava</artifactId>
-            <version>${guava.version}</version>
         </dependency>
         <dependency>
             <groupId>org.pac4j</groupId>
@@ -71,10 +65,13 @@
             <version>${pac4j.version}</version>
         </dependency>
 
-
-
-
-
+        <!-- the logins are tested through the filters, in the server of the service's Docker image -->
+        <dependency>
+            <groupId>org.apache.tomcat.embed</groupId>
+            <artifactId>tomcat-embed-core</artifactId>
+            <version>${tomcat.test.version}</version>
+            <scope>test</scope>
+        </dependency>
 
     </dependencies>
 

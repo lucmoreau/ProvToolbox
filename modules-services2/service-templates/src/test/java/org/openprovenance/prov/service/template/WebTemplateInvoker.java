@@ -3,7 +3,7 @@ package org.openprovenance.prov.service.template;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.openprovenance.prov.template.library.plead.integrator.TemplateInvoker;
-import org.springframework.core.ParameterizedTypeReference;
+import tools.jackson.core.type.TypeReference;
 
 import java.util.Collections;
 import java.util.List;
@@ -16,7 +16,7 @@ public class WebTemplateInvoker extends TemplateInvoker {
     final ServiceInvoker si=new ServiceInvoker();
 
 
-    final static ParameterizedTypeReference<List<Map<String, Object>>> listType= new ParameterizedTypeReference<>() {};
+    final static TypeReference<List<Map<String, Object>>> listType= new TypeReference<>() {};
     private final String url;
     private String username;
     private String password;

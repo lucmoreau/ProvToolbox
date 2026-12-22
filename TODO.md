@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T60** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T61) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T61** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T62) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T61 | Explanations asked for as `text/html` come back as plain text: the template service drops the HTML option, so the plans' markup for identifiers is never produced. | 🟡 MEDIUM | Service / Explanations | [T61 section](#-t61-explanations-in-html-are-plain-text) |
 | T60 | The hash of a record is that of its CSV line, but text is escaped only for variables marked `@escape`, and an empty text is written as a missing one, so two different records can share a line and a hash. | 🟡 MEDIUM | Service / Integrity | [T60 section](#-t60-two-different-records-can-have-the-same-csv-line-and-so-the-same-hash) |
 | T59 | The service keeps the hash and `Location` of a submission per thread and never clears them, so a repeated submission can return those of an earlier request; a request with several records returns only the last hash. | 🟡 MEDIUM | Service / Integrity | [T59 section](#-t59-the-receipt-of-a-submission-can-carry-the-hash-and-location-of-an-earlier-request) |
 | T58 | The service returns a hash with each record (`PROV-Hash`), but ProvToolbox gives a client nothing to keep those hashes, nor to check its records against them later. | ⬜ BACKLOG | Service / Integrity / Clients | [T58 section](#-t58-clients-have-no-support-for-keeping-and-checking-the-hashes-they-receive) |
@@ -51,6 +52,35 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 ---
 
 ## Tasks
+
+### 🟡 T61: Explanations in HTML are plain text
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / Explanations.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+`GET provapi/explanation/template/{template}/{id}` with `Accept: text/html` returns `Content-Type: text/html`, but its body is
+the same sentence as for `text/plain`, without markup. Reproduced on the service of the blog (library 0.2.0)
+with `org.openprovenance.templates.fs.FileTransforming` record 3: both give "The data file co2.svg (file:8) was transformed from
+file (file:7) with method (method:1) by agent (ag:6)."
+
+**Cause.** `TemplateService.getExplanation` passes format option 1 for HTML to `TemplateLogic.generateExplanation`, but
+`TemplateLogic.makeXplainerConfig(template, format_option)` ignores it and returns `new XplainerConfig()`, whose format option is
+0. With option 1, `callSimplenlgLibrary` would use the markup realiser, and the plans already carry markup: in
+`fs-file-derivation.json`, identifiers have `head_markup_element: span` with attributes from `markup-for-id`, that is
+`data-id="<uri>" class="provelement"`.
+
+**Second issue, to check with the fix.** The URI in `data-id` is the element's address in the service, such as
+`…/provapi/live/file/8`, and that address returns 500 ("template table name must be a composite name including '.'
+file_transforming"). Decide whether `data-id` should be a link (`<a href>`) to something that resolves, such as the record.
+
+**Fix (proposed).** Pass `format_option` into the `XplainerConfig` built by `makeXplainerConfig`; make the `live/<table>/<id>`
+addresses resolve, or point the markup at the record.
+
+**DoD.** A test asks for `text/html` and gets the plan's markup around each identifier; each identifier's address resolves.
+
+**Blog.** Once fixed, add the HTML version of the explanation to the post *From graph to plain English*
+(`provenance-blog-drafts/posts/from-graph-to-plain-english`), with its links into the store.
+
+---
 
 ### 🟡 T60: Two different records can have the same CSV line, and so the same hash
 

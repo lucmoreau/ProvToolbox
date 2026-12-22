@@ -4529,8 +4529,9 @@ public class TemplateQuery {
                    // sb.append("\n ON record_index.key=simple");
                     whereAccessControl(principal, sb);
                     sb.append("\n group by search_record.id, search_record.created_at, search_record.table_name, search_record.key, record_index.principal, record_index.hash\n");
+                    // the latest ones: the order of the function's rows does not survive the grouping
+                    sb.append("\n order by search_record.created_at desc, search_record.key desc");
                     sb.append("\n limit ").append(limit);
-                    System.out.println("sb = " + sb.toString());
                 },
                 (rs, data) -> {
                     while (rs.next()) {

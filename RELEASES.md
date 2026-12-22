@@ -22,6 +22,8 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * prov-model: IndexedDocument.add no longer compares a relation with all those of its nodes: log2prov on 10,000 lines takes 0.9 s instead of 25 (T51)
 * prov-template-compiler: script and script_dir are optional in a catalogue's configuration (T54)
 * prov-service-core: ReceiptBook keeps the hashes and signatures of the records that a Java client submits, and checks the store against them later (T58)
+* prov-dot: one run of dot for the formats that share a layout in template tasks files; a failure of dot is reported (UncheckedException, or IOException) instead of leaving an empty file (T30)
+* prov-template-archetype: the Browser tab checks the hashes of the rows on screen only, shows the checks that failed, and lists the latest records when there is a limit (T28)
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

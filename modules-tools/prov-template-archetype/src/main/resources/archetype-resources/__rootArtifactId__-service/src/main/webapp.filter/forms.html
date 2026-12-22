@@ -1405,7 +1405,7 @@
                         // The `data` parameter refers to the data for the cell (defined by the
                         // `data` option, which defaults to the column being worked with, in
                         // this case `data: 0`.
-                        render: (data, type, row) => makeLinkToSignature(cleanSignature(data,row[4],longNames[row[3]],seen),row[4],longNames[row[3]]),
+                        render: (data, type, row) => makeLinkToSignature(cleanSignature(data,row[4],longNames[row[3]]),row[4],longNames[row[3]]),
                         targets: 7
                     },//,
                     {
@@ -1422,73 +1422,73 @@
 
             });
             table.on('draw', () => showSignatureVerdicts(table, seen));
+            showSignatureVerdicts(table, seen); // the first draw, which came before the line above
         }
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.send(json_data);
 
     }
 
-    function cleanSignature(data,id,template,seen) {
+    function cleanSignature(data,id,template) {
         if (data===null || data===undefined || data==="" || data==="null") {
             return "";
         }
-
-        let sig=JSON.parse(data)["SHA3-512"]
-
-        // seen maps the signature to the check's verdict (undefined while it runs)
-        if (!(sig in seen)) {
-            seen[sig] = undefined
-            getRecordAsCsv(sig, id, template, seen)
-        }
-
-        return "<div id='" + sig + "'>" + sig.substring(0, 8) + "..." + "</div>"
+        const sig=JSON.parse(data)["SHA3-512"]
+        return "<div data-sig='" + sig + "' data-id='" + id + "' data-template='" + template + "'>" + sig.substring(0, 8) + "..." + "</div>"
     }
 
-    // rows off the current page are not in the document when their check comes back, so every
-    // draw (a page turned, a sort) gives the drawn signatures their tick or cross
+    // The hashes are checked when their rows are drawn (a page turned, a sort), and not for the whole table: a browser
+    // drops requests when it has a thousand of them to send. seen maps a signature to the verdict of its check: true,
+    // false, 'checking', or 'failed', in which case the next draw tries again.
     function showSignatureVerdicts(table, seen) {
-        ${symbol_dollar}(table.rows({page: 'current'}).nodes()).find('div[id]').each(function () {
-            if (seen[this.id] !== undefined && ${symbol_dollar}(this).children('i').length === 0) {
-                ${symbol_dollar}(this).append(signatureIcon(seen[this.id]))
+        ${symbol_dollar}(table.rows({page: 'current'}).nodes()).find('div[data-sig]').each(function () {
+            const sig = this.dataset.sig
+            if (seen[sig] === undefined || seen[sig] === 'failed') {
+                seen[sig] = 'checking'
+                checkSignature(sig, this.dataset.id, this.dataset.template).then(function (verdict) {
+                    seen[sig] = verdict
+                    showSignatureIcons(table, sig, verdict)
+                })
             }
+            showSignatureIcons(table, sig, seen[sig])
         })
     }
 
-    function signatureIcon(reproduced) {
-        if (reproduced === true) return '<i style="color: green" class="fa fa-check" title="hash reproduced"></i>'
-        if (reproduced === false) return '<i style="color: red" class="fa fa-times" title="hash not reproduced"></i>'
+    // a tick or a cross at the end of each row drawn with this signature
+    function showSignatureIcons(table, sig, verdict) {
+        ${symbol_dollar}(table.rows({page: 'current'}).nodes()).find('div[data-sig="' + sig + '"]').each(function () {
+            ${symbol_dollar}(this).children('i').remove()
+            ${symbol_dollar}(this).append(signatureIcon(verdict))
+        })
+    }
+
+    function signatureIcon(verdict) {
+        if (verdict === true) return '<i style="color: green" class="fa fa-check" title="hash reproduced"></i>'
+        if (verdict === false) return '<i style="color: red" class="fa fa-times" title="hash not reproduced"></i>'
+        if (verdict === 'failed') return '<i style="color: orange" class="fa fa-question" title="hash not checked: the record could not be read; sort or turn the page to try again"></i>'
         return ""
     }
 
-    function getRecordAsCsv(sig, id, template, seen) {
-        //let url = "http://localhost:7072/ptl/provapi/template/" + template + "/" + id + ".csv"
-        let url = "${symbol_dollar}{service.context}/provapi/template/" + template + "/" + id + ".csv"
-        // perform an XMLHttpRequest() to get the csv record, calculate its hash and compare it with the signature
-        const xhr = new XMLHttpRequest();
-        xhr.open('GET', url, true);
-        xhr.onerror= function(xhr,event) {
-            console.log("error with " + event);
-        };
-        xhr.onabort= function(xhr,event) {
-            console.log("abort with " + event);
-        };
-        xhr.onload= function() {
-            const response = xhr.responseText;
-            // get first line of the response
-            let trimmed=response.slice(0, response.indexOf("${symbol_escape}n"));
-            // string to hash
-            let toHash=id+","+trimmed
+    // Gets the record as csv, calculates its hash, and compares it with the signature: true, false, or 'failed'
+    function checkSignature(sig, id, template) {
+        const url = '${symbol_dollar}{service.context}/provapi/template/' + template + '/' + id + '.csv'
+        return fetch(url, {headers: {'Accept': 'text/csv'}, credentials: 'same-origin'})
+            .then(response => response.ok ? response.text() : Promise.reject(new Error(url + ': ' + response.status)))
+            .then(csv => sha3_512(id + ',' + firstCsvRecord(csv)) === sig)
+            .catch(function (error) {
+                console.log('hash not checked: ' + error)
+                return 'failed'
+            })
+    }
 
-            let csv_sig=sha3_512(toHash)
-            console.log("id: hash " + id )
-            console.log("- csv_sig " + csv_sig)
-            console.log("- sig " + sig)
-            seen[sig] = (csv_sig === sig)
-            // a tick or a cross at the end of the div with id, if its row is drawn now
-            ${symbol_dollar}("${symbol_pound}" + sig).append(signatureIcon(seen[sig]))
+    // up to the first line break that is not inside quotes
+    function firstCsvRecord(csv) {
+        let quoted = false
+        for (let i = 0; i < csv.length; i++) {
+            if (csv[i] === '"') quoted = !quoted
+            else if (csv[i] === '${symbol_escape}n' && !quoted) return csv.slice(0, i)
         }
-        xhr.setRequestHeader("Accept", "text/csv");
-        xhr.send();
+        return csv
     }
 
 

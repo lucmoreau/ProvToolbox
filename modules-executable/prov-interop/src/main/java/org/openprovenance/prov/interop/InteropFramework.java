@@ -918,8 +918,9 @@ public class InteropFramework implements InteropMediaType, org.openprovenance.pr
         Map<Formats.ProvFormat, SerializerFunction> serializerMap1= getSerializerMap();
         for (Formats.ProvFormat k: serializerMap1.keySet()) {
             serializerMap2.put(getExtensionMap().get(k),
+                    // drawings: the serialiser itself, so that several formats can share a layout
+                    Set.of(PNG, SVG, PDF, JPEG).contains(k) ? serializerMap1.get(k).apply() :
                     (out, document, formatted) -> serializerMap1.get(k).apply().serialiseDocument(out,document,formatted));
-
         }
     }
 

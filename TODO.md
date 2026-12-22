@@ -738,6 +738,12 @@ one per image output, overlapping where the cores allow.
 **DoD.** The png and svg of one document come from one `dot` run; `validate-ttf` starts one process per batch; the timing
 harness of T29 (a `BatchExecutor` subclass timing tasks and serialisers) shows the ttf time as the necessary `dot` runs.
 
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`, the first three points. The formats with one layout (png, svg) come from one run of `dot` (`LayoutSerialiser` in
+prov-model, implemented by prov-dot's `ProvSerialiser`, grouped by the tasks' `BatchExecutor`); `validate-ttf` runs `ajv` once; `ProvToDot` waits for
+`dot`, reads its messages, and **reports its failure**, where one got an empty file. *Checked*: the tasks files `ttf-generic.json` and `ttf-pg.json` make 8 runs
+instead of 13, with identical images; `DotRunTest`; `ajv` with three files, one of them invalid. *Not checked*: the timings on provenance-templates-library,
+and the plugin's goals in a build. The last two points are as they were.
+
 ---
 
 ### 🟡 T28: The Browser tab checks every record's hash at once
@@ -773,6 +779,14 @@ failed check should be shown (and retried), not left blank.
 
 **DoD.** With ~2,000 records listed, every row on screen gets its tick or cross in headless Chromium without the book
 script's recheck, the page sends at most a page's worth of checks per draw, and a failed check is visible as such.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`: the hashes are checked when their rows are drawn, one request for each row of the page; a check that failed
+shows an orange question mark, and the next draw tries it again. With a limit, the list is of the *latest* records (`TemplateQuery`: the query grouped
+and limited without an order). A record with a line break in a text is read to its end, where it had a cross before. *Checked* in the built-in browser
+(Chromium), with the page's functions in a small page and 2,000 records: 10 requests for the first page instead of 2,000; the record changed in the
+store has a cross, the others a tick; with the requests failing, ten question marks, and ten ticks once they work. *Not checked*: the whole dashboard, and
+the book's service. *Left*: the hashes of before 2026-05-01 that are not reproduced (not looked at: it needs the book's store), and the composite rows.
+**For the book's scripts**: `getRecordAsCsv` is gone, and with it the need for `waitForHashVerdicts`.
 
 ---
 
@@ -871,6 +885,8 @@ __PROV_DELEGATION (delegate, delegate_rel, responsible, responsible_rel, activit
 **In TODO.md by 2026-04-15.**
 
 PC1FullTest.java in prov-dot no longer working
+
+**Works, 2026-12-22**: the test passes as it is, with graphviz 14.1.5 and JDK 25 (its drawings were not looked at). For Luc to retire.
 
 ---
 

@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T64** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T65) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T69** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T70) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -22,7 +22,8 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
 | T63 | Some classes generated in Python still cannot be imported or fail when used, and the generated JavaScript enactors use bare names; left open by T50. | ⬜ BACKLOG | Template compiler / Python, JavaScript | [T63 section](#-t63-what-t50-left-in-the-generated-python-and-javascript) |
-| T64 | pac4j 6.7.1 instead of 5.7.11, with tests of the logins; built on the branch `pac4j-6`, to be merged. | 🟡 MEDIUM | Service / Security | [T64 section](#-t64-pac4j-6) |
+| T68 | pac4j 6.7.1 instead of 5.7.11, with tests of the logins; built on the branch `pac4j-6`, to be merged. | 🟡 MEDIUM | Service / Security | [T68 section](#-t68-pac4j-6) |
+| T69 | ProvToolbox needs Java 21 instead of 17; built on the branch `pac4j-6`, to be merged. | 🟡 MEDIUM | Build | [T69 section](#-t69-java-21) |
 | T62 | The service signs the receipt of each record (`PROV-Signature`), so that it cannot deny having stored it; what remains is the archetype's Docker files, and where the public key is published. | 🟡 MEDIUM | Service / Integrity | [T62 section](#-t62-signed-receipts-for-the-records-submitted) |
 | T61 | Explanations asked for as `text/html` come back as plain text: the template service drops the HTML option, so the plans' markup for identifiers is never produced. | 🟡 MEDIUM | Service / Explanations | [T61 section](#-t61-explanations-in-html-are-plain-text) |
 | T60 | The hash of a record is that of its CSV line, but text is escaped only for variables marked `@escape`, and an empty text is written as a missing one, so two different records can share a line and a hash. | 🟡 MEDIUM | Service / Integrity | [T60 section](#-t60-two-different-records-can-have-the-same-csv-line-and-so-the-same-hash) |
@@ -55,11 +56,34 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 ## Tasks
 
-### 🟡 T64: pac4j 6
+### 🟡 T69: Java 21
 
-**Priority**: 🟡 MEDIUM.  **Category**: Service / Security.  **Filed 2026-12-22** (Luc: upgrade to a more recent pac4j, with tests).
+**Priority**: 🟡 MEDIUM.  **Category**: Build.  **Filed 2026-12-22** (Luc).
 
-**Built 2026-12-22** on the branch `pac4j-6`: pac4j 6.7.1 and `jakartaee-pac4j` 8.0.4. Not 7.x, which needs Java 21.
+**Built 2026-12-22** on the branch `pac4j-6`. The version is the property `java.release` of the root `pom.xml`, for Java, Scala
+(`scala3.release`) and Javadoc; it was 17. `prov-jsweet-candy-java` and `-js` stay on 11, for JSweet. Also: the service of the archetype
+(16 before) and the image of `docker-service-metrics`, which had a JDK 17.
+
+**Checked**: a full build with JDK 25 beside the same code built for Java 17 gives the same results in every module: 3641 unit tests
+(1 skipped, which needs a database) and the integration tests of the services, 335, no failures. On JDK 21 itself: the tests of
+prov-model, prov-jsonld and prov-n, `provconvert`, and the archetype's service, built and with a record submitted. The three Docker
+images start.
+
+**Noticed, not changed**: `StorageTest` (service-templates, and the archetype's copy) is a unit test that inserts 5 records in
+`jdbc:postgresql://localhost:5432/templates` at every build, and fails where there is no such database. No integration test of
+service-metrics is run (its `TranslateIT` has 0 tests).
+
+**Then**: pac4j 7, when it is on Maven Central. The posts of the blog say "Java 17 or later"; told to the blog's session.
+
+---
+
+### 🟡 T68: pac4j 6
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / Security.  **Filed 2026-12-22** (Luc: upgrade to a more recent pac4j, with
+tests; T64 in the first commits of the branch, a number that another task has).
+
+**Built 2026-12-22** on the branch `pac4j-6`: pac4j 6.7.1 and `jakartaee-pac4j` 8.0.4. Not 7.x, which needs Java 21 (T69)
+and is not on Maven Central yet.
 
 - *Code*: `Authenticator` and `AuthorizationGenerator` take a `CallContext`. Configuration files and `web.xml` are unchanged.
 - *Tests*, first written against 5.7.11: `KeycloakLoginTest`, `BearerTokenTest`, `GitHubLoginTest`, `KeycloakStartsLaterTest` run the

@@ -31,9 +31,10 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * prov-template-archetype: the Documentation tab finds the drawings and bindings of the templates when the project's version is not the library's
 * prov-template-archetype: the Docker image includes the icons of the template library, and its configuration names them, so the Navigator and the Slicer show them
 * prov-dot: the entities view of the Navigator and the Slicer no longer ends in a StackOverflowError
-* prov-service-security-pac: pac4j 6.7.1 instead of 5.7.9 (CVE-2026-40458), which brings guava 33.8.0-jre (CVE-2026-102554); custom Authenticators and AuthorizationGenerators have to be adapted to pac4j 6 (T64)
-* prov-service-security-pac: the GitHub login sends a state, and refuses a callback that the browser did not ask for (T64)
-* prov-template-archetype: no Spring Boot 2.7 and Netty test dependencies, which put old versions of nimbus-jose-jwt and oauth2-oidc-sdk in the service (T64)
+* ProvToolbox needs Java 21 or later (was 17), to run and to build (T69)
+* prov-service-security-pac: pac4j 6.7.1 instead of 5.7.9 (CVE-2026-40458), which brings guava 33.8.0-jre (CVE-2026-102554); custom Authenticators and AuthorizationGenerators have to be adapted to pac4j 6 (T68)
+* prov-service-security-pac: the GitHub login sends a state, and refuses a callback that the browser did not ask for (T68)
+* prov-template-archetype: no Spring Boot 2.7 and Netty test dependencies, which put old versions of nimbus-jose-jwt and oauth2-oidc-sdk in the service (T68)
 
 
 `2.5.0`

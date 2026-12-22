@@ -264,7 +264,7 @@
 						<artifactId>maven-javadoc-plugin</artifactId>
 						<version>${javadoc.plugin.version}</version>
 						<configuration>
-							<source>17</source>
+							<source>${java.release}</source>
 						</configuration>
 						<executions>
 							<execution>
@@ -310,7 +310,7 @@
 				<configuration>
 					<!-- aligned with maven-compiler-plugin release and the release
 					     profile's javadoc configuration -->
-					<source>17</source>
+					<source>${java.release}</source>
 				</configuration>
 			</plugin>
 
@@ -342,7 +342,7 @@
 					<version>${compiler.plugin.version}</version>
 
 					<configuration>
-						<release>17</release> <!-- jackson 3 requires jdk 17, see docs/JACKSON3_MIGRATION.md (D5) -->
+						<release>${java.release}</release>
 					</configuration>
 				</plugin>
 
@@ -427,7 +427,7 @@
 		<!-- the jsweet transpiler to generate typescript/js from java code requires version 12 (or older) of java. Set the home here
 		<java12.home>/usr/local/java/jdk-12.0.1.jdk/Contents/Home/</java12.home>.-->
 
-		<!-- <java.version>1.8</java.version> -->
+		<java.release>21</java.release> <!-- the oldest java that runs ProvToolbox; was 17 (jackson 3, scala 3.9); pac4j 7 requires 21 -->
 
 		<scalatest.version>3.2.19</scalatest.version> <!-- 3.2.18 3.2.17, 3.1.4, 3.1.0-RC3 -->
 		<scalatest.mvn.plugin.version>2.2.0</scalatest.mvn.plugin.version>
@@ -436,7 +436,7 @@
 		<!-- Scala 3, see SCALA3_MIGRATION.md -->
 		<scala3.version>3.9.0</scala3.version> <!-- latest LTS -->
 		<scala3.plugin.version>4.10.0</scala3.plugin.version> <!-- 4.9.x passes scala 2 scaladoc options to the scala 3 scaladoc -->
-		<scala3.release>17</scala3.release> <!-- scala >= 3.8 requires jdk 17 -->
+		<scala3.release>${java.release}</scala3.release> <!-- scala >= 3.8 requires jdk 17 -->
 		<scala.parser.comb.version>2.4.0</scala.parser.comb.version> <!-- 1.1.2 -->
 		<parboiled.version>2.5.1</parboiled.version> <!-- 2.5.0 -->
 

@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T50** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T51) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T60** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T61) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,16 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T60 | The hash of a record is that of its CSV line, but text is escaped only for variables marked `@escape`, and an empty text is written as a missing one, so two different records can share a line and a hash. | 🟡 MEDIUM | Service / Integrity | [T60 section](#-t60-two-different-records-can-have-the-same-csv-line-and-so-the-same-hash) |
+| T59 | The service keeps the hash and `Location` of a submission per thread and never clears them, so a repeated submission can return those of an earlier request; a request with several records returns only the last hash. | 🟡 MEDIUM | Service / Integrity | [T59 section](#-t59-the-receipt-of-a-submission-can-carry-the-hash-and-location-of-an-earlier-request) |
+| T58 | The service returns a hash with each record (`PROV-Hash`), but ProvToolbox gives a client nothing to keep those hashes, nor to check its records against them later. | ⬜ BACKLOG | Service / Integrity / Clients | [T58 section](#-t58-clients-have-no-support-for-keeping-and-checking-the-hashes-they-receive) |
+| T57 | A service with explanations but no lexicon at `XPLAIN_LEXICON` starts without a warning, and each explanation request then fails with a NullPointerException (500). | ⬜ BACKLOG | Service / Explanations | [T57 section](#-t57-without-a-lexicon-every-explanation-fails-with-a-nullpointerexception) |
+| T56 | Forward, the navigator starts from an input variable of a record: from `file_init` 1, which has outputs only, it draws one box, while `forward_traversal_star` from the same output finds eight connections. | 🟡 MEDIUM | Service / Navigator | [T56 section](#-t56-the-navigator-cannot-go-forward-from-a-records-output) |
+| T55 | `SecurityConfigFactory.build` sets `javax.net.ssl.keyStore`, `trustStore` and their passwords to a file on one development machine, with its password in the source, for every service with a security configuration. | 🔴 HIGH | Service / Security | [T55 section](#-t55-securityconfigfactory-sets-the-jvms-key-store-and-trust-store-to-a-path-and-password-of-one-machine) |
+| T54 | `CompilerScript.generateScript` uses `script_dir` and `script` without checking them, so a catalogue configuration without them fails with a NullPointerException. | ⬜ BACKLOG | Template compiler | [T54 section](#-t54-the-catalogue-compiler-throws-a-nullpointerexception-when-script-or-script_dir-is-missing) |
+| T53 | `forms.html` of the archetype loads `js/bundle.js` and `js/TemplateManager.js` from the catalogue's webjar and calls `new <logger.constructor>()`; a catalogue made with `compile-catalogue` and `prepare-webjar` has none of them, so the page fails with `org is not defined`. | 🟡 MEDIUM | Archetype / Catalogue | [T53 section](#-t53-the-archetypes-page-needs-javascript-that-a-custom-catalogue-does-not-provide) |
+| T52 | With a catalogue whose templates have no input-output connections (one template, for instance), the service writes `INSERT INTO backward_dispatch ... VALUES` with no rows, and fails at start with a syntax error. | 🟡 MEDIUM | Service / SQL | [T52 section](#-t52-the-service-fails-to-start-when-the-catalogue-has-no-dispatch-rows) |
+| T51 | `IndexedDocument.add` compares a new relation with every relation already indexed on the same entity, activity or agent, one by one with `equals`, so `provconvert -log2prov` takes 1.3 s for 1,000 runs and over 70 s for 10,000. | 🟡 MEDIUM | Core / prov-model | [T51 section](#-t51-indexeddocumentadd-takes-time-quadratic-in-the-number-of-relations-that-share-a-node) |
 | T50 | The Python enactors generated for an `integrator` catalogue do not run, so a Python program cannot number a template's outputs as a Java one does. | 🟡 MEDIUM | Template compiler / Python | [T50 section](#-t50-the-generated-python-enactors-do-not-run) |
 | T49 | Structured values in the flow approach: `xsd:decimal`, `xsd:date` as a date, records declared once in the catalogue, and a record or a list of records as an in-JSON value, typed in the typed bean, the request and the reply. | 🟡 MEDIUM | Template compiler / Flow | [T49 section](#-t49-structured-values-decimals-dates-records-and-lists) |
 | T48 | The python tests of `prov-template-library` (`test.py`, `test2.py`) fail, with the original compiler and with this one: the Python emitter writes Java's static calls literally (`int.valueOf(...)`, 205 times in the library's generated Python, `str.concat`, `str.valueOf`, `float.valueOf`), and the tests are stale (a commented-out `Logger` import; `processorConverter`, which the overloading rename gives other names). Nothing runs them (the pom's `python.test` is commented out). The compiler module's two python tests also have a stale import in one. | ⬜ BACKLOG | Template compiler / Python / Tests | [T48 section](#-t48-the-python-tests-of-the-template-library-fail) |
@@ -41,6 +51,179 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 ---
 
 ## Tasks
+
+### 🟡 T60: Two different records can have the same CSV line, and so the same hash
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / Integrity.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+The digest of a record is SHA3-512 of `<id>,<csv line>` (`TemplateQuery.computeHash`). The line is written by the generated
+CSV converter, which escapes a text value only when the template's schema marks the variable `@escape`, and writes a missing value
+and an empty string the same way. Reported by the session that looked at signing receipts (2026-12-22): with the released
+`FileTransforming` code, two different (`filename`, `path`) pairs gave the same line, as did a missing path and an empty one.
+A hash, or a signature, of such a line covers both records, so either could be claimed.
+
+**Fix (proposed).** Escape every text value, and write an empty text differently from a missing one. This changes the hash of
+the records affected: say so in the release notes, and decide whether stored hashes are recomputed.
+
+**DoD.** A test with the pairs above gives different lines and hashes; the existing hash tests pass, or are updated with a note.
+
+---
+
+### 🟡 T59: The receipt of a submission can carry the hash and `Location` of an earlier request
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / Integrity.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+From reading the code (not reproduced yet), by the session that looked at signing receipts (2026-12-22): the hash returned in
+the `PROV-Hash` header, and the `Location`, are kept in per-thread state that is never cleared. A submission repeated with the
+same `Idempotency-Key` may then get the values of an earlier request served by the same thread, possibly someone else's. A
+request with several records gets only the last record's hash.
+
+**First step.** Reproduce: two clients, the same `Idempotency-Key`, a small Tomcat thread pool. **Fix (proposed).** Compute the
+receipt from the request's own records, in request scope; return one hash per record.
+
+**DoD.** A test with repeated and concurrent submissions, each receiving the hashes of its own records, all of them.
+
+---
+
+### ⬜ T58: Clients have no support for keeping and checking the hashes they receive
+
+**Priority**: ⬜ BACKLOG.  **Category**: Service / Integrity / Clients.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+Luc, on the post "Has anyone changed this record?": ProvToolbox provides no support for managing the digests received by a
+client that submits records to a provenance store. The post keeps one receipt in a file and compares four hashes with `make`
+targets of its own.
+
+**Scope (to decide).** In the generated clients (Java, Python, JavaScript), or a small library: ask for the hash on submission,
+keep (record, hash, time, service) somewhere the client chooses, and check a record, or all of them, against the store
+(`provapi/hash/...` and `provapi/rehash/...`). Relates to signed receipts (the design of the session of 2026-12-22: a
+`PROV-Signature` beside the hash), and to T59 and T60, which must be fixed for the receipts to be worth keeping.
+
+**DoD.** A client of the template library keeps the hashes of its submissions and reports, for each, whether the store still
+matches it; documented in the archetype.
+
+---
+
+### ⬜ T57: Without a lexicon, every explanation fails with a NullPointerException
+
+**Priority**: ⬜ BACKLOG.  **Category**: Service / Explanations.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+Seen with the service of the blog post "Four programs, one provenance service" (the war of the archetype in the image
+`provenance/provapi`, which has no `/etc/dictionary`): `GET provapi/explanation/template/<T>/<id>` answers 500,
+`Cannot invoke "java.util.List.isEmpty()" because the return value of "simplenlg.lexicon.Lexicon.getWords(...)" is null`, after
+`Lexical DB error: java.sql.SQLSyntaxErrorException: user lacks privilege or object not found: LEX_RECORD` in the log: HSQLDB
+creates an empty database where the lexicon should be. With `-DXPLAIN_LEXICON=/etc/dictionary/lexAccess2013.data` and the files
+mounted, the explanations work.
+
+**Fix (proposed).** Check at start-up that the lexicon exists and has its tables (open it read-only, so that HSQLDB does not create
+one); if not, log one clear error and answer explanation requests with 503 and that message.
+
+**DoD.** A service without the lexicon logs the problem once at start, and answers explanation requests with a clear error.
+
+---
+
+### 🟡 T56: The navigator cannot go forward from a record's output
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / Navigator.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+On the store of the blog (service 2.5.0 on 7410, and 2.6.0 on 7413), `POST provapi/templates/viz/stream` with
+`direction: forward`: from `file_init` 1, variable `entity` (or `entity0`, or `activity`), the picture has one node and no edge
+(`viz.sql` stage: 0 connections). From `file_transforming` 1, variable `file`, it has six records. The SQL function
+`forward_traversal_star(1, 'file_init', 'entity')` returns eight rows from the same output. So going forward the viz takes the
+property as an input of the start record; an output, which is what "what depends on this?" starts from, gives nothing.
+
+**First step.** Decide whether this is intended. If not: forward from an output, as `forward_traversal_star` does; and if an
+input is given, say what that means in the page.
+
+**DoD.** Forward from `file_init` 1 `entity` draws the same records as `forward_traversal_star`; a test on a small store.
+
+---
+
+### 🔴 T55: `SecurityConfigFactory` sets the JVM's key store and trust store to a path and password of one machine
+
+**Priority**: 🔴 HIGH.  **Category**: Service / Security.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+`modules-services2/service-templates-core/src/main/java/org/openprovenance/prov/service/core/SecurityConfigFactory.java`,
+lines 45 to 48 (the same in 2.5.0, 2.6.0 and `development2_0`): `System.setProperty("javax.net.ssl.keyStore",
+"/Users/luc/IdeaProjects/ProvToolbox/modules-services/docker-service-templates/docker.conf/certs/server.truststore")`, the same
+file as the trust store, and a password in clear. Found while drafting the blog post on the GitHub sign-in.
+
+Two problems. The password is in a public repository: if that store or password is used anywhere, change it. And the properties
+are global: in a container, the file does not exist, and the JVM's trust store for every HTTPS call (GitHub's `/user` API for
+bearer tokens, Keycloak) is replaced by a missing file. **Not checked**: whether bearer tokens are rejected because of it; the
+blog post's GitHub mode has not yet been run with a real token.
+
+**Fix (proposed).** Remove the four lines; if a store is needed, read its path and password from the security configuration or
+the environment, and leave the JVM's defaults alone otherwise.
+
+**DoD.** No path nor password in the source; a GitHub bearer token checked in a container with the default trust store.
+
+---
+
+### ⬜ T54: The catalogue compiler throws a NullPointerException when `script` or `script_dir` is missing
+
+**Priority**: ⬜ BACKLOG.  **Category**: Template compiler.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+Found building the catalogue of the blog post "Build and share your own template catalogue" with the `compile-catalogue`
+goal: the configuration had no `script` nor `script_dir`, and the build stopped with a NullPointerException in
+`CompilerScript.generateScript` (`new File(configs.script_dir)`). Adding both worked around it.
+
+**Fix (proposed).** Skip the script when either is missing (or default them), and say which key is missing if one is required.
+
+**DoD.** A catalogue without them compiles, or fails with a message that names the key; a compiler test.
+
+---
+
+### 🟡 T53: The archetype's page needs JavaScript that a custom catalogue does not provide
+
+**Priority**: 🟡 MEDIUM.  **Category**: Archetype / Catalogue.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+Found with the blog post "Build and share your own template catalogue" (catalogue `org.example.plotting`, ProvToolbox 2.6.1-SNAPSHOT):
+the service generated by the archetype for it starts (once T52 is worked around), and its page fails in the browser with
+`org is not defined`. The JavaScript is made from the catalogue's generated Java by JSweet; the compiler writes
+`target/plotting/plotting_cli/jsweet/{jsweet-pom.xml,jsweet.sh}` (which need `java12.home`), but nothing in the plugin runs them
+or puts the result in the webjar. The template library does this in its own build.
+
+**Fix (proposed).** A goal of `prov-toolbox-plugin` (or a step of `prepare-webjar`) that runs the JSweet build and adds
+`js/` to the webjar; or a page that works without the catalogue's JavaScript, with what it cannot do greyed out.
+
+**DoD.** The archetype's service for a catalogue built only with the plugin's goals shows its page, Composer and Navigator
+included; documented in the archetype.
+
+---
+
+### 🟡 T52: The service fails to start when the catalogue has no dispatch rows
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / SQL.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+`TemplateQuery.generateClearAndPopulateBackwardDispatch` (`TemplateQuery.java`, about line 5189 on `development2_0`) always
+appends `INSERT INTO backward_dispatch (...) VALUES`, then the rows. With none, PostgreSQL answers `syntax error at end of input`,
+from `generateTraversalMethods`, and the service does not start. Found with the one-template catalogue of the blog post "Build and
+share your own template catalogue".
+
+**Fix (proposed).** Write the `INSERT` only when there are rows (keep `CREATE TABLE`, `TRUNCATE` and the indexes).
+
+**DoD.** A service for a one-template catalogue starts, and its traversals return nothing rather than failing; a test of the
+generated SQL with no rows.
+
+---
+
+### 🟡 T51: `IndexedDocument.add` takes time quadratic in the number of relations that share a node
+
+**Priority**: 🟡 MEDIUM.  **Category**: Core / prov-model.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+Measured for the blog post "What does provenance cost?" (`provconvert` 2.6.1-SNAPSHOT, `-log2prov` with the `Plotting`
+template of post 20): 1,000 lines 1.24 to 1.37 s (0.4 s of which to start), 2,500 lines 4.0 s, 5,000 lines 16.5 s, 10,000 lines
+70.6 and 77.8 s; PROV-JSON output the same as PROV-N. Every run uses the same curve, configuration and agent, so the lists of
+relations on those nodes grow with the log. A thread dump shows `Used.equals` and `WasAttributedTo.equals` (through
+`getIndexedAttributes`) under `IndexedDocument.add` (`IndexedDocument.java`, lines 597, 609, 703) from `IndexedDocument.doAction`.
+
+**Fix (proposed).** Look relations up in a hash set (or map) keyed on the relation, alongside the per-node lists; check that
+`hashCode` agrees with `equals` for the vanilla relations, attributes included.
+
+**DoD.** 10,000 lines in about ten times the time of 1,000; the merge gives the same document as before on the library's
+tests.
+
+---
 
 ### 🟡 T50: The generated Python enactors do not run
 

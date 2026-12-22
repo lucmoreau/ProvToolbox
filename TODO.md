@@ -22,7 +22,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
 | T63 | Some classes generated in Python still cannot be imported or fail when used, and the generated JavaScript enactors use bare names; left open by T50. | ⬜ BACKLOG | Template compiler / Python, JavaScript | [T63 section](#-t63-what-t50-left-in-the-generated-python-and-javascript) |
-| T62 | The service signs the receipt of each record (`PROV-Signature`), so that it cannot deny having stored it; what remains is an independent time, and the archetype's Docker files. | 🟡 MEDIUM | Service / Integrity | [T62 section](#-t62-signed-receipts-for-the-records-submitted) |
+| T62 | The service signs the receipt of each record (`PROV-Signature`), so that it cannot deny having stored it; what remains is the archetype's Docker files, and where the public key is published. | 🟡 MEDIUM | Service / Integrity | [T62 section](#-t62-signed-receipts-for-the-records-submitted) |
 | T61 | Explanations asked for as `text/html` come back as plain text: the template service drops the HTML option, so the plans' markup for identifiers is never produced. | 🟡 MEDIUM | Service / Explanations | [T61 section](#-t61-explanations-in-html-are-plain-text) |
 | T60 | The hash of a record is that of its CSV line, but text is escaped only for variables marked `@escape`, and an empty text is written as a missing one, so two different records can share a line and a hash. | 🟡 MEDIUM | Service / Integrity | [T60 section](#-t60-two-different-records-can-have-the-same-csv-line-and-so-the-same-hash) |
 | T59 | The service keeps the hash and `Location` of a submission per thread and never clears them, so a repeated submission can return those of an earlier request; a request with several records returns only the last hash. | 🟡 MEDIUM | Service / Integrity | [T59 section](#-t59-the-receipt-of-a-submission-can-carry-the-hash-and-location-of-an-earlier-request) |
@@ -105,12 +105,14 @@ receipt put in place of another, are both detected; a repeated submission gets t
 browser, Keycloak or GitHub): the receipt names the user who submitted the record, another user cannot get it (404), and a token
 signed with another key is refused (401).
 
-**Not needed** (Luc, 2026-12-22): the submitter's signature. `principal` is the service's word, so a user can deny a submission; a
+**Not needed** (Luc, 2026-12-22). *The submitter's signature*: `principal` is the service's word, so a user can deny a submission; a
 user who must not can sign what they submit, and give the signature as a variable of the template, a value like the others.
+*An independent time*: `iat` is the service's word too, which matters when the date is in question, or if the key is stolen (the
+thief can sign receipts with old dates), but not to show that the service contradicts itself. A client can have its receipt
+time-stamped by an authority (RFC 3161, `openssl ts`), without the service.
 
-**Not done.** (1) The time is the service's word: a timestamp of RFC 3161 would be independent, and would help if the key were
-stolen. (2) In a service with a login, `receipt-keys` needs one: the public key has to be published elsewhere. (3) The archetype's
-Docker files do not pass `RECEIPT_KEY`. (4) Keeping and checking receipts in clients is T58; `ReceiptSigner.verify` is there for it.
+**Not done.** (1) In a service with a login, `receipt-keys` needs one: the public key has to be published elsewhere. (2) The
+archetype's Docker files do not pass `RECEIPT_KEY`. (3) Keeping and checking receipts in clients is T58; `ReceiptSigner.verify` is there for it.
 
 ---
 

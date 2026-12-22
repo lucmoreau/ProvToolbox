@@ -33,7 +33,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 | T56 | Forward, the navigator starts from an input variable of a record: from `file_init` 1, which has outputs only, it draws one box, while `forward_traversal_star` from the same output finds eight connections. | 🟡 MEDIUM | Service / Navigator | [T56 section](#-t56-the-navigator-cannot-go-forward-from-a-records-output) |
 | T55 | `SecurityConfigFactory.build` sets `javax.net.ssl.keyStore`, `trustStore` and their passwords to a file on one development machine, with its password in the source, for every service with a security configuration. | 🔴 HIGH | Service / Security | [T55 section](#-t55-securityconfigfactory-sets-the-jvms-key-store-and-trust-store-to-a-path-and-password-of-one-machine) |
 | T54 | `CompilerScript.generateScript` uses `script_dir` and `script` without checking them, so a catalogue configuration without them fails with a NullPointerException. | ⬜ BACKLOG | Template compiler | [T54 section](#-t54-the-catalogue-compiler-throws-a-nullpointerexception-when-script-or-script_dir-is-missing) |
-| T53 | `forms.html` of the archetype needs JavaScript made by JSweet, which a catalogue made with `compile-catalogue` and `prepare-webjar` does not have (`org is not defined`); `form2.html` (archetype and `service-templates`, with the library's webjar) and the compiler's own JavaScript, built on the branch `claude/t53-past-javascript-9595a1`, to be merged. | 🟡 MEDIUM | Archetype / Catalogue | [T53 section](#-t53-the-archetypes-page-needs-javascript-that-a-custom-catalogue-does-not-provide) |
+| T53 | `forms.html` of the archetype needs JavaScript made by JSweet, which a catalogue made with `compile-catalogue` and `prepare-webjar` does not have (`org is not defined`); `form2.html` (archetype and `service-templates`; works with prov-template-library and the book's fs catalogue) and the compiler's own JavaScript, built on the branch `claude/t53-past-javascript-9595a1`, to be merged. | 🟡 MEDIUM | Archetype / Catalogue | [T53 section](#-t53-the-archetypes-page-needs-javascript-that-a-custom-catalogue-does-not-provide) |
 | T52 | With a catalogue whose templates have no input-output connections (one template, for instance), the service writes `INSERT INTO backward_dispatch ... VALUES` with no rows, and fails at start with a syntax error. | 🟡 MEDIUM | Service / SQL | [T52 section](#-t52-the-service-fails-to-start-when-the-catalogue-has-no-dispatch-rows) |
 | T51 | `IndexedDocument.add` compares a new relation with every relation already indexed on the same entity, activity or agent, one by one with `equals`, so `provconvert -log2prov` takes 1.3 s for 1,000 runs and over 70 s for 10,000. | 🟡 MEDIUM | Core / prov-model | [T51 section](#-t51-indexeddocumentadd-takes-time-quadratic-in-the-number-of-relations-that-share-a-node) |
 | T49 | Structured values in the flow approach: `xsd:decimal`, `xsd:date` as a date, records declared once in the catalogue, and a record or a list of records as an in-JSON value, typed in the typed bean, the request and the reply. | 🟡 MEDIUM | Template compiler / Flow | [T49 section](#-t49-structured-values-decimals-dates-records-and-lists) |
@@ -400,6 +400,21 @@ JavaScript the compiler writes itself, through PAST (`past/emitter/JavaScript.ja
   (records stored, ids back, the bean rebuilt from the answer in the CSV Logger); Browser lists the records; Navigator draws a
   record, its cells readable; Documentation shows the template. Only fault: a whole-number float sent in JSON (T67, 2).
   Not tried: Slicer, Querier, Instantiate, Activity.
+
+- *With the book's fs catalogue (Luc: "I would use the fs or transport templates").* `provenance-templates-library` (repository
+  `provenance-templates`) already sets `"javascript_dir": "target/generated-js"` in its three catalogues (fs, transport, ptm); its
+  `prepare-webjar` needs one more folder under `<js>`, not done there (a scratch copy only):
+
+      <js><directory>${project.build.directory}/generated-js</directory></js>
+
+  Then its webjar has `js/past-bundle.js` (302 modules; the fs, transport and ptm builders load in node). Built against the
+  branch (`-Dprov.toolbox.version=2.6.1-SNAPSHOT`), the archetype's service as `run.book.fs` makes it (context `/book`), in a
+  scratch compose. In a browser, `form2.html` (no JSweet): Composer stores `FileInit` (CSV and JSON), `FileTransforming` on
+  that file (answer in CSV, the bean rebuilt from it), `FileMerging` of two files, `FileTransformingComposite` (CSV and JSON),
+  and the relations are in the database (generation, usage, derivation, association, specialization); Browser lists the
+  records, their hashes checked; Navigator walks from `file_transforming_1` back to `file_init_1` (menus of templates and
+  properties from the builders); Slicer draws the path between them. No JavaScript error, none in the service's log (but the
+  lexicon, not configured there). Not tried: transport, Querier, Instantiater, Documentation of fs.
 
 **Left.** The plugin-only catalogue's service faults, T66 (relations not stored, Browser tab, black cells); JSweet, floats and a
 test of the library's JavaScript, T67. Not tried: the Slicer, Querier and Instantiater tabs past their menus.

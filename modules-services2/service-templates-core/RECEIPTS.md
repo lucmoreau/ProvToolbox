@@ -41,7 +41,8 @@ The service, the IRI of the record, the user who submitted it (left out when nob
 and the hash. The header of the signature is `{"alg": "Ed25519", "typ": "prov-receipt+jwt", "kid": ...}`.
 
 It proves that the service said this. It does **not** prove who submitted the record: `principal` and `iat` are the
-service's word. A submitter who must not be able to deny a record has to sign it with a key of their own.
+service's word. A submitter who must not be able to deny a record has to sign what they submit with a
+key of their own; a template can have a variable for that signature.
 
 ## Making a service sign
 

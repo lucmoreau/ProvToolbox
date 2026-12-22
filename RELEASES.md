@@ -13,6 +13,12 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * prov-template-library: In the Python runtime, past.util.List is a list and past.util.Map a dict (len, [], in, json.dumps work); Map.get gives None for an absent key; StringBuilder writes null, true and false as Java does (T50)
 * prov-template-compiler: Every Python class generated can be imported and uses defined names only; Integer.valueOf(x) is int(x); the Logger has its tables; BeanCompleter has __init2__(getter); Init, ExampleTest and the TableConfigurator...WithMap classes, for Java only, have no Python (T63, T48)
 * prov-template-library: the build runs the Python tests, when python3 is installed (T48)
+* service-templates: SECURITY: the relation in the address of live/, template/.../last and template/.../records, the body of templates/records, and the user's name could change an SQL query; they are checked or quoted (T64)
+* service-templates: explanations in HTML have the markup of the plan, whatever the strategy; live/<relation>/<id> resolves (T61)
+* service-templates: without a lexicon, the service says so once at start, and explanations answer 503 with the reason (T57)
+* service-templates, prov-template-archetype: going forward, the Navigator and the Slicer can start from an output of a record (T56)
+* service-templates: a catalogue whose templates have no connection no longer stops the service at start (T52)
+* prov-template-archetype: the Docker files pass RECEIPT_KEY and RECEIPT_RETIRED_KEYS, and mount docker.conf/keys (T62)
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

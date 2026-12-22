@@ -338,7 +338,7 @@
                             <div class="form-check form-switch mb-0">
                                 <input class="form-check-input" type="checkbox" id="toggle-direction" onchange="navigate_forward = this.checked ? true : false; refreshNavigatorPropertyChoices()">
                             </div>
-                            <span class="ms-2 small">Forward</span>
+                            <span class="ms-2 small" title="From an output: what depends on it. From an input: what depends on what this record made of it.">Forward</span>
                         </div>
                         <div class="d-flex align-items-center gap-2 mt-2 mb-0">
                             <label class="small mb-0" for="navigator_max_depth">Max depth</label>
@@ -967,7 +967,7 @@
        record id, variable — so the population logic below takes the menu and field
        element ids rather than hardcoding one tab's. */
 
-    function fillDropdown(menuId, fieldId, values, onPick) {
+    function fillDropdown(menuId, fieldId, values, onPick, describe) {
         const menu = document.getElementById(menuId);
         menu.innerHTML = '';
         values.forEach(function(value) {
@@ -976,7 +976,7 @@
             a.className = 'dropdown-item';
             a.href = '${symbol_pound}';
             // An empty value is the "leave it unset" entry (see populateVariableDropdown)
-            a.textContent = (value === '') ? '(any)' : value;
+            a.textContent = (value === '') ? '(any)' : value + (describe ? describe(value) : '');
             a.addEventListener('click', function(e) {
                 e.preventDefault();
                 document.getElementById(fieldId).value = value;
@@ -989,15 +989,19 @@
 
     /**
      * Fills a variable picker for a template.  A backward search seeds on an output
-     * variable, a forward search on an input variable.  When optional is true an
+     * variable.  A forward search seeds on an output variable (what was made from it), or
+     * on an input variable (what was made from what this record made of it).  When optional is true an
      * "(any)" entry is offered and selected by default — the server then seeds from
      * every variable of that template, which is what a source template (one whose
      * entities have no predecessor, hence no input to name) needs.
      */
-    function populateVariableDropdown(menuId, fieldId, shortName, useInputs, optional) {
-        const variables = (useInputs ? getInputs(shortName) : getOutputs(shortName)) || [];
-        const choices = optional ? [''].concat(variables) : variables.slice();
-        fillDropdown(menuId, fieldId, choices);
+    function populateVariableDropdown(menuId, fieldId, shortName, forward, optional) {
+        const outputs = getOutputs(shortName) || [];
+        const inputs = forward ? (getInputs(shortName) || []).filter(v => !outputs.includes(v)) : [];
+        const variables = inputs.concat(outputs);
+        const choices = optional ? [''].concat(variables) : variables;
+        fillDropdown(menuId, fieldId, choices, null,
+                     forward ? (v => outputs.includes(v) ? ' (output)' : ' (input)') : null);
         if (choices.length > 0) document.getElementById(fieldId).value = choices[0];
     }
 
@@ -1046,7 +1050,7 @@
         populateNavigatorPropertyDropdown(name);
     });
 
-    // Slicer: the upstream anchor seeds a forward search (input variable, optional),
+    // Slicer: the upstream anchor seeds a forward search (input or output variable, optional),
     // the downstream anchor a backward search (output variable, optional).
     populateTemplateDropdown('dd-slicer-up-template-menu', 'slicer_up_template', function(name) {
         populateIdDropdown('dd-slicer-up-id-menu', 'slicer_up_id', name, function(firstId) {

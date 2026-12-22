@@ -429,7 +429,7 @@ public class TemplateLogic {
 
         org.openprovenance.prov.scala.immutable.Document sdoc = (org.openprovenance.prov.scala.immutable.Document) new BeanTraversal(pFactoryS, pFactoryS).doAction(doc);
 
-        XplainerConfig config = (Objects.equals(nlgXplanStrategy, "template-based"))? makeXplainerConfig(template,format_option): makeXplainerConfig();
+        XplainerConfig config = (Objects.equals(nlgXplanStrategy, "template-based"))? makeXplainerConfig(template,format_option): makeXplainerConfig(format_option);
 
         logger.info("generateExplanation " + id + " " + template + " " + config + " " +  headerAcceptExplanation + " " + nlgXplanStrategy);
 
@@ -445,12 +445,13 @@ public class TemplateLogic {
         return javaResult;
     }
 
-    public @NonNull XplainerConfig makeXplainerConfig() {
-        System.out.println("calling default XplainerConfig (1)");
-        return new XplainerConfig();
+    /** @param format_option 0 for plain text, 1 for HTML, with the markup of the plans */
+    public @NonNull XplainerConfig makeXplainerConfig(int format_option) {
+        return new XplainerConfig(format_option);
     }
+
+    /** The configuration for the plan that has the name of a template (strategy {@code template-based}). */
     public @NonNull XplainerConfig makeXplainerConfig(String template,  int format_option) {
-        System.out.println("calling default XplainerConfig (2)");
-        return new XplainerConfig();
+        return new XplainerConfig(format_option);
     }
 }

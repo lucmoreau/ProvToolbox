@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T63** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T64) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T64** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T65) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T64 | Text from a request (the relation of `live/...`, `template/.../last`, `templates/records`, and the user's name) went into SQL as it was, so a request could change the query. | 🔴 HIGH | Service / Security | [→](#-t64-text-from-a-request-could-change-an-sql-query) |
 | T63 | Some classes generated in Python still cannot be imported or fail when used, and the generated JavaScript enactors use bare names; left open by T50. | ⬜ BACKLOG | Template compiler / Python, JavaScript | [T63 section](#-t63-what-t50-left-in-the-generated-python-and-javascript) |
 | T62 | The service signs the receipt of each record (`PROV-Signature`), so that it cannot deny having stored it; what remains is the archetype's Docker files, and where the public key is published. | 🟡 MEDIUM | Service / Integrity | [T62 section](#-t62-signed-receipts-for-the-records-submitted) |
 | T61 | Explanations asked for as `text/html` come back as plain text: the template service drops the HTML option, so the plans' markup for identifiers is never produced. | 🟡 MEDIUM | Service / Explanations | [T61 section](#-t61-explanations-in-html-are-plain-text) |
@@ -53,6 +54,25 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 ---
 
 ## Tasks
+
+### 🔴 T64: Text from a request could change an SQL query
+
+**Priority**: 🔴 HIGH.  **Category**: Service / Security.  **Filed 2026-12-22**, found while doing T61.
+
+The template service put these into the text of a query without a check or a quote: the relation in `GET provapi/live/{relation}/{id}`,
+`GET provapi/template/{relation}/last/{count}.json` and `.../records/{count}.json`; `base_relation`, `from_date` and `to_date` in
+`POST provapi/templates/records`; and the name of the user who is logged in. Shown on a service of our own: `live/file(2) as search_record where
+false --/2` reached PostgreSQL with that text in the query. So whoever can send requests could change the query, for instance to leave out the
+access control. In 2.6.0 and before too. With a user named `o'brien`, every query failed.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. A relation has letters, digits and underscores only, otherwise 404 (400 for
+`templates/records`); dates and the user's name are quoted. The bodies of `templates/viz` and `templates/slice`, and the submissions, were quoted
+already. *Tests*: `RequestValuesInSqlTest`, `StoredRecordsIT` (fails on the former service).
+
+**Left.** For Luc: whether the services in use should be updated before the next release. The other modules' queries were not reviewed. Bound parameters
+(`PreparedStatement`) would be a stronger guard than quotes.
+
+---
 
 ### ⬜ T63: What T50 left in the generated Python and JavaScript
 
@@ -123,6 +143,10 @@ time-stamped by an authority (RFC 3161, `openssl ts`), without the service.
 **Not done.** (1) In a service with a login, `receipt-keys` needs one: the public key has to be published elsewhere. (2) The
 archetype's Docker files do not pass `RECEIPT_KEY`. (3) Keeping and checking receipts in clients is T58; `ReceiptSigner.verify` is there for it.
 
+**2026-12-22**, on the branch `claude/t50-generated-python-8deb06`. (2) is done: the archetype's `docker-compose.yml` passes `RECEIPT_KEY` and `RECEIPT_RETIRED_KEYS`, and
+mounts `docker.conf/keys` (git-ignored) read-only; described in its README. Checked with `docker compose config`, not by starting the
+containers. (1) is left as it is, for Luc to decide: `receipt-keys` could be left out of the login's filter, since the keys are public.
+
 ---
 
 ### 🟡 T61: Explanations in HTML are plain text
@@ -151,6 +175,12 @@ addresses resolve, or point the markup at the record.
 
 **Blog.** Once fixed, add the HTML version of the explanation to the post *From graph to plain English*
 (`provenance-blog-drafts/posts/from-graph-to-plain-english`), with its links into the store.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. *Cause, more exactly*: the format was lost when the strategy is not `template-based`, and
+in the default configuration. It is now passed to both. The addresses `live/<relation>/<id>` resolve, so `data-id` stays as it is.
+*Tests*: `ExplanationFormatTest`, `StoredRecordsIT`; and by hand, on a service with PostgreSQL, the lexicon, and a copy of the plan
+`plead-generic-responsibility` with markup: HTML has it, plain text does not, and the addresses that it gives answer 200. The plans of
+`prov-template-library` in use have no markup themselves, so their HTML is still the sentence alone. Not tried with the plans of the blog.
 
 ---
 
@@ -241,6 +271,9 @@ one); if not, log one clear error and answer explanation requests with 503 and t
 
 **DoD.** A service without the lexicon logs the problem once at start, and answers explanation requests with a clear error.
 
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. `Lexicon` looks at the files of the lexicon (HSQLDB is not opened, so it creates nothing):
+one error in the log at start, and 503 with the reason for each explanation. *Tests*: `LexiconTest`; a service started without a lexicon.
+
 ---
 
 ### 🟡 T56: The navigator cannot go forward from a record's output
@@ -257,6 +290,12 @@ property as an input of the start record; an output, which is what "what depends
 input is given, say what that means in the page.
 
 **DoD.** Forward from `file_init` 1 `entity` draws the same records as `forward_traversal_star`; a test on a small store.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. Starting from an input was intended (it means: what depends on what the record made of it), and is kept.
+An output can now be the start too, in the Navigator and the Slicer: the functions `forward_traversal_star_from_input` (and `_flagged`) take
+it as `forward_traversal_star` does. The page offers both, marked `(input)` and `(output)`, with a tip on what they mean.
+*Test*: `StoredRecordsIT`, on a chain of three records of PLEAD; it fails on the former service (1 record instead of 3). Not tried on the
+store of the blog, nor the page in a browser.
 
 ---
 
@@ -278,6 +317,11 @@ blog post's GitHub mode has not yet been run with a real token.
 the environment, and leave the JVM's defaults alone otherwise.
 
 **DoD.** No path nor password in the source; a GitHub bearer token checked in a container with the default trust store.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. The four `System.setProperty` were inside a comment in 2.2.5, 2.5.0, 2.6.0 and since: they never ran, and no
+service trusted that file. The commented lines are removed; the `Makefile` of `docker-service-templates` takes the password from
+`KEYSTORE_PASS`, as the archetype's does. *Left*: the password, and a key for `localhost`, remain in the git history, and
+`docker-service-templates/docker.conf/certs` is still versioned: for Luc to decide. A GitHub bearer token was not tried (it needs a real one).
 
 ---
 
@@ -326,6 +370,10 @@ share your own template catalogue".
 
 **DoD.** A service for a one-template catalogue starts, and its traversals return nothing rather than failing; a test of the
 generated SQL with no rows.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. No `INSERT` without rows, for `backward_dispatch` and for `predecessor_table`, which had the same fault.
+*Tests*: `BackwardDispatchRowsTest` (two new cases); the SQL generated for no rows was run on PostgreSQL, and the traversals return nothing.
+Not tried by starting a service with a catalogue of one template.
 
 ---
 

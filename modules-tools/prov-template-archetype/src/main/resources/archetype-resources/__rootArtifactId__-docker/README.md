@@ -172,6 +172,24 @@ kinds.
 | `TPL_ACTIVITY_BUCKET_SECONDS` | width of a time bucket (one row per bucket and per kind) | `10` |
 | `TPL_ACTIVITY_RETENTION_DAYS` | rows older than this are deleted; `0` keeps them for ever | `400` |
 
+The service can sign a receipt for each record it stores, which it cannot deny
+later. Without a key, it returns hashes only. See `service-templates-core`'s
+`RECEIPTS.md` in ProvToolbox.
+
+```bash
+mkdir -p docker.conf/keys
+openssl genpkey -algorithm ed25519 -out docker.conf/keys/receipt.pem
+openssl pkey -in docker.conf/keys/receipt.pem -pubout -out docker.conf/keys/receipt.pub.pem
+```
+
+| variable               | meaning |
+|------------------------|---------|
+| `RECEIPT_KEY`          | the private key, as the container sees it: `/home/pservice/keys/receipt.pem` (`docker.conf/keys` is git-ignored, and mounted read-only). The service does not start with a key that it cannot read |
+| `RECEIPT_RETIRED_KEYS` | the public keys of former private keys, separated by `:`; old receipts still need them |
+
+Keep the private key out of the database's backups, and publish the public key
+somewhere else too: `provapi/receipt-keys` gives it to users with a login only.
+
 The data live in `docker.conf/deploy/` (git-ignored); `TPL_DATA_DIR` moves them.
 PostgreSQL creates the accounts only on the first start of an empty data
 folder. If that first start failed, or ran with other values, the service

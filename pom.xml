@@ -469,6 +469,7 @@
 		<!--  key packages -->
 
 		<junit.version>4.13.2</junit.version>
+		<tomcat.test.version>11.0.30</tomcat.test.version> <!-- tests only, see prov-service-security-pac -->
 		<quartz.version>2.5.1</quartz.version> <!-- 2.4.1, 2.3.2 -->
 		<spring.version>2.7.6</spring.version> <!-- 2.3.11.RELEASE -->
 

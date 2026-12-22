@@ -71,10 +71,13 @@
             <version>${pac4j.version}</version>
         </dependency>
 
-
-
-
-
+        <!-- the logins are tested through the filters, in the server of the service's Docker image -->
+        <dependency>
+            <groupId>org.apache.tomcat.embed</groupId>
+            <artifactId>tomcat-embed-core</artifactId>
+            <version>${tomcat.test.version}</version>
+            <scope>test</scope>
+        </dependency>
 
     </dependencies>
 

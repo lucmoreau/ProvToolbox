@@ -71,6 +71,13 @@ is unknown. Decide whether a request is one transaction. The message of `BeanChe
 
 **DoD.** The two requests above store each record under its own template; a test in `StoredRecordsIT`; a query to find the records already stored wrongly.
 
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06` (`TemplateLogic.processIncomingJson`). Each record, simple or composite, goes to the enactor of its own `isA`. All are
+looked up first: an unknown or missing template, or a composite without elements, is answered 400 and nothing is stored. *Checked* on a throwaway
+service, `StoredRecordsIT` and the requests above; the CSV submissions already looked up each record's template (read, not run). *For Luc to decide*:
+a request is still a transaction for each record, so one refused by a later check (a variable without its value) leaves the records before it in the
+store. *Left*: finding the records stored wrongly. There is no query for all catalogues: they are those of a template with nothing in the variables that it does
+not share with the template sent.
+
 ---
 
 ### 🔴 T64: Text from a request could change an SQL query

@@ -76,6 +76,26 @@ public class StoredRecordsIT {
         assertEquals(List.of(ReceiptBook.Verdict.CHANGED, ReceiptBook.Verdict.NOT_FOUND), List.copyOf(book.check(client, r -> r).values()));
     }
 
+    /** T65: each record of a request is stored under its own template; before, all were taken for records of the first one's. */
+    @Test
+    public void severalTemplatesInOneRequest() throws Exception {
+        Map<String, Object> filtering = record("PleadFiltering", Map.of("file", 900003, "method", 2, "n_rows", 5, "n_cols", 6));
+        List<Map<String, Object>> records = List.of(record("PleadTraining", Map.of("training_dataset", 900003)), filtering,
+                record("PleadTraining", Map.of("training_dataset", 900004)));
+        HttpResponse<String> response = post("/statements", TEMPLATE_JSON, TEMPLATE_JSON, records);
+        assertEquals(response.body(), 200, response.statusCode());
+        List<?> results = om.readValue(response.body(), List.class);
+        assertEquals(records.stream().map(r -> r.get("isA")).toList(), results.stream().map(r -> ((Map<?, ?>) r).get("isA")).toList());
+
+        // nothing is stored when one of them has no template here
+        Object last = ((Map<?, ?>) results.get(2)).get("ID");
+        Map<String, Object> unknown = Map.of("isA", "org.example.Nothing");
+        response = post("/statements", TEMPLATE_JSON, TEMPLATE_JSON, List.of(records.get(0), unknown));
+        assertEquals(response.body(), 400, response.statusCode());
+        response = post("/statements", TEMPLATE_JSON, TEMPLATE_JSON, List.of(records.get(0)));
+        assertEquals((Integer) last + 1, ((Map<?, ?>) om.readValue(response.body(), List.class).get(0)).get("ID"));
+    }
+
     /** T64: the name of a relation cannot add to the query. */
     @Test
     public void relationIsAName() throws Exception {

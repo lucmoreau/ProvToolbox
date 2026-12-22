@@ -29,6 +29,7 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * template compiler: the generated script names the library's existing jars, or those of TEMPLATE_LIBRARY, and needs bash (T3)
 * service-templates-core: no delegation stored without a delegate and a responsible (T4)
 * storage: with Redis, the deletion job also deletes the document of the original template, and no longer shares a connection with the requests (T8); the setting mongo_port is no longer ignored
+* service-templates-core: a JSON submission with records of several templates stores each under its own; all were stored as records of the first one's template, or refused with an error 500 (T65). An unknown template is answered 400, and nothing is stored
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

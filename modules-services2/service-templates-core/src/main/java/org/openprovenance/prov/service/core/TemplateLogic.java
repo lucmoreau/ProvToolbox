@@ -96,54 +96,76 @@ public class TemplateLogic {
         this.receiptSigner = receiptSigner;
     }
 
+    /**
+     * Stores the records of a request, each under its own template ({@code isA}): a request can have records of several
+     * templates, simple and composite (T65).
+     * @throws UnknownTemplateException before anything is stored, if a record or an element names no template of the catalogue
+     */
     public List<Object> processIncomingJson(List<Map<String, Object>> entries, String acceptHeader) {
-        //logger.info("Processing incoming JSON " + entries);
-        final String isA=(String) entries.get(0).get(IS_A);
+        entries.forEach(this::checkTemplates);
         List<Object> recordsResult=new LinkedList<>();
-        Map<String, String[]> properties= templateDispatcher.getPropertyOrder();
-        Map<String, Function<Object[],?>> enactorConverters= templateDispatcher.getEnactorConverter();
-        Map<String, Function<List<Object[]>,?>> compositeEnactorConverters= templateDispatcher.getCompositeEnactorConverter();
-        Map<String, Function<Object,String>> csvConverter4Outputs= templateDispatcher.getCsvConverter4Outputs();
-        Map<String, Function<Object,String>> csvConverter4OutputsComposite= templateDispatcher.getCsvConverter4OutputsComposite();
-
-        String[] props=properties.get(isA);
-        Function<Object[],?> enactor=enactorConverters.get(isA);
-        Function<Object,String> csv_processor_1=csvConverter4Outputs.get(isA);
-        Function<Object,String> csv_processor_Composite=csvConverter4OutputsComposite.get(isA);
-
-        if (enactor!=null) {
-            for (Map<String, Object> entry : entries) {
-                Object[] array = convertToArray(entry, props);
-                if (acceptHeader.equals(APPLICATION_VND_KCL_PROV_TEMPLATE_JSON)) {
-                    recordsResult.add(enactWithDuplicateRecovery(() -> templateQuery.inTransaction(() -> enactor.apply(array)), -1));
-                } else {
-                    // csv here
-                    recordsResult.add(csv_processor_1.apply(templateQuery.inTransaction(() -> enactor.apply(array))));
-                }
-            }
-        } else {
-            for (Map<String, Object> composite : entries) {
-                List<Object[]> objects = new LinkedList<>();
-                Object[] array = convertToArray(composite, props);
-                objects.add(array);
-                for (Map<String, Object> composee: (List<Map<String, Object>>) composite.get(ELEMENTS)) {
-                    String is2A=(String) composee.get(IS_A);
-                    String[] props2=properties.get(is2A);
-                    Object[] array2 = convertToArray(composee, props2);
-                    objects.add(array2);
-                }
-                Function<List<Object[]>,?> compositeEnactor = compositeEnactorConverters.get(isA);
-                if (acceptHeader.equals(APPLICATION_VND_KCL_PROV_TEMPLATE_JSON)) {
-                    recordsResult.add(SubmissionReceipts.ofOneRecord(() -> enactWithDuplicateRecovery(() -> templateQuery.inTransaction(() -> compositeEnactor.apply(objects)), objects.size() - 1)));
-                } else {
-                    // csv here
-                    String csvLines = csv_processor_Composite.apply(SubmissionReceipts.ofOneRecord(() -> templateQuery.inTransaction(() -> compositeEnactor.apply(objects))));
-                    logger.info(csvLines);
-                    Collections.addAll(recordsResult, csvLines.split("\\\\n"));
-                }
+        for (Map<String, Object> entry : entries) {
+            final String isA=(String) entry.get(IS_A);
+            if (templateDispatcher.getEnactorConverter().get(isA)!=null) {
+                recordsResult.add(enactSimple(isA, entry, acceptHeader));
+            } else {
+                recordsResult.addAll(enactComposite(isA, entry, acceptHeader));
             }
         }
         return recordsResult;
+    }
+
+    private Object enactSimple(String isA, Map<String, Object> entry, String acceptHeader) {
+        Function<Object[],?> enactor=templateDispatcher.getEnactorConverter().get(isA);
+        Object[] array = convertToArray(entry, templateDispatcher.getPropertyOrder().get(isA));
+        if (acceptHeader.equals(APPLICATION_VND_KCL_PROV_TEMPLATE_JSON)) {
+            return enactWithDuplicateRecovery(() -> templateQuery.inTransaction(() -> enactor.apply(array)), -1);
+        }
+        return templateDispatcher.getCsvConverter4Outputs().get(isA).apply(templateQuery.inTransaction(() -> enactor.apply(array)));
+    }
+
+    private List<Object> enactComposite(String isA, Map<String, Object> composite, String acceptHeader) {
+        Map<String, String[]> properties= templateDispatcher.getPropertyOrder();
+        List<Object[]> objects = new LinkedList<>();
+        objects.add(convertToArray(composite, properties.get(isA)));
+        for (Map<String, Object> composee: elements(composite)) {
+            objects.add(convertToArray(composee, properties.get((String) composee.get(IS_A))));
+        }
+        Function<List<Object[]>,?> compositeEnactor = templateDispatcher.getCompositeEnactorConverter().get(isA);
+        if (acceptHeader.equals(APPLICATION_VND_KCL_PROV_TEMPLATE_JSON)) {
+            return List.of(SubmissionReceipts.ofOneRecord(() -> enactWithDuplicateRecovery(() -> templateQuery.inTransaction(() -> compositeEnactor.apply(objects)), objects.size() - 1)));
+        }
+        String csvLines = templateDispatcher.getCsvConverter4OutputsComposite().get(isA).apply(SubmissionReceipts.ofOneRecord(() -> templateQuery.inTransaction(() -> compositeEnactor.apply(objects))));
+        logger.info(csvLines);
+        return List.of((Object[]) csvLines.split("\\\\n"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> elements(Map<String, Object> composite) {
+        Object elements = composite.get(ELEMENTS);
+        if (!(elements instanceof List)) throw new UnknownTemplateException("a composite record without " + ELEMENTS + ": " + composite.get(IS_A));
+        return (List<Map<String, Object>>) elements;
+    }
+
+    private void checkTemplates(Map<String, Object> entry) {
+        Object isA = entry.get(IS_A);
+        if (isA instanceof String && templateDispatcher.getEnactorConverter().get(isA) != null) return;
+        if (!(isA instanceof String) || templateDispatcher.getCompositeEnactorConverter().get(isA) == null) {
+            throw new UnknownTemplateException("no template " + isA + " in this catalogue (the " + IS_A + " of a record)");
+        }
+        for (Map<String, Object> composee : elements(entry)) {
+            Object is2A = composee.get(IS_A);
+            if (!(is2A instanceof String) || templateDispatcher.getPropertyOrder().get(is2A) == null) {
+                throw new UnknownTemplateException("no template " + is2A + " in this catalogue (the " + IS_A + " of an element of a " + isA + ")");
+            }
+        }
+    }
+
+    /** A record of a template that the catalogue does not have (answered 400 Bad Request; nothing is stored). */
+    public static class UnknownTemplateException extends RuntimeException {
+        public UnknownTemplateException(String message) {
+            super(message);
+        }
     }
 
     /**

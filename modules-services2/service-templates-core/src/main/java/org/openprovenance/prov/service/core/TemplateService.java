@@ -474,6 +474,9 @@ public class TemplateService {
         } catch (TemplateLogic.ReshapedResendException e) {
             activity.count(KIND_STATEMENTS_FAILED);
             return utils.composeResponseError(Response.Status.CONFLICT, e.getMessage(), e);
+        } catch (TemplateLogic.UnknownTemplateException e) {
+            activity.count(KIND_STATEMENTS_FAILED);
+            return utils.composeResponseBadRequest(e.getMessage(), e);
         } catch (RuntimeException e) {
             activity.count(KIND_STATEMENTS_FAILED);
             throw e;

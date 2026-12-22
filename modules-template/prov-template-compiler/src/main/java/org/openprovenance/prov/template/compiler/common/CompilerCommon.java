@@ -628,7 +628,7 @@ public class CompilerCommon {
                   for ( int _i_=0; (_i_ < __elements1.size()); _i_=(_i_ + 1) ) {
                     File_transformingBean element=__elements1.get(_i_);
                     String csv=element.process(elementBuilder.args2csv());
-                    sb.append("\\n").append(csv);
+                    sb.append("\n").append(csv);
                   }
                   return sb.toString();
                 };
@@ -657,7 +657,7 @@ public class CompilerCommon {
                                                         List.of(METHOD_CALL(VARIABLE(VAR_ELEMENT_BUILDER), ARGS_CSV_CONVERSION_METHOD, List.of())))),
 
                                         METHOD_CALL(
-                                                METHOD_CALL(VARIABLE(SB_VAR), "append", List.of(CONSTANT("\\n"))),
+                                                METHOD_CALL(VARIABLE(SB_VAR), "append", List.of(CONSTANT("\n"))),
                                                 "append",
                                                 List.of(VARIABLE(VAR_CSV)))
 
@@ -706,7 +706,7 @@ public class CompilerCommon {
                                                         List.of(METHOD_CALL(VARIABLE(VAR_ELEMENT_INTEGRATOR), PROCESSOR_OUTPUT_CONVERTER, List.of(METHOD_CALL(VARIABLE(VAR_ELEMENT_BUILDER), A_RECORD_CSV_CONVERTER)))))),
 
                                         METHOD_CALL(
-                                                METHOD_CALL(VARIABLE(SB_VAR), "append", List.of(CONSTANT("\\n"))),
+                                                METHOD_CALL(VARIABLE(SB_VAR), "append", List.of(CONSTANT("\n"))),
                                                 "append",
                                                 List.of(VARIABLE(VAR_CSV)))
 

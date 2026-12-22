@@ -30,6 +30,8 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * service-templates-core: no delegation stored without a delegate and a responsible (T4)
 * storage: with Redis, the deletion job also deletes the document of the original template, and no longer shares a connection with the requests (T8); the setting mongo_port is no longer ignored
 * service-templates-core: a JSON submission with records of several templates stores each under its own; all were stored as records of the first one's template, or refused with an error 500 (T65). An unknown template is answered 400, and nothing is stored
+* log2prov reads the logs of composite templates, as the provenance of their elements; the generated clients write a line break, instead of a backslash and an n, between the records of a composite in CSV (T26). Logs written by earlier clients are still read. Programs that split this CSV themselves on the literal `\n` must split on line breaks
+* template compiler: the schema of a catalogue checks each template, not the first one only, and its `@type`; it accepts `interfaces` in a simple template, and no longer requires `script`, `script_dir`, `jsweet`, `jsonschema` and `documentation` (T36). A catalogue with an error in a later template, valid until now, is refused by `validate-catalogue`
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

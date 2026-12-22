@@ -137,7 +137,7 @@ public class TemplateLogic {
         }
         String csvLines = templateDispatcher.getCsvConverter4OutputsComposite().get(isA).apply(SubmissionReceipts.ofOneRecord(() -> templateQuery.inTransaction(() -> compositeEnactor.apply(objects))));
         logger.info(csvLines);
-        return List.of((Object[]) csvLines.split("\\\\n"));
+        return List.of((Object[]) EnactCsvRecords.csvLines(csvLines));
     }
 
     @SuppressWarnings("unchecked")

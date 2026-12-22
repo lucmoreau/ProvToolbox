@@ -55,7 +55,7 @@ public class EnactCsvRecords<T> {
             }
         } else {
             Function<Object,Object[]> outputTransformer = (csvConverter4OutputsComposite != null) ?
-                    (o) -> csvConverter4OutputsComposite.get(method).apply(o).split("\\\\n") :
+                    (o) -> csvLines(csvConverter4OutputsComposite.get(method).apply(o)) :
                     t -> new Object[] { t };
             List<Object[]> ll = records.stream().map(record -> {
                 int size = record.size();
@@ -68,6 +68,27 @@ public class EnactCsvRecords<T> {
         }
 
         return populatedRecords;
+    }
+
+    /**
+     * The records of a composite, each without its line break; one inside quotes belongs to a text. The libraries generated
+     * before 2.6.1 separate the records by a backslash and an n (T26).
+     */
+    public static String[] csvLines(String csv) {
+        List<String> lines = new LinkedList<>();
+        boolean quoted = false;
+        int start = 0;
+        for (int i = 0; i < csv.length(); i++) {
+            char c = csv.charAt(i);
+            if (c == '"') quoted = !quoted;
+            if (c == '\n' && !quoted) {
+                lines.add(csv.substring(start, i));
+                start = i + 1;
+            }
+        }
+        if (lines.isEmpty()) return csv.split("\\\\n");
+        lines.add(csv.substring(start));
+        return lines.toArray(new String[0]);
     }
 
     private String populateRecordAndExtractMethod(CSVRecord record, int size, Object[] args) {

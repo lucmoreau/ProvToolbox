@@ -38,6 +38,8 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * prov-template-archetype: form2.html, the page without JSweet, for a catalogue built with the plugin's goals only: it loads js/past-bundle.js, which the catalogue has when its configuration sets javascript_dir and prepare-webjar copies that folder under js/ (T53)
 * prov-template-library: its webjar has, under js/, the JavaScript the template compiler writes for ptm, plead and pg (javascript_dir target/past-js), with past-bundle.js, for form2.html (T53)
 * service-templates: form2.html, the dashboard without JSweet, on the library's past-bundle.js; a record's CSV is fetched from the service's context and a composite's CSV is sent with its lines (T53)
+* prov-template-compiler: a record's number that is not a text is read through Number (((Number) x).doubleValue(), ...), so a whole-number float sent in JSON (16) is stored, where it failed with Integer cannot be cast to Double (T53)
+* prov-template-archetype: the Icons switch of the Navigator and of the Slicer redraws the graph they show; form2.html has the Browser tab's hash checks (T28, T60) and the forward search from an output (T56) of forms.html (T53)
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

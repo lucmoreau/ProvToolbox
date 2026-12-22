@@ -11,6 +11,8 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * service-templates: PROV-Hash and Location are those of the request's own records, also for a repeated submission; one PROV-Hash per record (T59)
 * service-templates: every text with a comma, a quote or a line break is quoted in a record's CSV, so two records never share a hash. The hash of such records changes; rehash tells them from changed ones (T60)
 * prov-template-library: In the Python runtime, past.util.List is a list and past.util.Map a dict (len, [], in, json.dumps work); Map.get gives None for an absent key; StringBuilder writes null, true and false as Java does (T50)
+* prov-template-compiler: Every Python class generated can be imported and uses defined names only; Integer.valueOf(x) is int(x); the Logger has its tables; BeanCompleter has __init2__(getter); Init, ExampleTest and the TableConfigurator...WithMap classes, for Java only, have no Python (T63, T48)
+* prov-template-library: the build runs the Python tests, when python3 is installed (T48)
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

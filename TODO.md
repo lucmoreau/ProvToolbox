@@ -84,6 +84,15 @@ that is a field or a method of the class.
 **DoD.** Every generated Python module imports, and none uses an undefined name, checked by a test on the compiler's test
 catalogues; `BeanCompleter` can be made from a map and from a getter; the JavaScript enactors of a test catalogue run in node.
 
+**Parts 1 to 3 built 2026-12-22**, with T48, on the branch `claude/t50-generated-python-8deb06`. (1) The four classes, and the
+client's `ExampleTest`, have no Python. (2) `BeanCompleter(m)`, and `super().__init2__(getter)` in a subclass. (3) In the Python
+emitter: a lambda written as a method (`funLambda…`) is given the local variables that it uses; an initialiser finds the methods of
+the object; `throw` is `raise`; `Logger` is imported in the method that uses it; a static method has no `cls`. *Also found*: the
+`Logger` had no `simpleBuilders`, `simpleBeanConverters`, `simpleCSvConverters` in Python, which a composite's `toBean` needs: they
+are set after the class. *Tests*: `T50PythonEnactorTest` imports every module of its three catalogues and looks for undefined names and
+Java's static methods (`t63/check_python.py`), and uses the classes above. The library's 285 modules pass the same check; its Java,
+JavaScript and TypeScript are unchanged. Files of the classes no longer generated stay in an existing `python_dir`: delete them.
+
 ---
 
 ### 🟡 T62: Signed receipts for the records submitted
@@ -380,6 +389,10 @@ default) gives the request and reply classes Jackson's annotations: a field whos
 **Since then**: T50 writes `String.concat` as `+` and `String.valueOf` as `str(...)`; the `int.valueOf` and `float.valueOf` calls remain.
 
 **Not run by the build**: the library pom's `python.test` execution is commented out, so nothing ever ran them since the PAST emitter replaced the earlier Python writer. **Proposed**: (a) map the Java static calls the library's templates use in the Python emitter (`Integer.valueOf` → `int(...)`, `Double.valueOf`/`Float.valueOf` → `float(...)`, `String.valueOf` → `str(...)`, `String.concat` → `+`), with a test that compiles and imports the generated Python; (b) update the tests (the imports, the overload names), or retire them; (c) decide whether `python.test` runs in the library's build. Related: T33 (fixed): the shape is now `None if record[5] is None else int.valueOf(...)`. **Not done**: any of it.
+
+**Built 2026-12-22** with T63: (a) `Integer.valueOf(x)` and `Long.valueOf(x)` are `int(x)`, `Double` and `Float` `float(x)`, and
+`Boolean.valueOf(x)` compares the text with `true`; (b) the four scripts are corrected and pass; (c) the library's build runs its two
+scripts from a JUnit test, `PythonTest`, which does nothing when python3 is not installed; the commented `python.test` is removed.
 
 ---
 

@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 
 import static org.openprovenance.prov.template.compiler.common.Constants.TESTER_FILE;
 import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generateJava;
-import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generatePython;
+import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.emptyGenerator;
 import static org.openprovenance.prov.template.compiler.past.BinaryOp.BINARY_OP;
 import static org.openprovenance.prov.template.compiler.past.Constant.CONSTANT;
 import static org.openprovenance.prov.template.compiler.past.Definition.DEFINITION;
@@ -92,10 +92,10 @@ public class CompilerClientTest {
 
         String myPackage = configs.root_package;
 
-        Supplier<Boolean> pythonGenerator = () -> generatePython(pastClass, myPackage, locations, stackTraceElement);
+        // T63: no Python: it uses classes of the server, which exist in Java only
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, myPackage, configs, directory, stackTraceElement, compilerUtil);
 
-        return new SpecificationFile(javaGenerator, pythonGenerator);
+        return new SpecificationFile(javaGenerator, emptyGenerator);
     }
 
 }

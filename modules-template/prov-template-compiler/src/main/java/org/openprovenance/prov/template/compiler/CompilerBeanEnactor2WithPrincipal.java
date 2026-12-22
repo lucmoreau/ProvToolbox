@@ -128,11 +128,11 @@ public class CompilerBeanEnactor2WithPrincipal {
         }
 
         String myPackage = locations.getFilePackage(configs.name, fileName);
-        Supplier<Boolean> pythonGenerator = () -> generatePython(pastClass, myPackage, locations, stackTraceElement);
+        // T50: no Python: QueryInvoker4 needs prov-model's SubmissionKeyManager, and access control is on the (Java) server side
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, myPackage, configs,
                 locations.convertToBackendDirectory(myPackage), stackTraceElement, compilerUtil);
 
-        return new SpecificationFile(javaGenerator, pythonGenerator);
+        return new SpecificationFile(javaGenerator, emptyGenerator);
     }
 
     SpecificationFile generateEnactorImplmentation4(TemplatesProjectConfiguration configs, Locations locations, String fileName) {
@@ -162,12 +162,12 @@ public class CompilerBeanEnactor2WithPrincipal {
         pastClass.METHOD(mf2);
 
         String myPackage = locations.getFilePackage(configs.name, fileName);
-        Supplier<Boolean> pythonGenerator = () -> generatePython(pastClass, myPackage, locations, stackTraceElement);
+        // T50: no Python: QueryInvoker4 needs prov-model's SubmissionKeyManager, and access control is on the (Java) server side
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, myPackage, configs,
                 locations.convertToBackendDirectory(myPackage), stackTraceElement, compilerUtil);
         Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, myPackage, locations, stackTraceElement);
 
-        return new SpecificationFile(javaGenerator, pythonGenerator,  jsGenerator, emptyGenerator);
+        return new SpecificationFile(javaGenerator, emptyGenerator,  jsGenerator, emptyGenerator);
 
     }
 }

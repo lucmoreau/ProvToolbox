@@ -16,6 +16,16 @@
         "@input": "compulsory"
       }
     ],
+    "copies": [
+      [
+        {
+          "@value": "*",
+          "@type": "xsd:int",
+          "@documentation": "The number of copies checked",
+          "@input": "optional"
+        }
+      ]
+    ],
     "report": [
       {
         "@id": "ex:report/*",

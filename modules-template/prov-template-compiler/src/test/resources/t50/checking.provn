@@ -6,7 +6,7 @@ document
  bundle vargen:b
   entity(var:plot)
   entity(var:report)
-  activity(var:checking)
+  activity(var:checking, -, -, [ex:copies='var:copies'])
   used(var:used_plot; var:checking, var:plot, -)
   wasGeneratedBy(var:report, var:checking, -)
  endBundle

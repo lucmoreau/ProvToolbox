@@ -132,11 +132,11 @@ public class CompilerBeanEnactor2CompositeWithPrincipal {
         }
 
         String myPackage = locations.getFilePackage(configs.name, fileName);
-        Supplier<Boolean> pythonGenerator = () -> generatePython(pastClass, myPackage, locations, stackTraceElement);
+        // T50: no Python: QueryInvoker4 needs prov-model's SubmissionKeyManager, and access control is on the (Java) server side
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, myPackage, configs,
                 locations.convertToBackendDirectory(myPackage), stackTraceElement, compilerUtil);
         Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, myPackage, locations, stackTraceElement);
 
-        return new SpecificationFile(javaGenerator, pythonGenerator,  jsGenerator, emptyGenerator);
+        return new SpecificationFile(javaGenerator, emptyGenerator,  jsGenerator, emptyGenerator);
     }
 }

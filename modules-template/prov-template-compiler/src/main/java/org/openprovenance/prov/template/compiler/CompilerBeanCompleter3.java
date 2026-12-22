@@ -14,12 +14,15 @@ import java.util.function.Supplier;
 import org.openprovenance.prov.template.compiler.past.*;
 import org.openprovenance.prov.template.compiler.past.Class;
 import org.openprovenance.prov.template.compiler.past.annotations.NoSerialization;
+import org.openprovenance.prov.template.compiler.past.annotations.OverloadedMethodJavascript;
 import org.openprovenance.prov.template.compiler.past.annotations.OverloadedMethodPython;
 import org.openprovenance.prov.template.compiler.past.type.ClassName;
 
 import static org.openprovenance.prov.template.compiler.ConfigProcessor.*;
 import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generateJava;
 import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generatePython;
+import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generateJavaScript;
+import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.emptyGenerator;
 import static org.openprovenance.prov.template.compiler.past.Assignment.ASSIGNMENT;
 import static org.openprovenance.prov.template.compiler.past.Constant.CONSTANT;
 import static org.openprovenance.prov.template.compiler.past.Constructor.CONSTRUCTOR;
@@ -71,6 +74,7 @@ public class CompilerBeanCompleter3 {
                         SUPER_CALL( List.of(VARIABLE("getter")) )
                 );
         cons2.annotation.add(new OverloadedMethodPython("____init2__")); // T50: Python has one __init__; the name is BeanCompleter2's
+        cons2.annotation.add(new OverloadedMethodJavascript("make" + BEAN_COMPLETER2)); // T53: so has JavaScript one constructor
         pastClass.CONSTRUCTOR(cons2);
 
         // abstract methods
@@ -128,9 +132,11 @@ public class CompilerBeanCompleter3 {
 
         String myPackage=locations.getFilePackage(configs.name, fileName);
         Supplier<Boolean> pythonGenerator = () -> generatePython(pastClass, myPackage, locations, stackTraceElement);
+        // T53: the page of the archetype (form2.html) and the enactors use it in JavaScript too
+        Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, myPackage, locations, stackTraceElement);
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, myPackage, configs, locations.convertToDirectory(myPackage), stackTraceElement, compilerUtil);
 
-        return new SpecificationFile(javaGenerator, pythonGenerator);
+        return new SpecificationFile(javaGenerator, pythonGenerator, jsGenerator, emptyGenerator);
     }
 
     private Method createCompositeProcessMethod(String templateFullyQualifiedName, ClassName outputClassName) {

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
 
+import org.openprovenance.prov.template.compiler.past.annotations.DefaultArgumentJavascript;
 import org.openprovenance.prov.template.compiler.past.annotations.DefaultArgumentPython;
 import org.openprovenance.prov.template.compiler.past.*;
 import org.openprovenance.prov.template.compiler.past.Class;
@@ -20,6 +21,8 @@ import org.openprovenance.prov.template.compiler.past.type.ClassName;
 import static org.openprovenance.prov.template.compiler.ConfigProcessor.*;
 import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generateJava;
 import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generatePython;
+import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generateJavaScript;
+import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.emptyGenerator;
 import static org.openprovenance.prov.template.compiler.past.Assignment.ASSIGNMENT;
 import static org.openprovenance.prov.template.compiler.past.BinaryOp.BINARY_OP;
 import static org.openprovenance.prov.template.compiler.past.Constant.CONSTANT;
@@ -85,6 +88,7 @@ public class CompilerQueryInvoker {
                             ASSIGNMENT( METHOD_CALL(VARIABLE("this"), LINKING_VAR), VARIABLE(LINKING_VAR))
                     );
             c2.annotation.add(new DefaultArgumentPython(LINKING_VAR, CONSTANT(false))); // T50: Python has one __init__
+            c2.annotation.add(new DefaultArgumentJavascript(LINKING_VAR, CONSTANT(false))); // T53: and JavaScript one constructor
             pastClass.CONSTRUCTOR(c2);
         }
 
@@ -123,9 +127,11 @@ public class CompilerQueryInvoker {
 
         String myPackage = locations.getFilePackage(configs.name, fileName);
         Supplier<Boolean> pythonGenerator = () -> generatePython(pastClass, myPackage, locations, stackTraceElement);
+        // T53: the page of the archetype (form2.html) and the enactors use it in JavaScript too
+        Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, myPackage, locations, stackTraceElement);
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, myPackage, configs, locations.convertToDirectory(myPackage), stackTraceElement, compilerUtil);
 
-        return new SpecificationFile(javaGenerator, pythonGenerator);
+        return new SpecificationFile(javaGenerator, pythonGenerator, jsGenerator, emptyGenerator);
     }
 
     public static void addSpecialTypesMethods(Set<String> foundSpecialTypes, Class pastClass) {

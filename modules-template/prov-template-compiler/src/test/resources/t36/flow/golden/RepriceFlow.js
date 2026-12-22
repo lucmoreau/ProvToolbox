@@ -1,4 +1,4 @@
-const IllegalArgumentException = past.exception.IllegalArgumentException;
+const { IllegalArgumentException } = require('past/exception/IllegalArgumentException.js');
 const { RepriceReply } = require('org/example/t36flow/actions/client/integrator/RepriceReply.js');
 const { JsonText } = require('org/openprovenance/prov/utils/JsonText.js');
 const { Line_changeInputs } = require('org/example/t36flow/backend/client/integrator/Line_changeInputs.js');

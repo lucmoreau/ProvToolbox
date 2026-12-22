@@ -101,12 +101,13 @@ public class JavaScript implements Emitter<StringBuilder> {
                 if (isOwnClass(imprt, clazz)) continue;
                 String localName = getLocalName(imprt);
                 if (LOGGER.equals(localName)) continue;
-                if (imprt.startsWith("past.util")) {
-                    importSection.append("const ").append(localName).append(" = ").append(imprt).append(";\n");
-                } else if (imprt.startsWith("past.exception")) {
-                    importSection.append("const ").append(localName).append(" = ").append(imprt).append(";\n");
-                } else if (imprt.startsWith("past.lang")) {
-                    // ignore
+                if (imprt.startsWith("past.util") || imprt.startsWith("past.exception") || imprt.startsWith("past.lang")) {
+                    // T53: the classes of the runtime (resources js/past, written next to the generated code) are modules
+                    // too; the other classes of past.lang are JavaScript's own (String, Number, ...)
+                    String runtime = runtimeModule(imprt);
+                    if (runtime != null) {
+                        importSection.append("const { ").append(localName).append(" } = require('").append(runtime).append("');\n");
+                    }
                 }
                 else {
 
@@ -153,14 +154,10 @@ public class JavaScript implements Emitter<StringBuilder> {
             sb.append(clazz.name);
         }
 
-        if (clazz.superclass!=null) {
+        // T53: the superclass, when it is generated too (as T50 does in Python: JUnit's TestCase has no JavaScript)
+        if (hasSuperclass(clazz)) {
             sb.append(" extends ");
-            if (clazz.superclass instanceof ParameterizedType) {
-                ParameterizedType pt = (ParameterizedType) clazz.superclass;
-                sb.append(importAndGetLocalName(convert(pt.rawType)));
-            } else {
-                sb.append(importAndGetLocalName(sanitizeName(convert(clazz.superclass))));
-            }
+            sb.append(importAndGetLocalName(sanitizeName(convert(rawClass(clazz.superclass)))));
         }
 
         // Base classes - JavaScript only supports single inheritance
@@ -169,10 +166,14 @@ public class JavaScript implements Emitter<StringBuilder> {
         sb.append(" {\n");
 
         // Constructor
-        if (clazz.constructors.isEmpty()) {
+        // T53: a JavaScript class has one constructor; another one, with default values, stands for this one
+        List<Constructor> constructors = clazz.constructors.stream()
+                .filter(c -> clazz.constructors.stream().noneMatch(other -> standsFor(other, c)))
+                .collect(Collectors.toList());
+        if (constructors.isEmpty()) {
             emitDefaultConstructor(clazz.fields, sb);
         } else {
-            for (Constructor constructor : clazz.constructors) {
+            for (Constructor constructor : constructors) {
                 Optional<String> overloaded=isOverloadedConstructor(constructor);
 
                 if (overloaded.isPresent()) {
@@ -198,7 +199,10 @@ public class JavaScript implements Emitter<StringBuilder> {
 
                     jsMethodAsConstructor.COMMENT("//Note: this method was originally a PAST constructor, but was renamed to avoid name clashes due to overloading. \n It will not be recognized as a constructor by js code, so it should be called explicitly by its name.");
 
+                    // T53: it keeps its name, also when the class has a method of the same name (that of its superclass)
+                    renamedConstructor = constructorName;
                     emitMethod(jsMethodAsConstructor, sb);
+                    renamedConstructor = null;
                 } else {
                     emitConstructor(constructor,  clazz.fields, sb);
                 }
@@ -235,7 +239,11 @@ public class JavaScript implements Emitter<StringBuilder> {
 
             for (Class lateClazz : tmp) {
                 sb.append("// Late emitted class due to anonymous class\n");
+                // T53: in its methods, the fields and methods of the class that made it are those of this.outer
+                boolean before = inAnonymous;
+                inAnonymous = true;
                 emit(lateClazz,sb);
+                inAnonymous = before;
                 sb.append("\n\n");
             }
         }
@@ -244,6 +252,17 @@ public class JavaScript implements Emitter<StringBuilder> {
     }
 
     private void emitDefaultConstructor(List<Field> fields, StringBuilder sb) {
+        if (hasSuperclass(currentClass)) {
+            // T53: as Java's default constructor, it calls the superclass's; a JavaScript one must, before it uses this
+            sb.append(INDENT).append("constructor() {\n");
+            sb.append(INDENT).append(INDENT).append("super();\n");
+            locals = new HashSet<>();
+            receiver = "this";
+            emitFieldInitialisers(fields, sb);
+            locals = null;
+            sb.append(INDENT).append("}\n\n");
+            return;
+        }
         sb.append(INDENT).append("constructor(");
 
         // Parameters from non-static fields
@@ -261,7 +280,9 @@ public class JavaScript implements Emitter<StringBuilder> {
         }
         sb.append(") {\n");
 
-        // Field assignments
+        // Field assignments; T53: an initialiser names the fields and methods of the object, as in Java (not the parameters)
+        locals = new HashSet<>();
+        receiver = "this";
         for (Field field : fields) {
             if (!field.modifiers.contains(Modifier.STATIC)) {
                 String fieldName = sanitizeName(field.name);
@@ -275,6 +296,7 @@ public class JavaScript implements Emitter<StringBuilder> {
                 sb.append(";\n");
             }
         }
+        locals = null;
 
         sb.append(INDENT).append("}\n\n");
 
@@ -288,73 +310,168 @@ public class JavaScript implements Emitter<StringBuilder> {
     private void emitConstructor(Constructor constructor, List<Field> fields, StringBuilder sb) {
         sb.append(INDENT).append("constructor(");
 
-
-
-        // Parameters
+        // Parameters, with the values of those that another constructor does not have (T53)
+        Map<String, Expression> defaults = defaultArguments(constructor);
         if (constructor.parameters != null) {
             for (int i = 0; i < constructor.parameters.size(); i++) {
                 if (i > 0) sb.append(", ");
-                sb.append(sanitizeName(constructor.parameters.get(i).name));
+                String name = constructor.parameters.get(i).name;
+                sb.append(sanitizeName(name));
+                if (defaults.containsKey(name)) sb.append(" = ").append(convert(defaults.get(name)));
             }
         }
         sb.append(") {\n");
 
-        // emit call to super() if superclass exists
-        if (this.currentClass != null
-                && this.currentClass.superclass != null) {
-            if (constructor.body.isEmpty()) {
-                sb.append(INDENT).append("super();\n");
-            } else {
+        locals = new HashSet<>();
+        receiver = "this";
+        inConstructor = true;
+        if (constructor.parameters != null) constructor.parameters.forEach(p -> addLocal(p.name));
 
-                if (firstNonCommentStatementIsSuper(constructor.body)) {
-                    // super call, no need to insert 1
-
-                } else {
-                    // No explicit super() call, emit default
-
-                    sb.append(INDENT).append(INDENT).append("super();\n");
-                }
-
-            }
+        // T53: in a class that extends another, super(...) comes first, as JavaScript requires before this is used
+        // (and as Java writes it); then the initialisers of the fields, as in Java; then the rest of the body
+        int superCall = indexOfSuperCall(constructor.body);
+        if (superCall < 0 && hasSuperclass(currentClass)) {
+            sb.append(INDENT).append(INDENT).append("super();\n");
+        }
+        for (int i = 0; i <= superCall; i++) {
+            emitStatement(constructor.body.get(i), INDENT + INDENT, sb);
+        }
+        emitFieldInitialisers(fields, sb);
+        for (int i = superCall + 1; i < constructor.body.size(); i++) {
+            emitStatement(constructor.body.get(i), INDENT + INDENT, sb);
         }
 
-        // Constructor body
-        for (Statement statement : constructor.body) {
-            emitStatement(statement, INDENT + INDENT, sb);
-        }
-        // Field assignments
-        for (Field field : fields) {
-            if (!field.modifiers.contains(Modifier.STATIC) && field.initialiser != null) {
-                String fieldName = sanitizeName(field.name);
-                sb.append(INDENT).append(INDENT)
-                        .append("this.").append(fieldName).append(" = ");
-                if (field.initialiser != null) {
-                    sb.append(convert(field.initialiser));
-                }
-                sb.append(";\n");
-            }
-        }
-
-
-
+        inConstructor = false;
+        locals = null;
         sb.append(INDENT).append("}\n\n");
     }
 
-    private boolean firstNonCommentStatementIsSuper(List<Statement> statements) {
-        for (Statement statement : statements) {
-            if (!(statement instanceof Comment)) {
-                if (statement instanceof MethodCall) {
-                    return ((MethodCall) statement).operatorKind == MethodCall.MethodCallKind.SUPER_METHOD_CALL;
-                } else {
-                    return false;
-                }
+    private void emitFieldInitialisers(List<Field> fields, StringBuilder sb) {
+        for (Field field : fields) {
+            if (!field.modifiers.contains(Modifier.STATIC) && field.initialiser != null) {
+                sb.append(INDENT).append(INDENT)
+                        .append("this.").append(sanitizeName(field.name)).append(" = ")
+                        .append(convert(field.initialiser))
+                        .append(";\n");
             }
         }
-        return false;
+    }
+
+    /** The index of the call of the superclass's constructor, if it is the first statement that is not a comment; else -1. */
+    private int indexOfSuperCall(List<Statement> statements) {
+        for (int i = 0; i < statements.size(); i++) {
+            Statement statement = statements.get(i);
+            if (statement instanceof Comment) continue;
+            return isSuperConstructorCall(statement) ? i : -1;
+        }
+        return -1;
+    }
+
+    /** throw(e), the call of a method named throw, which stands for the statement throw e. */
+    private static boolean isThrowCall(Statement statement) {
+        if (!(statement instanceof MethodCall)) return false;
+        MethodCall mc = (MethodCall) statement;
+        return mc.operatorKind == MethodCall.MethodCallKind.NO_OPERATOR && "throw".equals(mc.methodName)
+                && mc.arguments != null && mc.arguments.size() == 1;
+    }
+
+    /** super(...): a statement of its own, a call of super without a method name, or a call of a method named super. */
+    private static boolean isSuperConstructorCall(Statement statement) {
+        if (statement.statementKind == Statement.StatementKind.SUPER_CONSTRUCTOR_CALL) return true;
+        if (!(statement instanceof MethodCall)) return false;
+        MethodCall mc = (MethodCall) statement;
+        return (mc.operatorKind == MethodCall.MethodCallKind.SUPER_METHOD_CALL && mc.methodName == null)
+                || (mc.operatorKind == MethodCall.MethodCallKind.NO_OPERATOR && "super".equals(mc.methodName));
+    }
+
+    /**
+     * The call of a constructor of the superclass (T53): super(...) in a constructor; when the superclass's constructor
+     * has another name in JavaScript (it is overloaded), super() then that method of this; in a method that stands for a
+     * constructor, that method of super.
+     */
+    private String convertSuperConstructorCall(List<Expression> arguments, String indent) {
+        String args = arguments.stream().map(this::convert).collect(Collectors.joining(", "));
+        String name = superConstructorName(arguments);
+        if (!inConstructor) {
+            return name == null
+                    ? "/* T53: no JavaScript for the call of the superclass's constructor here */ undefined"
+                    : "super." + sanitizeName(name) + "(" + args + ")";
+        }
+        if (name == null) return "super(" + args + ")";
+        return "super();\n" + indent + "this." + sanitizeName(name) + "(" + args + ")";
+    }
+
+    /** The name in JavaScript of the superclass's constructor that takes these arguments, if it is overloaded; else null. */
+    private String superConstructorName(List<Expression> arguments) {
+        ClassName superclass = currentClass == null ? null : rawClass(currentClass.superclass);
+        if (superclass == null || typeRegistry == null) return null;
+        Class pastSuperclass = typeRegistry.getPastClass(superclass.simpleName, superclass.packge);
+        List<TypeName> argTypes = arguments.stream().map(a -> a.inferredType).collect(Collectors.toList());
+        if (pastSuperclass == null || argTypes.stream().anyMatch(Objects::isNull)) return null;
+        for (Constructor constructor : pastSuperclass.constructors) {
+            List<TypeName> types = constructor.parameters.stream().map(p -> p.type).collect(Collectors.toList());
+            if (typesMatch(argTypes, types)) return isOverloadedConstructor(constructor).orElse(null);
+        }
+        return null;
+    }
+
+    /** The values that a constructor gives to its last parameters when they are absent (T53, as T50 in Python). */
+    private static Map<String, Expression> defaultArguments(Constructor constructor) {
+        Map<String, Expression> result = new HashMap<>();
+        for (PastAnnotation annot : constructor.annotation) {
+            if (annot instanceof DefaultArgumentJavascript) {
+                result.put(((DefaultArgumentJavascript) annot).getParameter(), ((DefaultArgumentJavascript) annot).getValue());
+            }
+        }
+        return result;
+    }
+
+    /** Whether a constructor begins with the parameters of another one, and has a default value for each of the others. */
+    private static boolean standsFor(Constructor constructor, Constructor other) {
+        int count = other.parameters.size();
+        if (constructor.parameters.size() <= count) return false;
+        for (int i = 0; i < count; i++) {
+            if (!typeSimpleName(constructor.parameters.get(i).type).equals(typeSimpleName(other.parameters.get(i).type))) return false;
+        }
+        Set<String> defaults = defaultArguments(constructor).keySet();
+        return constructor.parameters.stream().skip(count).allMatch(p -> defaults.contains(p.name));
+    }
+
+    /** Whether a class extends one that is generated too (or any, without a registry to tell). */
+    private boolean hasSuperclass(Class clazz) {
+        if (clazz == null || clazz.superclass == null) return false;
+        ClassName raw = rawClass(clazz.superclass);
+        if (raw == null) return false;
+        return typeRegistry == null || typeRegistry.lookup(raw) != null;
     }
 
     private void emitStaticFields(List<Field> fields, StringBuilder sb) {
+        // T53: an initialiser that names another field (static, as it is in a static initialiser) names that of the class
+        locals = new HashSet<>();
+        receiver = sanitizeName(currentClassName());
+        try {
+            emitStaticFields2(fields, sb);
+        } finally {
+            locals = null;
+            receiver = "this";
+        }
+    }
+
+    private void emitStaticFields2(List<Field> fields, StringBuilder sb) {
         for (Field field : fields) {
+            // T53: the tables of the Logger, made by the configurators (simpleBeanConverters, ...), are made when they are
+            // first used, after the builders, which the configurators are given (Python leaves them out)
+            if (field.annotation.stream().anyMatch(a -> ClassInitialiser.NAME.equals(a.getName()))) {
+                String fieldName = sanitizeName(field.name);
+                String owner = sanitizeName(currentClassName());
+                sb.append("\nstatic get ").append(fieldName).append("() {\n")
+                        .append(INDENT).append("if (!Object.prototype.hasOwnProperty.call(").append(owner).append(", \"_").append(fieldName).append("\")) {\n")
+                        .append(INDENT).append(INDENT).append(owner).append("._").append(fieldName).append(" = ").append(convert(field.initialiser)).append(";\n")
+                        .append(INDENT).append("}\n")
+                        .append(INDENT).append("return ").append(owner).append("._").append(fieldName).append(";\n")
+                        .append("}\n");
+                continue;
+            }
             if (field.modifiers.contains(Modifier.STATIC)) {
                 String fieldName = sanitizeName(field.name);
                 sb.append("\nstatic ").append(fieldName)
@@ -390,7 +507,7 @@ public class JavaScript implements Emitter<StringBuilder> {
         }
 
         // Method signature – use registry alt name for overloaded methods
-        String altName = findAltNameForDeclaration(method);
+        String altName = renamedConstructor != null ? renamedConstructor : findAltNameForDeclaration(method);
         String methodName = (altName != null) ? altName : method.name;
         sb.append(sanitizeName(methodName)).append("(");
 
@@ -403,6 +520,13 @@ public class JavaScript implements Emitter<StringBuilder> {
         }
         sb.append(") {\n");
 
+        // T53: the names known in the method, and what it calls its object
+        Set<String> outerLocals = locals;
+        String outerReceiver = receiver;
+        locals = new HashSet<>();
+        if (method.parameters != null) method.parameters.forEach(p -> addLocal(p.name));
+        receiver = method.modifiers.contains(Modifier.STATIC) ? sanitizeName(currentClassName()) : inAnonymous ? "this.outer" : "this";
+
         // Method body
         if (method.body != null && !method.body.isEmpty()) {
             for (Statement statement : method.body) {
@@ -410,7 +534,149 @@ public class JavaScript implements Emitter<StringBuilder> {
             }
         }
 
+        locals = outerLocals;
+        receiver = outerReceiver;
         sb.append(INDENT).append("}\n\n");
+    }
+
+    // T53, as T50 in Python: Java finds the fields and the methods of the object by their names alone; in JavaScript they
+    // are those of this (of the class, if they are static). The names known in the method being emitted (its parameters,
+    // its local variables), null outside a method
+    private Set<String> locals = null;
+    // what the method calls the object: this, or the name of the class in a static method
+    private String receiver = "this";
+    // whether the class being emitted is made from an anonymous class (see emitAnonymous)
+    private boolean inAnonymous = false;
+    // whether a constructor is being emitted, where super(...) calls the superclass's
+    private boolean inConstructor = false;
+    // the name of the method that stands for a constructor, while it is emitted
+    private String renamedConstructor = null;
+
+    private String currentClassName() {
+        return currentClass != null && currentClass.name != null ? currentClass.name : currentClassName;
+    }
+
+    private void addLocal(String name) {
+        if (locals == null) return;
+        locals.add(name);
+        locals.add(sanitizeName(name));
+    }
+
+    /** Runs an action, after which the local variables that it adds are forgotten. */
+    private <T> T inScope(List<Parameter> parameters, java.util.function.Supplier<T> action) {
+        Set<String> before = locals;
+        if (locals != null) locals = new HashSet<>(locals);
+        parameters.forEach(p -> addLocal(p.name));
+        T result = action.get();
+        locals = before;
+        return result;
+    }
+
+    /** The signatures of a class and of the generated classes that it extends, the class first. */
+    private List<ClassSignature> lineage(ClassSignature signature) {
+        List<ClassSignature> result = new ArrayList<>();
+        while (signature != null && typeRegistry != null && !result.contains(signature)) {
+            result.add(signature);
+            ClassName superclass = rawClass(signature.superclass);
+            signature = superclass == null ? null : typeRegistry.lookup(superclass);
+        }
+        return result;
+    }
+
+    /** The class of a type, without its type parameters, or the bound of a type variable; null if there is none. */
+    static ClassName rawClass(TypeName type) {
+        if (type instanceof ParameterizedType) return ((ParameterizedType) type).getRawType();
+        if (type instanceof ClassName || isTypeVariableWithBound(type)) return classForPurposeOfLookup(type);
+        return null;
+    }
+
+    /** The field of the class being emitted, or of a class that it extends, of that name, if it is not a local variable. */
+    private ClassSignature.FieldInfo field(String name) {
+        if (locals == null || locals.contains(name) || "class".equals(name) || "this".equals(name)) return null;
+        for (ClassSignature s : lineage(currentClassSignature)) {
+            if (s.fields.containsKey(name)) return s.fields.get(name);
+        }
+        return null;
+    }
+
+    /** A field of the object (this.f), or of the class (C.f, which JavaScript finds in a superclass too). */
+    private String fieldAccess(String name, boolean isStatic) {
+        return (isStatic ? sanitizeName(currentClassName()) : "this") + "." + sanitizeName(name);
+    }
+
+    /** Whether a field is static, in the class being emitted or a class that it extends. */
+    private boolean isStaticField(String name) {
+        for (ClassSignature s : lineage(currentClassSignature)) {
+            if (s.fields.containsKey(name)) return s.fields.get(name).modifiers.contains(Modifier.STATIC);
+        }
+        return false;
+    }
+
+    /**
+     * The method of the class being emitted, or of a class that it extends, that is called without an object: in
+     * JavaScript, that method of this, or of the class if it is static. Null if there is none.
+     */
+    private String ownMethod(MethodCall mc) {
+        if (locals == null || locals.contains(mc.methodName)) return null;
+        List<TypeName> argumentTypes = argumentTypes(mc);
+        List<MethodSignature> candidates = lineage(currentClassSignature).stream()
+                .flatMap(s -> s.methods.stream())
+                .filter(ms -> ms.name.equals(mc.methodName) && ms.parameterTypes.size() == argumentTypes.size())
+                .collect(Collectors.toList());
+        if (candidates.isEmpty()) return null;
+        String name = findName(currentClassSignature, mc.methodName, argumentTypes);
+        if (name == null) name = candidates.size() == 1 ? jsName(candidates.get(0)) : mc.methodName;
+        boolean isStatic = candidates.stream().allMatch(ms -> ms.isStatic || ms.modifiers.contains(Modifier.STATIC));
+        return (isStatic ? sanitizeName(currentClassName()) : receiver) + "." + sanitizeName(name);
+    }
+
+    /** Whether each method of that name, in the class being emitted or a class that it extends, is static. */
+    private boolean isStaticMethod(String name) {
+        List<MethodSignature> methods = lineage(currentClassSignature).stream()
+                .flatMap(s -> s.methods.stream())
+                .filter(ms -> ms.name.equals(name))
+                .collect(Collectors.toList());
+        return !methods.isEmpty() && methods.stream().allMatch(ms -> ms.isStatic || ms.modifiers.contains(Modifier.STATIC));
+    }
+
+    private static List<TypeName> argumentTypes(MethodCall mc) {
+        return mc.arguments == null ? List.of() : mc.arguments.stream().map(a -> a.inferredType).collect(Collectors.toList());
+    }
+
+    /** The name that a method has in JavaScript: that of its overload, if it is overloaded. */
+    private static String jsName(MethodSignature ms) {
+        for (PastAnnotation ann : ms.getAnnotations()) {
+            if (ann instanceof OverloadedMethodJavascript) return ((OverloadedMethodJavascript) ann).getAltName();
+        }
+        return ms.name;
+    }
+
+    /**
+     * The JavaScript name of the method of a class that has these parameter types, null if there is none. A method that
+     * overrides one of a superclass has its name: it may be overloaded there and not here, or the reverse.
+     */
+    private String findName(ClassSignature signature, String methodName, List<TypeName> argTypes) {
+        if (argTypes.stream().anyMatch(Objects::isNull)) return null;
+        String name = null;
+        for (ClassSignature s : lineage(signature)) {
+            for (MethodSignature ms : s.methods) {
+                if (ms.name.equals(methodName) && paramTypesMatch(argTypes, ms)) name = jsName(ms);
+            }
+        }
+        return name;
+    }
+
+    /**
+     * Whether a functional interface's receiver is an object in JavaScript, whose method is called, and not a function
+     * (as T50 in Python): its class is generated, or is an interface that one of the generated classes implements.
+     */
+    private boolean isObject(ClassName className) {
+        ClassSignature signature = className == null || typeRegistry == null ? null : typeRegistry.lookup(className);
+        if (signature == null) return false;
+        return !signature.isInterface || typeRegistry.getAllSignatures().values().stream()
+                .flatMap(s -> s.interfaces.stream())
+                .map(JavaScript::rawClass)
+                .anyMatch(i -> i != null && (i.packge + "." + i.simpleName).equals(signature.qualifiedName()));
     }
 
 
@@ -483,6 +749,7 @@ public class JavaScript implements Emitter<StringBuilder> {
                         .append(" = ")
                         .append(convert(definition.value))
                         .append(";\n");
+                if (definition.leftHandExpression instanceof Variable) addLocal(((Variable) definition.leftHandExpression).name);
 
                 if (postDecrement != null) {
                     sb.append(indent)
@@ -513,9 +780,25 @@ public class JavaScript implements Emitter<StringBuilder> {
 
             case EXPRESSION_STATEMENT -> {
                 Expression es = (Expression) statement;
+                if (isSuperConstructorCall(es)) {
+                    // T53: super(...) written as the call of a method named super, or of super without a method name
+                    List<Expression> arguments = ((MethodCall) es).arguments;
+                    sb.append(indent).append(convertSuperConstructorCall(arguments == null ? List.of() : arguments, indent)).append(";\n");
+                    return;
+                }
+                if (isThrowCall(es)) {
+                    // T53: throw written as the call of a method named throw (it was throw_(...), defined nowhere)
+                    sb.append(indent).append("throw ").append(convert(((MethodCall) es).arguments.get(0))).append(";\n");
+                    return;
+                }
                 sb.append(indent)
                         .append(convert(es))
                         .append(";\n");
+            }
+
+            case SUPER_CONSTRUCTOR_CALL -> {
+                SuperConstructorCall superCall = (SuperConstructorCall) statement;
+                sb.append(indent).append(convertSuperConstructorCall(superCall.arguments, indent)).append(";\n");
             }
 
             case IF_STATEMENT -> {
@@ -566,15 +849,17 @@ public class JavaScript implements Emitter<StringBuilder> {
 
             case ITERATOR -> {
                 Iterator iterator = (Iterator) statement;
+                // T53: Java's for (x : c) is for ... of: for ... in gives the indices of an array, the keys of an object
                 sb.append(indent)
                         .append("for (const ")
                         .append(sanitizeName(iterator.parameter.name))
-                        .append(" in ")
+                        .append(" of ")
                         .append(convert(iterator.collection))
                         .append(") {\n");
-                for (Statement bodyStmt : iterator.body) {
-                    emitStatement(bodyStmt, indent + INDENT, sb);
-                }
+                inScope(List.of(iterator.parameter), () -> {
+                    iterator.body.forEach(bodyStmt -> emitStatement(bodyStmt, indent + INDENT, sb));
+                    return null;
+                });
                 sb.append(indent).append("}\n");
             }
 
@@ -596,10 +881,7 @@ public class JavaScript implements Emitter<StringBuilder> {
                 for (Statement bodyStmt : doLoop.body) {
                     emitStatement(bodyStmt, indent + INDENT, sb);
                 }
-                sb.append(indent).append("}\n");
-                sb.append(indent).append(" while (\n");
-                        sb.append(convert(doLoop.condition))
-                        .append(");\n");
+                sb.append(indent).append("} while (").append(convert(doLoop.condition)).append(");\n");
 
 
             }
@@ -628,6 +910,7 @@ public class JavaScript implements Emitter<StringBuilder> {
                 StringBuilder result = new StringBuilder();
                 if (definition.leftHandExpression instanceof Variable) {
                     result.append("let ");
+                    addLocal(((Variable) definition.leftHandExpression).name);
                 }
                 result.append(sanitizeName(convertLH(definition.leftHandExpression)))
                         .append(" = ")
@@ -688,9 +971,12 @@ public class JavaScript implements Emitter<StringBuilder> {
             case VARIABLE: {
                 Variable ve = (Variable) expression;
                 return switch (ve.field) {
-                    case STATIC_FIELD_VARIABLE -> currentClass.name + "." + sanitizeName(ve.name);
-                    case FIELD_VARIABLE -> "this." + sanitizeName(ve.name);
-                    case LOCAL_VARIABLE -> convertVariableName(sanitizeName(ve.name));
+                    case STATIC_FIELD_VARIABLE -> fieldAccess(ve.name, true);
+                    case FIELD_VARIABLE -> fieldAccess(ve.name, isStaticField(ve.name));
+                    // T53: a field named without this
+                    case LOCAL_VARIABLE -> field(ve.name) != null
+                            ? (isStaticField(ve.name) ? fieldAccess(ve.name, true) : receiver + "." + sanitizeName(ve.name))
+                            : convertVariableName(sanitizeName(ve.name));
                 };
             }
 
@@ -720,22 +1006,6 @@ public class JavaScript implements Emitter<StringBuilder> {
             case LAMBDA_EXPRESSION: {
                 LambdaExpression le = (LambdaExpression) expression;
 
-                // If multi-statement lambda, extract to separate method
-                if (le.body.size() != 1 || !isSimpleLambdaBody(le.body.get(0))) {
-                    String funName = "lambda" + (lambdaCount++);
-                    Method method = new Method(funName);
-                    method.parameters.addAll(le.parameters.stream()
-                            .map(p -> new Parameter(sanitizeName(p.name), p.type))
-                            .collect(Collectors.toList()));
-                    method.body.addAll(le.body);
-
-                    lateEmitMethod(method);
-
-                    // Return reference to the method
-                    return "this." + funName + ".bind(this)";
-                }
-
-                // Simple arrow function
                 StringBuilder result = new StringBuilder();
                 if (le.parameters.size() == 1) {
                     result.append(sanitizeName(le.parameters.get(0).name));
@@ -748,13 +1018,25 @@ public class JavaScript implements Emitter<StringBuilder> {
                 }
                 result.append(" => ");
 
-                Statement body = le.body.get(0);
-                if (body.statementKind == Statement.StatementKind.RETURN) {
-                    Return ret = (Return) body;
-                    result.append(convert(ret.expression));
-                } else {
-                    result.append(convertStatementForLambda(body, ""));
+                // T53: a lambda of several statements is an arrow function with a block, which sees this and the local
+                // variables, as in Java (it was a method of the class, lambdaN, which saw neither: it used a self
+                // defined in another method)
+                if (le.body.size() != 1 || !isSimpleLambdaBody(le.body.get(0))) {
+                    String block = inScope(le.parameters, () -> {
+                        StringBuilder body = new StringBuilder("{\n");
+                        for (Statement statement : le.body) {
+                            emitStatement(statement, INDENT + INDENT + INDENT, body);
+                        }
+                        return body.append(INDENT).append(INDENT).append("}").toString();
+                    });
+                    return result.append(block).toString();
                 }
+
+                // Simple arrow function
+                Statement body = le.body.get(0);
+                result.append(inScope(le.parameters, () -> body.statementKind == Statement.StatementKind.RETURN
+                        ? convert(((Return) body).expression)
+                        : convertStatementForLambda(body, "")));
 
                 return result.toString();
             }
@@ -797,7 +1079,12 @@ public class JavaScript implements Emitter<StringBuilder> {
 
             case INSTANCEOF: {
                 InstanceOf ioe = (InstanceOf) expression;
-                return convert(ioe.expression) + " instanceof " + convert(ioe.type);
+                // T53: a text or a number of JavaScript is no instance of String or Number: "12" instanceof String is false
+                String jsType = convert(ioe.type);
+                if (List.of("String", "Number", "Boolean").contains(jsType)) {
+                    return "typeof " + convert(ioe.expression) + " === \"" + jsType.toLowerCase() + "\"";
+                }
+                return convert(ioe.expression) + " instanceof " + importAndGetLocalName(jsType);
             }
 
             default:
@@ -862,11 +1149,17 @@ public class JavaScript implements Emitter<StringBuilder> {
                     return emitAnonymous(mc.clazz,result) ;
                 }
                 assert mc.className != null;
+                // T53: Java's maps and lists are those of the runtime, which have Java's methods (put, size(), get(i), ...)
+                String collectionArgument = mc.arguments == null || mc.arguments.isEmpty() ? "" : convert(mc.arguments.get(0));
                 if (isMap(mc.className)) {
-                    return "new Map()";
+                    return "new " + importAndGetLocalName("past.util.Map") + "(" + collectionArgument + ")";
                 }
                 if (isList(mc.className)) {
-                    return "[]";
+                    String list = importAndGetLocalName("past.util.List");
+                    // new ArrayList<>(n) is empty, new ArrayList<>(c) has the elements of c
+                    return collectionArgument.isEmpty() || isNumber(mc.arguments.get(0).inferredType)
+                            ? "new " + list + "()"
+                            : list + ".from(" + collectionArgument + ")";
                 }
                 result.append("new ").append(importAndGetLocalName(sanitizeName(convert(mc.className)))).append("(");
                 if (mc.arguments != null) {
@@ -881,7 +1174,15 @@ public class JavaScript implements Emitter<StringBuilder> {
             case OBJECT_METHOD_CALL -> {
                 assert mc.object != null;
                 String convertedObject = convert(mc.object);
+                // T53: Java's String.replace replaces each occurrence; JavaScript's, the first only (and reads $ in the text)
+                if ("replace".equals(mc.methodName) && isString(mc.object.inferredType) && mc.arguments != null && mc.arguments.size() == 2) {
+                    return convertedObject + ".split(" + convert(mc.arguments.get(0)) + ").join(" + convert(mc.arguments.get(1)) + ")";
+                }
                 String callMethodName = updateMethodNameIfOverloaded(mc, convertedObject, sanitizeName(mc.methodName));
+                // T53: this.m(...), for a static method m: JavaScript has it on the class only
+                if ("this".equals(convertedObject) && isStaticMethod(mc.methodName)) {
+                    convertedObject = sanitizeName(currentClassName());
+                }
                 result.append(convertedObject).append(".").append(callMethodName).append("(");
                 if (mc.arguments != null) {
                     result.append(mc.arguments.stream()
@@ -893,9 +1194,16 @@ public class JavaScript implements Emitter<StringBuilder> {
             }
 
             case OBJECT_ACCESSOR -> {
+                if (mc.className != null && "class".equals(mc.methodName)) {
+                    // T53: Integer.class is Number (Number.constructor is Function, for every class)
+                    return importAndGetLocalName(sanitizeName(convert(mc.className)));
+                }
                 if (mc.className != null) {
                     result.append(importAndGetLocalName(sanitizeName(convert(mc.className))))
                             .append(".").append(sanitizeName(mc.methodName));
+                } else if (mc.object instanceof Variable && "this".equals(((Variable) mc.object).name) && isStaticField(mc.methodName)) {
+                    // T53: this.f, for a static field: JavaScript has it on the class only
+                    result.append(fieldAccess(mc.methodName, true));
                 } else if (mc.object instanceof Variable) {
                     result.append(convert(mc.object)).append(".").append(sanitizeName(mc.methodName));
                 } else if (mc.object instanceof MethodCall) {
@@ -915,12 +1223,17 @@ public class JavaScript implements Emitter<StringBuilder> {
                     return convertArrayForEach(mc);
                 }
 
-                if (mc.operatorKind.equals(FUNCTIONAL_INTERFACE_CALL)) {
+                if (mc.operatorKind.equals(FUNCTIONAL_INTERFACE_CALL) && !isObject(rawClass(mc.object.inferredType))) {
+                    // a function, called directly; T53: an object of a generated class has its method called
                     result.append(convert(mc.object)).append("(");
                 } else {
                     String convertedObject2 = convert(mc.object);
 
                     String callMethodName2 = updateMethodNameIfOverloaded(mc, convertedObject2, sanitizeName(mc.methodName));
+                    // T53: this.m(...), for a static method m: JavaScript has it on the class only
+                    if ("this".equals(convertedObject2) && isStaticMethod(mc.methodName)) {
+                        convertedObject2 = sanitizeName(currentClassName());
+                    }
                     result.append(convertedObject2).append(".").append(callMethodName2).append("(");
                 }
                 if (mc.arguments != null) {
@@ -934,6 +1247,8 @@ public class JavaScript implements Emitter<StringBuilder> {
 
             case STATIC_METHOD_CALL -> {
                 assert mc.className != null;
+                String staticCall = convertStaticCall(mc);
+                if (staticCall != null) return staticCall;
                 result.append(importAndGetLocalName(sanitizeName(convert(mc.className))))
                         .append(".").append(sanitizeName(mc.methodName)).append("(");
                 if (mc.arguments != null) {
@@ -946,14 +1261,23 @@ public class JavaScript implements Emitter<StringBuilder> {
             }
 
             case NO_OPERATOR -> {
-                for (PastAnnotation ann : mc.annotation) {
-                    if (ann instanceof StaticMethod) {
-                        result.append(this.currentClass.name).append(".");
+                // T53: throw, in an expression, where JavaScript has no throw expression
+                if (isThrowCall(mc)) return "(() => { throw " + convert(mc.arguments.get(0)) + "; })()";
+                // T53: super(...) is also written as the call of a method named super
+                if ("super".equals(mc.methodName)) return convertSuperConstructorCall(mc.arguments == null ? List.of() : mc.arguments, "");
+
+                // T53: a method of the class, or of a class that it extends, is that of this (or of the class)
+                String own = ownMethod(mc);
+                if (own == null) {
+                    for (PastAnnotation ann : mc.annotation) {
+                        if (ann instanceof StaticMethod) {
+                            result.append(sanitizeName(currentClassName())).append(".");
+                        }
                     }
                 }
 
-                String str = sanitizeName(mc.methodName);
-                if (str.equals("getMap")) {
+                String str = own != null ? own : sanitizeName(mc.methodName);
+                if (str.equals("getMap") && inAnonymous) {
                     str="this.outer.getMap"; // this a hack to deal with anonymous class;
                     // Ideally, we should add an annotation to drive the behaviour of the emitter instead of hardcoding this logic here
                 }
@@ -969,10 +1293,13 @@ public class JavaScript implements Emitter<StringBuilder> {
             }
             case SUPER_METHOD_CALL -> {
                 if (mc.methodName == null) {
-                    result.append("super");
+                    return convertSuperConstructorCall(mc.arguments == null ? List.of() : mc.arguments, "");
                 } else {
+                    // T53: the name of the superclass's overload
+                    String superName = currentClassSignature == null || currentClass == null ? null
+                            : findAltNameForCall(rawClass(currentClass.superclass), mc.methodName, argumentTypes(mc));
                     result.append("super.")
-                            .append(sanitizeName(mc.methodName));
+                            .append(sanitizeName(superName == null ? mc.methodName : superName));
                 }
                 result.append("(");
                 if (mc.arguments != null) {
@@ -1028,16 +1355,17 @@ public class JavaScript implements Emitter<StringBuilder> {
 
 
     private String updateMethodNameIfOverloaded(MethodCall mc, String convertedObject, String callMethodName) {
-        if ("this".equals(convertedObject) || (mc.object.inferredType instanceof ClassName) || isTypeVariableWithBound(mc.object.inferredType)) {
+        // T53: also on an object whose type has parameters (as T50 in Python)
+        if ("this".equals(convertedObject) || rawClass(mc.object.inferredType) != null) {
             int argCount = mc.arguments == null ? 0 : mc.arguments.size();
             if (argCount!=0) {
                 List<TypeName> argumentTypes= mc.arguments.stream().map(a -> a.inferredType).collect(Collectors.toList());
                 String resolvedAlt;
-                if ("self".equals(convertedObject)) {
+                if ("this".equals(convertedObject) || rawClass(mc.object.inferredType) == null) {
                     resolvedAlt=findAltNameForCall(mc.methodName, argumentTypes);
                 } else {
-                    ClassName cl=classForPurposeOfLookup(mc.object.inferredType);
-                    resolvedAlt=findAltNameForCall(cl, callMethodName, argumentTypes);
+                    ClassName cl=rawClass(mc.object.inferredType);
+                    resolvedAlt=findAltNameForCall(cl, mc.methodName, argumentTypes);
                 }
                 if (resolvedAlt != null) {
                     callMethodName = sanitizeName(resolvedAlt);
@@ -1082,19 +1410,8 @@ public class JavaScript implements Emitter<StringBuilder> {
     }
 
     private String findAltNameForCall(ClassName className,String methodName, List<TypeName> argTypes) {
-        if (typeRegistry==null) return null;
-        ClassSignature sig=typeRegistry.lookup(className.simpleName, className.packge);
-        if (sig == null) return null;
-        for (MethodSignature ms : sig.methods) {
-            if (!ms.name.equals(methodName)) continue;
-            if (!paramTypesMatch(argTypes, ms)) continue;
-            for (PastAnnotation ann : ms.getAnnotations()) {
-                if (ann instanceof OverloadedMethodJavascript) {
-                    return ((OverloadedMethodJavascript) ann).getAltName();
-                }
-            }
-        }
-        return null;
+        if (typeRegistry==null || className==null) return null;
+        return findName(typeRegistry.lookup(className), methodName, argTypes);
     }
 
 
@@ -1102,48 +1419,27 @@ public class JavaScript implements Emitter<StringBuilder> {
 
     // ---- OverloadedMethod alt-name resolution (mirrors Python.java) ----
 
+    /** The name of a method declaration: that of its overload, or of the method of a superclass that it overrides (T53). */
     private String findAltNameForDeclaration(Method method) {
         if (currentClassSignature == null || typeRegistry == null) return null;
-
-        int paramCount = method.parameters == null ? 0 : method.parameters.size();
-        for (MethodSignature ms : currentClassSignature.methods) {
-            if (!ms.name.equals(method.name)) continue;
-            if (ms.parameterTypes.size() != paramCount) continue;
-            for (PastAnnotation ann : ms.getAnnotations()) {
-                if (ann instanceof OverloadedMethodJavascript) {
-                    if (paramCount == 0 || paramTypesMatch(method, ms)) {
-                        return ((OverloadedMethodJavascript) ann).getAltName();
-                    }
-                }
-            }
-        }
-        return null;
+        return findName(currentClassSignature, method.name,
+                method.parameters == null ? List.of() : method.parameters.stream().map(p -> p.type).collect(Collectors.toList()));
     }
 
     private String findAltNameForCall(String methodName, List<TypeName> argTypes) {
         if (currentClassSignature == null || typeRegistry == null) return null;
-        for (MethodSignature ms : currentClassSignature.methods) {
-            if (!ms.name.equals(methodName)) continue;
-            if (!paramTypesMatch(argTypes, ms)) continue;
-            for (PastAnnotation ann : ms.getAnnotations()) {
-                if (ann instanceof OverloadedMethodJavascript) return ((OverloadedMethodJavascript) ann).getAltName();
-            }
-        }
-        return null;
-    }
-
-    private boolean paramTypesMatch(Method method, MethodSignature ms) {
-        if (method.parameters.size() != ms.parameterTypes.size()) return false;
-        List<TypeName> argTypes = new ArrayList<>();
-        for (Parameter p : method.parameters) argTypes.add(p.type);
-        return paramTypesMatch(argTypes, ms);
+        return findName(currentClassSignature, methodName, argTypes);
     }
 
     private boolean paramTypesMatch(List<TypeName> argTypes, MethodSignature ms) {
-        if (argTypes.size() != ms.parameterTypes.size()) return false;
+        return typesMatch(argTypes, ms.parameterTypes);
+    }
+
+    private static boolean typesMatch(List<TypeName> argTypes, List<TypeName> parameterTypes) {
+        if (argTypes.size() != parameterTypes.size()) return false;
         for (int i = 0; i < argTypes.size(); i++) {
             String argTypeName = typeSimpleName(argTypes.get(i)).toLowerCase();
-            String regTypeName = typeSimpleName(ms.parameterTypes.get(i)).toLowerCase();
+            String regTypeName = typeSimpleName(parameterTypes.get(i)).toLowerCase();
             if (!argTypeName.equals(regTypeName)) return false;
         }
         return true;
@@ -1296,6 +1592,72 @@ public class JavaScript implements Emitter<StringBuilder> {
         }
     }
 
+    /**
+     * T53: the modules of the runtime of the generated JavaScript, which the compiler writes next to it (resources
+     * {@code js/past}), by the class of {@code past} that each one defines.
+     */
+    public static final Map<String, String> RUNTIME = Map.of(
+            "past.util.StringBuilder", "past/util/StringBuilder.js",
+            "past.util.List", "past/util/List.js",
+            "past.util.Map", "past/util/Map.js",
+            "past.lang.AtomicInteger", "past/lang/AtomicInteger.js",
+            "past.exception.IllegalArgumentException", "past/exception/IllegalArgumentException.js",
+            "past.exception.UnsupportedOperationException", "past/exception/UnsupportedOperationException.js",
+            "past.exception.IllegalStateException", "past/exception/IllegalStateException.js",
+            "past.exception.NullPointerException", "past/exception/NullPointerException.js");
+
+    /**
+     * T53: the static methods of Java's String, Integer, Float, Double and Boolean, which JavaScript does not have
+     * ({@code String.valueOf} is a method of every function there, and gives the function); null for another call.
+     */
+    private String convertStaticCall(MethodCall mc) {
+        if (!(mc.className instanceof ClassName) || mc.arguments == null) return null;
+        ClassName cn = (ClassName) mc.className;
+        if (!"past.lang".equals(cn.packge) && !"java.lang".equals(cn.packge)) return null;
+        List<String> args = mc.arguments.stream().map(this::convert).collect(Collectors.toList());
+        String type = cn.simpleName;
+        String method = mc.methodName;
+        if ("String".equals(type) && "valueOf".equals(method) && args.size() == 1) {
+            return "String(" + args.get(0) + ")";
+        }
+        if ("String".equals(type) && "concat".equals(method)) {
+            // as T50 writes it in Python: x + y + z, the first of which is a string
+            List<String> parts = new ArrayList<>();
+            for (int i = 0; i < args.size(); i++) {
+                parts.add(i == 0 && !isString(mc.arguments.get(i).inferredType) ? "String(" + args.get(i) + ")" : args.get(i));
+            }
+            return "(" + String.join(" + ", parts) + ")";
+        }
+        if ("valueOf".equals(method) && args.size() == 1) {
+            switch (type) {
+                case "Integer", "int", "Long", "long", "Float", "float", "Double", "double", "Number" -> {
+                    // a number, from a text or from a number; null gives null, where Java fails
+                    return "(" + args.get(0) + " == null ? null : Number(" + args.get(0) + "))";
+                }
+                case "Boolean", "boolean" -> {
+                    return "(String(" + args.get(0) + ").toLowerCase() === \"true\")";
+                }
+                default -> { }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isString(TypeName type) {
+        return type instanceof ClassName && "String".equals(((ClassName) type).simpleName);
+    }
+
+    private static boolean isNumber(TypeName type) {
+        if (!(type instanceof ClassName)) return false;
+        String name = ((ClassName) type).simpleName;
+        return List.of("int", "Integer", "long", "Long").contains(name);
+    }
+
+    /** The module of the runtime that defines a class of past, null if it is one of JavaScript's own. */
+    private static String runtimeModule(String imprt) {
+        return RUNTIME.get(imprt);
+    }
+
     /** Whether an import names the class being emitted: its simple name, in its package (when the package is known). */
     private boolean isOwnClass(String imprt, Class clazz) {
         if (!imprt.endsWith("." + clazz.name)) return false;
@@ -1315,6 +1677,11 @@ public class JavaScript implements Emitter<StringBuilder> {
     }
 
     private String importAndGetLocalName(String imprt) {
+        // T53: the Logger requires the builders, which use it: it is required where it is used, when the modules are
+        // loaded (it was not required at all, so that Logger was not defined in the builders)
+        if (LOGGER.equals(getLocalName(imprt)) && imprt.contains(".") && !LOGGER.equals(currentClassName())) {
+            return "(require('" + imprt.replace('.', '/') + ".js')." + LOGGER + ")";
+        }
         imports.add(imprt);
         return getLocalName(imprt);
     }

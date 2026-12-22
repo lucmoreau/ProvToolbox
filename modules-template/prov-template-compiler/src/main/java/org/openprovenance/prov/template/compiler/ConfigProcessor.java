@@ -858,6 +858,11 @@ public class ConfigProcessor implements Constants {
 
         SpecificationFile.finalizeCodeGeneration();
 
+        // T53: the runtime of the generated JavaScript, and the bundle that a page loads
+        if (configs.javascript_dir != null) {
+            org.openprovenance.prov.template.compiler.past.emitter.JavaScriptBundle.write(configs.javascript_dir);
+        }
+
         compileRustProject(configs.rust_dir, configs.name,configs.version);
 
     }

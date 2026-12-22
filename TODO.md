@@ -373,6 +373,9 @@ service trusted that file. The commented lines are removed; the `Makefile` of `d
 `KEYSTORE_PASS`, as the archetype's does. *Left*: the password, and a key for `localhost`, remain in the git history, and
 `docker-service-templates/docker.conf/certs` is still versioned: for Luc to decide. A GitHub bearer token was not tried (it needs a real one).
 
+**Also 2026-12-22** (Luc agreed): the four files of `docker-service-templates/docker.conf/certs` (a self-signed certificate for `localhost`, its key and two stores) are deleted and the folder is
+ignored; the `Makefile` makes new ones, all in that folder. The history is not rewritten: the old key and password are public, and are not to be used or trusted.
+
 ---
 
 ### ⬜ T54: The catalogue compiler throws a NullPointerException when `script` or `script_dir` is missing

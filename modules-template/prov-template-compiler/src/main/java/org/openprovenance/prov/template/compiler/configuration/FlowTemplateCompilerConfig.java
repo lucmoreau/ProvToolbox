@@ -7,10 +7,10 @@ import java.util.Map;
  * T36 part E (the flow, design §13; E1: "Entry in templates"): the Java pattern that connects the beans of a request to the
  * beans of the backend's record. It names the user subtype ({@code from}) it starts from and the backend subtype ({@code to}) it
  * ends in, and says, for each input of those beans, which of six kinds it is and where it comes from. Every input is accounted
- * for exactly once; {@link org.openprovenance.prov.template.compiler.FlowChecker} refuses a declaration that leaves one out or
+ * for exactly once; {@link org.openprovenance.prov.template.compiler.FlowModel#resolve} refuses a declaration that leaves one out or
  * names one twice. It adds nothing to the server side: a flow generates one client-side class and one interface of rules.
  * <p>
- * The members keep the JSON the catalogue gives: {@code FlowChecker} reads them into a model the generator and the descriptions share.
+ * The members keep the JSON the catalogue gives: {@code FlowModel} reads them into a model the generator and the descriptions share.
  * <p><b>Experimental:</b> in-JSON values, subtypes, performatives and flows (T36, T41) are experimental functionality: their declarations, the classes generated from them and this class may change without notice.
  */
 public class FlowTemplateCompilerConfig extends ClientSideTemplateCompilerConfig {

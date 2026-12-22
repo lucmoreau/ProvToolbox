@@ -21,7 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
-| T64 | Text from a request (the relation of `live/...`, `template/.../last`, `templates/records`, and the user's name) went into SQL as it was, so a request could change the query. | 🔴 HIGH | Service / Security | [→](#-t64-text-from-a-request-could-change-an-sql-query) |
+| T64 | Text from a request (the relation of `live/...`, `template/.../last`, `templates/records`, and the user's name) went into SQL as it was, so a request could change the query. | 🔴 HIGH | Service / Security | [T64 section](#-t64-text-from-a-request-could-change-an-sql-query) |
 | T63 | Some classes generated in Python still cannot be imported or fail when used, and the generated JavaScript enactors use bare names; left open by T50. | ⬜ BACKLOG | Template compiler / Python, JavaScript | [T63 section](#-t63-what-t50-left-in-the-generated-python-and-javascript) |
 | T62 | The service signs the receipt of each record (`PROV-Signature`), so that it cannot deny having stored it; what remains is the archetype's Docker files, and where the public key is published. | 🟡 MEDIUM | Service / Integrity | [T62 section](#-t62-signed-receipts-for-the-records-submitted) |
 | T61 | Explanations asked for as `text/html` come back as plain text: the template service drops the HTML option, so the plans' markup for identifiers is never produced. | 🟡 MEDIUM | Service / Explanations | [T61 section](#-t61-explanations-in-html-are-plain-text) |
@@ -337,6 +337,8 @@ goal: the configuration had no `script` nor `script_dir`, and the build stopped 
 
 **DoD.** A catalogue without them compiles, or fails with a message that names the key; a compiler test.
 
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. Without `script` or `script_dir` there is no script, and the log says which is missing. *Test*: `T54NoScriptTest`.
+
 ---
 
 ### 🟡 T53: The archetype's page needs JavaScript that a custom catalogue does not provide
@@ -392,6 +394,12 @@ relations on those nodes grow with the log. A thread dump shows `Used.equals` an
 
 **DoD.** 10,000 lines in about ten times the time of 1,000; the merge gives the same document as before on the library's
 tests.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. An equal relation has the same nodes, so a new one is compared only with those of the same effect, cause,
+id, and activity (delegation) or plan (association): no need of `hashCode`. *Measured* with `provconvert -log2prov` and `PleadTransforming`, one agent
+and one method for all the lines: 10,000 lines 0.9 s instead of 25.5 s, 1,000 lines 0.6 s instead of 1.0 s, and the same file, byte for byte. The
+102 readable documents of the library and of the tests give the same merge, in the same order. *Tests*: `IndexedDocumentTest` (two new). *Left*: relations
+with the same nodes and no id, which differ by their attributes or times only, are still compared with one another. Not measured with `Plotting`.
 
 ---
 

@@ -1,9 +1,11 @@
 package org.openprovenance.prov.model;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.List;
 import java.util.Objects;
@@ -640,6 +642,9 @@ public class IndexedDocument implements StatementAction {
     }
 
 
+    /** The edges of each effectRelationMap, by their effect, cause, id, and activity or plan (T51). */
+    private final Map<Object, Map<List<QualifiedName>, Collection<Relation>>> edgesByNames = new IdentityHashMap<>();
+
     /** Add an  edge to the graph. Update namedRelationMap, effectRelationMap and causeRelationMap, accordingly.
      Edges with different attributes are considered distinct.
         @param <T> the type of the edge to be added
@@ -672,49 +677,29 @@ public class IndexedDocument implements StatementAction {
 
         {
 
-            boolean found = false;
-            Collection<T> relationCollection = effectRelationMap.get(aid2);
-            if (relationCollection == null) {
-                relationCollection = new LinkedList<T>();
-                relationCollection.add(statement);
-                effectRelationMap.put(aid2, relationCollection);
-            } else {
-                for (T u : relationCollection) {
-                    if (u.equals(statement)) {
-                        found = true;
-                        statement = u;
-                        break;
-                    }
-                }
-                if (!found) {
-                    relationCollection.add(statement);
+            // An equal edge has the same names: it is looked for among those only, and not among all the edges of
+            // either node, which made adding n edges to a node take a time in n*n (T51).
+            QualifiedName third = (statement instanceof ActedOnBehalfOf) ? ((ActedOnBehalfOf) statement).getActivity()
+                    : (statement instanceof WasAssociatedWith) ? ((WasAssociatedWith) statement).getPlan() : null;
+            Collection<Relation> candidates = edgesByNames.computeIfAbsent(effectRelationMap, m -> new HashMap<>())
+                    .computeIfAbsent(Arrays.asList(aid2, aid1, id, third), k -> new LinkedList<>());
+            T existing = null;
+            for (Relation u : candidates) {
+                if (u.equals(statement)) {
+                    @SuppressWarnings("unchecked") T same = (T) u; // the edges of effectRelationMap
+                    existing = same;
+                    break;
                 }
             }
-
-
-            boolean found2 = false;
-            Collection<T> relationCollection2 = causeRelationMap.get(aid1);
-            if (relationCollection2 == null) {
-                relationCollection2 = new LinkedList<T>();
-                relationCollection2.add(statement);
-                causeRelationMap.put(aid1, relationCollection2);
+            if (existing != null) {
+                statement = existing;
             } else {
-                for (T u : relationCollection2) {
-                    if (u.equals(statement)) {
-                        found2 = true;
-                        statement = u;
-                        break;
-                    }
+                candidates.add(statement);
+                effectRelationMap.computeIfAbsent(aid2, k -> new LinkedList<>()).add(statement);
+                causeRelationMap.computeIfAbsent(aid1, k -> new LinkedList<>()).add(statement);
+                if (id==null) {
+                    anonRelationCollection.add(statement);
                 }
-                if (!found2) {
-                    // if we had not found it in the first table, then we
-                    // have to add it here too
-                    relationCollection2.add(statement);
-                }
-            }
-
-            if ((id==null) && (!found || !found2)) {
-                anonRelationCollection.add(statement);
             }
 
         }

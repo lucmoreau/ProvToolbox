@@ -69,6 +69,74 @@ public class NameDescriptor implements Descriptor {
     @JsonProperty("@unique")
     private boolean unique;
 
+    /** T36: read only to refuse it with a clear message: {@code @inJson} is for a value, not a node. Experimental: may change without notice (T36, T41). */
+    @JsonProperty("@inJson")
+    private String inJson;
+
+    /** T36 part D: read only to refuse it with a clear message: {@code @performative} is for a value, not a node. Experimental: may change without notice (T36, T41). */
+    @JsonProperty("@performative")
+    private String performative;
+
+    /** T31: {@code true}, {@code false} or a transient method name, as declared in the bindings schema. */
+    @JsonProperty("@transient")
+    private Object transientDeclared;
+    /** T31: a pseudonym method name, as declared in the bindings schema. */
+    @JsonProperty("@pseudonym")
+    private String pseudonym;
+    /** T31: the annotation in effect once the application's policy is applied; set by the compiler, never serialised. */
+    @JsonIgnore
+    private EffectivePrivacy effectivePrivacy;
+
+    @JsonProperty("@performative")
+    public String getPerformative() {
+        return performative;
+    }
+
+    @JsonProperty("@performative")
+    public void setPerformative(String performative) {
+        this.performative = performative;
+    }
+
+    @JsonProperty("@inJson")
+    public String getInJson() {
+        return inJson;
+    }
+
+    @JsonProperty("@inJson")
+    public void setInJson(String inJson) {
+        this.inJson = inJson;
+    }
+
+    @JsonProperty("@transient")
+    public Object getTransient() {
+        return transientDeclared;
+    }
+
+    @JsonProperty("@transient")
+    public void setTransient(Object transientDeclared) {
+        this.transientDeclared = transientDeclared;
+    }
+
+    @JsonProperty("@pseudonym")
+    public String getPseudonym() {
+        return pseudonym;
+    }
+
+    @JsonProperty("@pseudonym")
+    public void setPseudonym(String pseudonym) {
+        this.pseudonym = pseudonym;
+    }
+
+    @JsonIgnore
+    public EffectivePrivacy getEffectivePrivacy() {
+        return effectivePrivacy;
+    }
+
+    @JsonIgnore
+    public void setEffectivePrivacy(EffectivePrivacy effectivePrivacy) {
+        this.effectivePrivacy = effectivePrivacy;
+    }
+
     @JsonProperty("@id")
     public String getId() {
         return id;

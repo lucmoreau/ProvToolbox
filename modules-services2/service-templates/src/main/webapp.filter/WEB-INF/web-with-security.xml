@@ -81,24 +81,19 @@
   </listener>
 
 
-  <!--
-
+  <!-- The error page: an unhandled exception answers plain text (the status, the exception and its causes, the
+       path; no stack trace), the same on every container, instead of the container's own page. -->
   <servlet>
     <servlet-name>ExceptionHandler</servlet-name>
-    <servlet-class>org.openprovenance.prov.service.ExceptionHandler</servlet-class>
+    <servlet-class>org.openprovenance.prov.service.core.ExceptionHandlerServlet</servlet-class>
   </servlet>
   <servlet-mapping>
     <servlet-name>ExceptionHandler</servlet-name>
     <url-pattern>/ExceptionHandler</url-pattern>
   </servlet-mapping>
   <error-page>
-    <error-code>404</error-code>
-    <location>/ExceptionHandler</location>
-  </error-page>
-  <error-page>
     <exception-type>java.lang.Throwable</exception-type>
     <location>/ExceptionHandler</location>
   </error-page>
-  -->
 
 </web-app>

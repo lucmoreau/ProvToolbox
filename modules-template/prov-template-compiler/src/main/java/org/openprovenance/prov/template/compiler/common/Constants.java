@@ -235,6 +235,16 @@ public interface Constants {
     String METHOD_GET_RELATIONS = "__getRelations";
     String METHOD_GET_BASE_RELATIONS = "getBaseRelations";
     String ARGS_2_BEAN = "args2bean";
+    /** T31: the builder's final constant holding the template's effective data-protection policy. */
+    String PRIVACY_FIELD = "privacy";
+    /** T31 (R16): the runtime class each target language provides for the client check of a pseudonym. */
+    String PRIVACY_RUNTIME_CLASS = "Pseudonyms";
+    /** T36: the JSON text runtime of the typed beans of template subtypes (in prov-model, a candy in jsweet, a port in Python). */
+    String JSON_TEXT_RUNTIME_CLASS = "JsonText";
+    String JSON_TEXT_RUNTIME_PACKAGE = "org.openprovenance.prov.utils";
+    /** T36 (R9): the per-catalogue dispatcher from a general bean to the typed bean of its subtype. */
+    String SUBTYPES = "Subtypes";
+    String PRIVACY_RUNTIME_PACKAGE = "org.openprovenance.prov.utils";
     String GETTER_VAR = "getter";
     String ELEM_VAR = "elem";
     String CONVERT_TO_NON_NULLABLE_TEXT = "convertToNonNullableTEXT";

@@ -14,7 +14,7 @@
       "copy": false
     },
     {
-      "javaNames": ["String"],
+      "javaNames": ["String", "Decimal", "Date"],
       "category": "STRING",
       "rustName": "String",
       "copy": false

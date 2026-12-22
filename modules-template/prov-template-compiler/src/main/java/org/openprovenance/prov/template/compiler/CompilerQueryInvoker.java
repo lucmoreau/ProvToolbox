@@ -91,6 +91,7 @@ public class CompilerQueryInvoker {
 
         // For each template generate process method
         for (TemplateCompilerConfig config : configs.templates) {
+            if (TemplateConfigurationEnum.isClientSide(config)) continue; // T36 (R11): a subtype adds nothing to the server side
             final String beanNameClass = compilerUtil.commonNameClass(config.name);
             final String inputsNameClass = compilerUtil.inputsNameClass(config.name);
 
@@ -292,7 +293,7 @@ public class CompilerQueryInvoker {
         m.BODY(METHOD_CALL(VARIABLE(SB_VAR), "append", List.of(CONSTANT(INSERT_PREFIX + config.name + " ("))));
 
         boolean first = true;
-        for (String key: descriptorUtils.fieldNames(bindingsSchema)) {
+        for (String key: descriptorUtils.storedFieldNames(bindingsSchema) /* T31 */) {
             if (descriptorUtils.isInput(key, bindingsSchema)) {
                 if (!first) {
                     m.BODY(METHOD_CALL(VARIABLE(SB_VAR), "append", List.of(CONSTANT(","))));
@@ -326,7 +327,7 @@ public class CompilerQueryInvoker {
         m.BODY(METHOD_CALL(VARIABLE(SB_VAR), "append", List.of(CONSTANT("( "))));
 
         boolean first = true;
-        for (String key: descriptorUtils.fieldNames(bindingsSchema)) {
+        for (String key: descriptorUtils.storedFieldNames(bindingsSchema) /* T31 */) {
             boolean doProcess = true;
             if (!doProcess) continue;
             if (!first) {
@@ -381,6 +382,7 @@ public class CompilerQueryInvoker {
         // find composee template
         SimpleTemplateCompilerConfig composee = null;
         for (TemplateCompilerConfig c: configs.templates) {
+            if (TemplateConfigurationEnum.isClientSide(c)) continue; // T36 (R11): a subtype adds nothing to the server side
             if (compositeConfig.consistsOf.equals(c.fullyQualifiedName)) {
                 composee=(SimpleTemplateCompilerConfig) c;
             }

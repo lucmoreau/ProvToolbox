@@ -1,5 +1,30 @@
 See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 
+`2.6.1-SNAPSHOT`
+* 
+
+`2.6.0`
+* prov-template-compiler: Fixed issue with log2prov (T32)
+* prov-template-compiler: support for @transient and @pseudonym annotations (T31) to avoid persistence of private information in provenance.
+* prov-template: reconstructing time ignore time for some PROV statements
+* prov-template: the bindings JSON schema names every member the compiler reads; 222 of 222 real bindings validate (T37)
+* prov-template-compiler: the Python emitter writes super().__init__(...) for a constructor call (T38)
+* prov-template-compiler: CompilerTest resets the static coordinators, so the tests pass in any order (T39)
+* prov-template-compiler: a catalogue's root JSON schema accepts the isA of every template and subtype (T40)
+* prov-model, prov-template-compiler: JsonText writes RFC 8785 numbers in all four ports; text() in plain digits (T42)
+* prov-template-compiler: a catalogue entry marked external has its classes written apart, not compiled (T43)
+* prov-template-compiler: no ClassNotFoundException logged when prov-interop is absent; provn is still read (T44)
+* prov-template-compiler: a flow can spread a JSON text's members as a carrier's other keys (T45)
+* prov-template-compiler: Rust for subtypes, requests, replies, the dispatcher and flows, with a Rust JsonText (T46)
+* prov-template-compiler: Rust role accessors (getEffect...) compile; the first application's Rust output builds (T47)
+* prov-template-compiler: a client's JSweet build is pom-jsweet.xml run by antrun with --add-opens: it transpiles (T34)
+* prov-template-compiler: the Python emitter writes null as None and compares with is None; escapeCsv ported (T33)
+* prov-template-archetype: the Documentation tab finds the drawings and bindings of the templates when the project's version is not the library's
+* prov-template-archetype: the Docker image includes the icons of the template library, and its configuration names them, so the Navigator and the Slicer show them
+* prov-dot: the entities view of the Navigator and the Slicer no longer ends in a StackOverflowError
+* prov-service-security-pac: pac4j 5.7.11 (CVE-2026-40458) and guava 33.7.2-jre (CVE-2026-102554)
+
+
 `2.5.0`
 * Jackson 3 (3.2.4, `tools.jackson`) instead of Jackson 2 (requires Java 17): public APIs taking Jackson types change, e.g. prov-jsonld's ProvSerialiser/ProvDeserialiser take a `MapperBuilder`, and `ObjectMapper`s are now `tools.jackson.databind.ObjectMapper`; JSON output unchanged (mappers built with Jackson 2 defaults); json-schema-validator 3.0.8, swagger-core 3.0.0 (`swagger-rest`), mongojack 6.0.0, zjsonpatch now `io.github.vishwakarma:zjsonpatch` 0.6.4; pac4j and Spring Boot 2.7 (service-templates tests) still bring Jackson 2. See docs/JACKSON3_MIGRATION.md
 * PROV-XML support dropped (prov-jsonld-xml retired, no PROVX input/output in prov-interop, services no longer offer application/provenance+xml)

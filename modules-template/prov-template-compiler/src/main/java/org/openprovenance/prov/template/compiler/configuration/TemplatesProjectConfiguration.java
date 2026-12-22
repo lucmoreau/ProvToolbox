@@ -21,6 +21,9 @@ public class TemplatesProjectConfiguration {
     public String root_package;
     public String variableCheck;
 
+    /** T31: path of the application's privacy policy (methods and overrides of the templates' data-protection annotations). */
+    public String privacy;
+
     public String script;
     public String script_dir;
     public String python_dir;
@@ -29,8 +32,19 @@ public class TemplatesProjectConfiguration {
 
     public boolean integrator;
     public boolean jsweet;
+    /**
+     * T49 (H8): the request and reply classes of the catalogue's subtypes carry Jackson's annotations: a field whose name is not
+     * its JSON key is named by the key ({@code @JsonProperty}), and a request's map of the other keys takes and gives the members
+     * no field names ({@code @JsonAnySetter}, {@code @JsonAnyGetter}), so any Jackson mapper reads and writes the message's JSON
+     * through the class. Off by default: the classes are unchanged.
+     */
+    public boolean jacksonNames;
 
     public String jsonschema;
+    /** T36 stage 5: the Turtle file describing the catalogue's subtypes and in-JSON values (written beside the JSON schema); needs {@link #turtleNamespace}. */
+    public String turtle;
+    /** T36 stage 5: the namespace (an IRI) of the terms of the Turtle file: the catalogue's templates, subtypes and in-JSON values. */
+    public String turtleNamespace;
     public String sqlFile;
     public List<String> search;
 
@@ -51,6 +65,7 @@ public class TemplatesProjectConfiguration {
                 ", documentation='" + documentation + '\'' +
                 ", root_package='" + root_package + '\'' +
                 ", variableCheck='" + variableCheck + '\'' +
+                ", privacy='" + privacy + '\'' +
                 ", script='" + script + '\'' +
                 ", script_dir='" + script_dir + '\'' +
                 ", python_dir='" + python_dir + '\'' +
@@ -72,13 +87,18 @@ public class TemplatesProjectConfiguration {
     @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "@type")
     @JsonSubTypes({
             @JsonSubTypes.Type(value = SimpleTemplateCompilerConfig.class, name = "simple"),
-            @JsonSubTypes.Type(value = CompositeTemplateCompilerConfig.class, name = "composite")
+            @JsonSubTypes.Type(value = CompositeTemplateCompilerConfig.class, name = "composite"),
+            @JsonSubTypes.Type(value = SubtypeTemplateCompilerConfig.class, name = "subtype")
     })
     @JsonProperty("templates")
     public TemplateCompilerConfig [] templates;
 
     @JsonProperty("sql.tables")
     public Map<String,Map<String,String>> sqlTables;
+
+    /** T49 (H2): the catalogue's record types, named by the {@code @record} of in-JSON values. Experimental. */
+    @JsonProperty("records")
+    public RecordConfig [] records;
 
 
 }

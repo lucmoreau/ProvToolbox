@@ -97,6 +97,8 @@ public class JavaScript implements Emitter<StringBuilder> {
             StringBuilder importSection = new StringBuilder();
             for (String imprt : imports) {
                 if (!imprt.contains(".")) continue;
+                // T36: a class never requires itself: `const { C } = require(...)` before `class C` redeclares C
+                if (isOwnClass(imprt, clazz)) continue;
                 String localName = getLocalName(imprt);
                 if (LOGGER.equals(localName)) continue;
                 if (imprt.startsWith("past.util")) {
@@ -1294,6 +1296,12 @@ public class JavaScript implements Emitter<StringBuilder> {
         }
     }
 
+    /** Whether an import names the class being emitted: its simple name, in its package (when the package is known). */
+    private boolean isOwnClass(String imprt, Class clazz) {
+        if (!imprt.endsWith("." + clazz.name)) return false;
+        return currentPackageName == null || imprt.equals(currentPackageName + "." + clazz.name);
+    }
+
     private String getLocalName(String imprt) {
         return switch (imprt) {
             case "past.lang.String" -> "String";
@@ -1301,6 +1309,7 @@ public class JavaScript implements Emitter<StringBuilder> {
             case "past.lang.Float" -> "float";
             case "past.lang.Boolean" -> "bool";
             case "past.lang.Double" -> "float";
+            case "past.lang.Decimal", "past.lang.Date" -> "String";   // T49 (H1): text in JavaScript
             default -> imprt.substring(imprt.lastIndexOf('.') + 1);
         };
     }
@@ -1311,7 +1320,8 @@ public class JavaScript implements Emitter<StringBuilder> {
     }
 
     private boolean hasRequiredInitializer(Field field) {
-        return !field.annotation.isEmpty();
+        // a Java annotation (T49 H8: Jackson's names) says nothing of the JavaScript constructor
+        return field.annotation.stream().anyMatch(a -> !(a instanceof JavaAnnotation));
     }
 
     Map<String, String> functionNameConversion = new HashMap<>() {{

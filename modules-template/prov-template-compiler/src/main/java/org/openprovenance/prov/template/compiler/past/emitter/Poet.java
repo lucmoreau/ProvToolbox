@@ -111,6 +111,8 @@ public class Poet implements Emitter<TypeSpec> {
                 builder.addAnnotation(Override.class);
             } else if (annotation instanceof org.openprovenance.prov.template.compiler.past.annotations.JsonIgnoreAnnotation) {
                 builder.addAnnotation(JsonIgnore.class);
+            } else if (annotation instanceof org.openprovenance.prov.template.compiler.past.annotations.JsonSetterAnnotation s) {   // T49 (H8)
+                builder.addAnnotation(AnnotationSpec.builder(com.fasterxml.jackson.annotation.JsonSetter.class).addMember("value", "$S", s.getKey()).build());
             }
         });
 
@@ -460,6 +462,16 @@ public class Poet implements Emitter<TypeSpec> {
 
     public FieldSpec convert(Field field) {
         FieldSpec.Builder builder=FieldSpec.builder(convert(field.type), field.name);
+        field.annotation.forEach(annotation -> {   // T49 (H8): a field named by its JSON key; a map of the other members
+            if (annotation instanceof org.openprovenance.prov.template.compiler.past.annotations.JsonPropertyAnnotation p) {
+                builder.addAnnotation(AnnotationSpec.builder(com.fasterxml.jackson.annotation.JsonProperty.class).addMember("value", "$S", p.getKey()).build());
+            } else if (annotation instanceof org.openprovenance.prov.template.compiler.past.annotations.JsonRawValueAnnotation) {
+                builder.addAnnotation(com.fasterxml.jackson.annotation.JsonRawValue.class);
+            } else if (annotation instanceof org.openprovenance.prov.template.compiler.past.annotations.JsonAnyAnnotation) {
+                builder.addAnnotation(com.fasterxml.jackson.annotation.JsonAnySetter.class);
+                builder.addAnnotation(com.fasterxml.jackson.annotation.JsonAnyGetter.class);
+            }
+        });
         field.modifiers.forEach(builder::addModifiers);
         if (field.initialiser!=null) builder.initializer(convert(field.initialiser));
         field.comments.forEach(comment -> builder.addJavadoc(comment.format, comment.objects));
@@ -763,6 +775,8 @@ public class Poet implements Emitter<TypeSpec> {
                     case "String" ->  { return ClassName.get(String.class); }
                     case "Integer" ->  { return ClassName.get(Integer.class); }
                     case "Double" ->  { return ClassName.get(Double.class); }
+                    case "Decimal" ->  { return ClassName.get(java.math.BigDecimal.class); }   // T49 (H1)
+                    case "Date" ->  { return ClassName.get(java.time.LocalDate.class); }       // T49 (H1)
                     case "Long" ->  { return ClassName.get(Long.class); }
                     case "bool" ->  { return TypeName.get(boolean.class); }
                     case "Boolean" ->  { return ClassName.get(Boolean.class); }

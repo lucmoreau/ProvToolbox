@@ -351,6 +351,48 @@ public class ExternalTypeRegistry {
 
 
 
+        // T41 (finding of the first application, fixed at Luc's word: "(2) type checker noise: fix in T41"): the JSON text runtime that the typed beans and
+        // the flows call. Without its methods' types the checker took each result for an Object and logged "cannot assign Object to Map" for every map of other keys.
+        externalRegistry.forClass(ClassName.get(org.openprovenance.prov.template.compiler.common.Constants.JSON_TEXT_RUNTIME_CLASS,
+                        org.openprovenance.prov.template.compiler.common.Constants.JSON_TEXT_RUNTIME_PACKAGE))
+                .method("newObject", MAP_STRING_OBJECT)
+                .method("write", STRING, MAP_STRING_OBJECT)
+                .method("toText", STRING, OBJECT)
+                .method("text", STRING, OBJECT)
+                .method("read", MAP_STRING_OBJECT, STRING)
+                .method("parse", OBJECT, STRING)
+                .method("merge", MAP_STRING_OBJECT, MAP_STRING_OBJECT, MAP_STRING_OBJECT, STRING)
+                .method("others", MAP_STRING_OBJECT, MAP_STRING_OBJECT, STRING_ARRAY)
+                .method("getString", STRING, MAP_STRING_OBJECT, STRING)
+                .method("getJson", STRING, MAP_STRING_OBJECT, STRING)
+                .method("getBoolean", BOOLEAN, MAP_STRING_OBJECT, STRING)
+                .method("getLong", LONG, MAP_STRING_OBJECT, STRING)
+                .method("getInteger", INTEGER, MAP_STRING_OBJECT, STRING)
+                .method("getDouble", DOUBLE, MAP_STRING_OBJECT, STRING)
+                .method("getFloat", FLOAT, MAP_STRING_OBJECT, STRING)
+                // T49 (H1, H2, H3)
+                .method("getDecimal", ClassName.DECIMAL, MAP_STRING_OBJECT, STRING)
+                .method("decimal", STRING, ClassName.DECIMAL)
+                .method("getDate", ClassName.DATE, MAP_STRING_OBJECT, STRING)
+                .method("date", STRING, ClassName.DATE)
+                .method("getObject", MAP_STRING_OBJECT, MAP_STRING_OBJECT, STRING)
+                .method("getList", ParameterizedType.get(ClassName.LIST, OBJECT), MAP_STRING_OBJECT, STRING)
+                .method("element", MAP_STRING_OBJECT, OBJECT, STRING)
+                .method("newList", ParameterizedType.get(ClassName.LIST, OBJECT))
+                // T49 (H6): lists of scalars
+                .method("getStrings", ParameterizedType.get(ClassName.LIST, STRING), MAP_STRING_OBJECT, STRING)
+                .method("getLongs", ParameterizedType.get(ClassName.LIST, LONG), MAP_STRING_OBJECT, STRING)
+                .method("getIntegers", ParameterizedType.get(ClassName.LIST, INTEGER), MAP_STRING_OBJECT, STRING)
+                .method("getBooleans", ParameterizedType.get(ClassName.LIST, BOOLEAN), MAP_STRING_OBJECT, STRING)
+                .method("getDoubles", ParameterizedType.get(ClassName.LIST, DOUBLE), MAP_STRING_OBJECT, STRING)
+                .method("getFloats", ParameterizedType.get(ClassName.LIST, FLOAT), MAP_STRING_OBJECT, STRING)
+                .method("getDecimals", ParameterizedType.get(ClassName.LIST, ClassName.DECIMAL), MAP_STRING_OBJECT, STRING)
+                .method("getDates", ParameterizedType.get(ClassName.LIST, ClassName.DATE), MAP_STRING_OBJECT, STRING)
+                .method("decimals", ParameterizedType.get(ClassName.LIST, OBJECT), ParameterizedType.get(ClassName.LIST, ClassName.DECIMAL))
+                .method("dates", ParameterizedType.get(ClassName.LIST, OBJECT), ParameterizedType.get(ClassName.LIST, ClassName.DATE))
+                .method("same", _bool, OBJECT, OBJECT)
+                .register();
+
         return externalRegistry;
     }
     public static final ClassName CLASSNAME = ClassName.get( "ClassName", "past.lang");

@@ -3,7 +3,7 @@
     <parent>
         <groupId>org.openprovenance.prov</groupId>
         <artifactId>modules-services</artifactId>
-        <version>2.5.0</version>
+        <version>2.6.0</version>
     </parent>
 
     <artifactId>prov-service-security-pac</artifactId>
@@ -17,7 +17,7 @@
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-service-core</artifactId>
-            <version>2.5.0</version>
+            <version>2.6.0</version>
         </dependency>
 
         <dependency>
@@ -43,6 +43,12 @@
             <groupId>org.pac4j</groupId>
             <artifactId>pac4j-oidc</artifactId>
             <version>${pac4j.version}</version>
+        </dependency>
+        <!-- not used directly: overrides the version of pac4j-oidc, here and in all projects that depend on this module -->
+        <dependency>
+            <groupId>com.google.guava</groupId>
+            <artifactId>guava</artifactId>
+            <version>${guava.version}</version>
         </dependency>
         <dependency>
             <groupId>org.pac4j</groupId>

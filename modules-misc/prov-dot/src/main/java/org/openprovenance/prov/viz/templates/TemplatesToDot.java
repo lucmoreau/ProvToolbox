@@ -147,7 +147,8 @@ public class TemplatesToDot extends ProvToDot {
     }
 
     public void convertEntities(TemplateConnectionGraph g, PrintStream out, String title) {
-        convert(entitiesDocument(g), out, title);
+        // not this.convert: a subclass that chooses the style in convert would come back here, for ever
+        super.convert(entitiesDocument(g), out, title);
     }
 
     //////////////////////////////////////////////////////////////////////

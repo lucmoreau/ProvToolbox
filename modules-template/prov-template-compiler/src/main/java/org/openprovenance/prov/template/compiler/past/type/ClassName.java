@@ -17,6 +17,10 @@ public class ClassName extends TypeName {
     static public final ClassName FLOAT=ClassName.get("Float", "past.lang");
     static public final ClassName DOUBLE=ClassName.get("Double", "past.lang");
     static public final ClassName BOOLEAN=ClassName.get("Boolean", "past.lang");
+    /** T49 (H1): an xsd:decimal in-JSON value: java.math.BigDecimal in Java, text in the other languages. */
+    static public final ClassName DECIMAL=ClassName.get("Decimal", "past.lang");
+    /** T49 (H1): an xsd:date in-JSON value: java.time.LocalDate in Java, ISO 8601 text in the other languages. */
+    static public final ClassName DATE=ClassName.get("Date", "past.lang");
     public static final ClassName INTEGER = ClassName.get("Integer", "past.lang");
     public static final ClassName MAP = ClassName.get("Map", "past.util");
     public static final ClassName OPTIONAL = ClassName.get("Optional", "past.lang");

@@ -22,7 +22,12 @@ import java.util.Objects;
         "@input",
         "@output",
         "@sql.type",
-        "@sql.foreign"
+        "@sql.foreign",
+        "@inJson",
+        "@inJson.key",
+        "@performative",
+        "@record",
+        "@list"
 
 })
 public class AttributeDescriptor implements Descriptor {
@@ -49,6 +54,114 @@ public class AttributeDescriptor implements Descriptor {
 
     @JsonProperty("@unique")
     private boolean unique;
+
+    /** T36: the text variable (carrier) this value is encoded in, as a key of its JSON object. Never a bean field or a column. Experimental: may change without notice (T36, T41). */
+    @JsonProperty("@inJson")
+    private String inJson;
+    /** T36 (R2): the key in the carrier when it differs from the variable's name. Experimental: may change without notice (T36, T41). */
+    @JsonProperty("@inJson.key")
+    private String inJsonKey;
+
+    /** T36 part D (R12, R14): {@code "request"} or {@code "reply"}: whose content this value is. Absent: the service's own. Checked by {@link PerformativeChecker}. Experimental: may change without notice (T36, T41). */
+    @JsonProperty("@performative")
+    private String performative;
+
+    /** T49 (H3): for an in-JSON value of type {@code json}, the record type (declared in the catalogue's {@code records}) its content is. Experimental. */
+    @JsonProperty("@record")
+    private String record;
+    /** T49 (H3): with {@code @record}, the content is a list of such records. Experimental. */
+    @JsonProperty("@list")
+    private Boolean list;
+
+    /** T31: {@code true}, {@code false} or a transient method name, as declared in the bindings schema. */
+    @JsonProperty("@transient")
+    private Object transientDeclared;
+    /** T31: a pseudonym method name, as declared in the bindings schema. */
+    @JsonProperty("@pseudonym")
+    private String pseudonym;
+    /** T31: the annotation in effect once the application's policy is applied; set by the compiler, never serialised. */
+    @JsonIgnore
+    private EffectivePrivacy effectivePrivacy;
+
+    @JsonProperty("@performative")
+    public String getPerformative() {
+        return performative;
+    }
+
+    @JsonProperty("@performative")
+    public void setPerformative(String performative) {
+        this.performative = performative;
+    }
+
+    @JsonProperty("@record")
+    public String getRecord() {
+        return record;
+    }
+
+    @JsonProperty("@record")
+    public void setRecord(String record) {
+        this.record = record;
+    }
+
+    @JsonProperty("@list")
+    public Boolean getList() {
+        return list;
+    }
+
+    @JsonProperty("@list")
+    public void setList(Boolean list) {
+        this.list = list;
+    }
+
+    @JsonProperty("@inJson")
+    public String getInJson() {
+        return inJson;
+    }
+
+    @JsonProperty("@inJson")
+    public void setInJson(String inJson) {
+        this.inJson = inJson;
+    }
+
+    @JsonProperty("@inJson.key")
+    public String getInJsonKey() {
+        return inJsonKey;
+    }
+
+    @JsonProperty("@inJson.key")
+    public void setInJsonKey(String inJsonKey) {
+        this.inJsonKey = inJsonKey;
+    }
+
+    @JsonProperty("@transient")
+    public Object getTransient() {
+        return transientDeclared;
+    }
+
+    @JsonProperty("@transient")
+    public void setTransient(Object transientDeclared) {
+        this.transientDeclared = transientDeclared;
+    }
+
+    @JsonProperty("@pseudonym")
+    public String getPseudonym() {
+        return pseudonym;
+    }
+
+    @JsonProperty("@pseudonym")
+    public void setPseudonym(String pseudonym) {
+        this.pseudonym = pseudonym;
+    }
+
+    @JsonIgnore
+    public EffectivePrivacy getEffectivePrivacy() {
+        return effectivePrivacy;
+    }
+
+    @JsonIgnore
+    public void setEffectivePrivacy(EffectivePrivacy effectivePrivacy) {
+        this.effectivePrivacy = effectivePrivacy;
+    }
 
     @JsonProperty("@value")
     public String getValue() {
@@ -171,12 +284,12 @@ public class AttributeDescriptor implements Descriptor {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         AttributeDescriptor that = (AttributeDescriptor) o;
-        return Objects.equals(value, that.value) && Objects.equals(type, that.type) && Objects.equals(documentation, that.documentation) && Objects.equals(escape, that.escape) && Objects.equals(examplar, that.examplar) && input == that.input && output == that.output && Objects.equals(sqlType, that.sqlType) && Objects.equals(sqlForeign, that.sqlForeign);
+        return Objects.equals(value, that.value) && Objects.equals(type, that.type) && Objects.equals(documentation, that.documentation) && Objects.equals(escape, that.escape) && Objects.equals(examplar, that.examplar) && input == that.input && output == that.output && Objects.equals(sqlType, that.sqlType) && Objects.equals(sqlForeign, that.sqlForeign) && Objects.equals(inJson, that.inJson) && Objects.equals(inJsonKey, that.inJsonKey) && Objects.equals(performative, that.performative) && Objects.equals(record, that.record) && Objects.equals(list, that.list);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(value, type, documentation, escape, examplar, input, output, sqlType, sqlForeign);
+        return Objects.hash(value, type, documentation, escape, examplar, input, output, sqlType, sqlForeign, inJson, inJsonKey, performative, record, list);
     }
 
     @JsonIgnore

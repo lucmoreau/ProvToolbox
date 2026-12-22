@@ -5,7 +5,7 @@
 	<groupId>org.openprovenance.prov</groupId>
 	<artifactId>ProvToolbox</artifactId>
 	<name>ProvToolbox: JVM (Java and Scala) for W3C PROV</name>
-	<version>2.5.0</version>
+	<version>2.6.0</version>
 	<url>https://lucmoreau.github.io/ProvToolbox/</url>
 	<packaging>pom</packaging>
 	<description>Java toolbox to create and convert W3C PROV data model representations.</description>
@@ -14,7 +14,7 @@
 		<connection>scm:git:https://github.com/lucmoreau/ProvToolbox.git</connection>
 		<developerConnection>scm:git:https://github.com/lucmoreau/ProvToolbox.git</developerConnection>
 		<url>https://github.com/lucmoreau/ProvToolbox.git</url>
-		<tag>ProvToolbox-2.5.0</tag>
+		<tag>ProvToolbox-2.6.0</tag>
 	</scm>
 
 	<modules>
@@ -439,7 +439,9 @@
 		<jakarta.ws.rs.version>3.1.0</jakarta.ws.rs.version> <!-- 3.1.0 -->
 		<jakarta.xml.bind.version>4.0.0</jakarta.xml.bind.version>  <!-- 3.0.1 -->
 
-		<pac4j.version>5.7.9</pac4j.version> <!-- 5.7.8, 5.7.4, lombok? 6.0.2 -->
+		<pac4j.version>5.7.11</pac4j.version> <!-- 5.7.9 (CVE-2026-40458), 5.7.8, 5.7.4, lombok? 6.0.2 -->
+		<guava.version>33.7.2-jre</guava.version> <!-- used by pac4j-oidc only, see prov-service-security-pac; pac4j 5.7.11 brings 31.1-jre (CVE-2026-102554) -->
+		<checker.qual.version>3.5.0</checker.qual.version> <!-- the version of the postgresql driver -->
 
 		<swagger.version>3.0.0</swagger.version> <!-- Jackson 3 (swagger-core 2.2.x is Jackson 2); was 2.2.41 --> <!-- 2.2.15, 2.0.8 -->
 
@@ -461,10 +463,10 @@
 
 
 
-		<jackson.version>2.21.2</jackson.version><!--2.20.2, 2.19.4, 2.18.5, 2.17.1, 2.15.2, 2.14.2, 2.11.2, 2.9.9 -->
-		<jackson.annotation.version>2.22</jackson.annotation.version> <!-- 2.21, 2.20; shared by jackson 2 and 3, aligned with jackson-bom 3.x -->
+		<jackson.version>2.23.1</jackson.version><!--2.21.2, 2.20.2, 2.19.4, 2.18.5, 2.17.1, 2.15.2, 2.14.2, 2.11.2, 2.9.9 -->
+		<jackson.annotation.version>2.23</jackson.annotation.version> <!-- 2.22, 2.21, 2.20; shared by jackson 2 and 3, aligned with jackson-bom 3.x -->
 		<!-- Jackson 3 (tools.jackson), see docs/JACKSON3_MIGRATION.md. Jackson 2 (jackson.version) is only used by the Jackson 2 islands (pac4j, Spring Boot), via the Jackson 2 BOM -->
-		<jackson3.version>3.2.4</jackson3.version>
+		<jackson3.version>3.3.1</jackson3.version>
 		<json-schema-validator.version>3.0.8</json-schema-validator.version> <!-- networknt; 3.x = Jackson 3, 1.5.9 = Jackson 2 -->
 
 		<mongojack.version>6.0.0</mongojack.version> <!-- 6.x: Jackson 3, mongodb driver 5 (docs/JACKSON3_MIGRATION.md); 5.0.3, 4.11.1,4.0.3, 3.0.3, 2.10.1, 2.10.1, 2.10.0 -->  <!-- https://github.com/mongojack/mongojack/blob/master/MIGRATING.md -->

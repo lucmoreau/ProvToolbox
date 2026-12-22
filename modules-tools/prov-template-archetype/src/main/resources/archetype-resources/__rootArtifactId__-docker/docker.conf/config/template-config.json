@@ -4,5 +4,6 @@
     "sql.initializer": "/META-INF/resources/webjars/${templateLibraryArtifactId}/${templateLibraryVersion}/sql/prov-template-library${templateSubLibrary}.sql",
     "nlg.xplan.library": "${nlgXplanLibrary}",
     "nlg.xplan.selection": ${nlgXplanSelection},
-    "nlg.xplan.strategy": "${nlgXplanStrategy}"
+    "nlg.xplan.strategy": "${nlgXplanStrategy}",
+    "icons.folder.for.graphviz": "/opt/provtemplates/icons"
 }

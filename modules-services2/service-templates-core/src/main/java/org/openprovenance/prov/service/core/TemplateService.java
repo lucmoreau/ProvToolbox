@@ -25,6 +25,7 @@ import org.openprovenance.prov.model.Document;
 import org.openprovenance.prov.model.QualifiedName;
 import org.openprovenance.prov.model.interop.CatalogueDispatcherInterface;
 import org.openprovenance.prov.model.interop.PrincipalManager;
+import org.openprovenance.prov.service.core.dispatch.EnactorException;
 import org.openprovenance.prov.service.core.readers.*;
 import org.openprovenance.prov.service.security.pac.RoleAuthorizationGenerator;
 import org.openprovenance.prov.service.security.pac.SecurityConfiguration;
@@ -474,7 +475,7 @@ public class TemplateService {
         } catch (TemplateLogic.ReshapedResendException e) {
             activity.count(KIND_STATEMENTS_FAILED);
             return utils.composeResponseError(Response.Status.CONFLICT, e.getMessage(), e);
-        } catch (TemplateLogic.UnknownTemplateException e) {
+        } catch (TemplateLogic.UnknownTemplateException | EnactorException e) {
             activity.count(KIND_STATEMENTS_FAILED);
             return utils.composeResponseBadRequest(e.getMessage(), e);
         } catch (RuntimeException e) {

@@ -80,6 +80,10 @@ not share with the template sent.
 
 **Also 2026-12-22**: a missing value is now reported as "The variable file has no value, in a record of template plead_training" (it named neither). The answer is still an error 500, not 400.
 
+**Corrected 2026-12-22**: the paragraph above says that CSV submissions already looked up each record's template. They did not: all went to the template of the first one. Now each
+goes to its own; a composite takes as many of the records that follow as its header says, or, without a count, those that follow with one template. An unknown template, or a count that does not
+agree, is answered 400 and nothing is stored. *Checked*: `EnactCsvRecordsTest`, and a throwaway service.
+
 ---
 
 ### 🔴 T64: Text from a request could change an SQL query
@@ -241,6 +245,14 @@ so a record with a line break in a text has a red cross, as before.
 made before would then answer `check: false` without `check.unescaped` for its records with such a text, as if they had been changed: the service
 finds their former line with the catalogue's own converter. The service would have to be told which variables were `@escape` before. A client that
 wants the hash of its record takes the line from `rehash` (`csv`), as `ReceiptBook` does (T58).
+
+**Built 2026-12-22, the clients too** on the branch `claude/t50-generated-python-8deb06`, as there is no live deployment with an older store (Luc). The generated converters escape every text, a node's
+included, marked `@escape` or not. They call `CsvText.escape`, a small class that the compiler writes into each client in Java, Python and JavaScript
+(`org.openprovenance.prov.client`), so a client needs no other library for it. No CSV is generated in Rust. The service also took the quotes off each submitted CSV text twice, so that a text
+`"a,b"`, with its own quotes, was stored without them: fixed. *Checked*: `T60CsvEscapeTest` (the same lines from Java and Python, read back; the vectors of T33 in JavaScript and
+Python), the library's JavaScript client, and a throwaway service: texts with quotes, commas and line breaks, submitted in CSV, come back unchanged and `rehash` agrees.
+*Consequence*: with a library compiled again, `rehash` answers `check: false` without `check.unescaped` for such a text stored by 2.6.0 or before. *Unchanged*: a missing text and an empty one
+have the same line, being the same in the store.
 
 ---
 

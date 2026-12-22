@@ -1178,7 +1178,6 @@ public class CompilerCommon {
 
             final String newName = compilerUtil.generateNewNameForVariable(key);
             final ClassName clazz1 = compilerUtil.getPastTypeForDeclaredType(theVar, key);
-            final boolean isQualifiedName = theVar.get(key).get(0) instanceof NameDescriptor; //the_var.get(key).get(0).get("@id") != null;
 
             method.BODY(METHOD_CALL(VARIABLE(var), "append", CONSTANT(separator)));
 
@@ -1189,24 +1188,14 @@ public class CompilerCommon {
             }
 
             if (STRING.packge.equals(clazz1.packge) && STRING.simpleName.equals(clazz1.simpleName)) {
-                boolean doEscape=false;
-                if (!isQualifiedName) {
-                    doEscape = ((AttributeDescriptorList)theVar.get(key).get(0)).getItems().get(0).getEscape() !=null; //.the_var.get(key).get(0).get(0).get("@escape") != null;
-                    if (doEscape) {
-                        foundEscape=true;
-                    }
-                }
+                // T60: every text is escaped, marked @escape or not: two different records never have the same line
                 method.BODY(IF(BINARY_OP(VARIABLE(newName), EQ, Constant.getNull()))
-                                .ELSE(
-                                        (doEscape)?
-                                                METHOD_CALL(VARIABLE(var), "append",
-                                                        METHOD_CALL(get("StringEscapeUtils", "org.openprovenance.apache.commons.lang"), "escapeCsv", VARIABLE(newName))
-                                                )
-                                                :
-                                                METHOD_CALL(VARIABLE(var), "append", VARIABLE(newName)
-                                                )
-                                ));
-
+                                .ELSE(METHOD_CALL(VARIABLE(var), "append",
+                                        METHOD_CALL(get(CSV_TEXT, CLIENT_PACKAGE), "escape", VARIABLE(newName)))));
+                Descriptor marked=theVar.get(key).get(0);
+                if (marked instanceof AttributeDescriptorList && ((AttributeDescriptorList) marked).getItems().get(0).getEscape()!=null) {
+                    foundEscape=true; // its SQL calls StringEscapeUtils, which is in prov-model
+                }
 
             } else {
                 method.BODY(IF(BINARY_OP(VARIABLE(newName), EQ, Constant.getNull()))

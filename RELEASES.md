@@ -32,6 +32,8 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * service-templates-core: a JSON submission with records of several templates stores each under its own; all were stored as records of the first one's template, or refused with an error 500 (T65). An unknown template is answered 400, and nothing is stored
 * log2prov reads the logs of composite templates, as the provenance of their elements; the generated clients write a line break, instead of a backslash and an n, between the records of a composite in CSV (T26). Logs written by earlier clients are still read. Programs that split this CSV themselves on the literal `\n` must split on line breaks
 * template compiler: the schema of a catalogue checks each template, not the first one only, and its `@type`; it accepts `interfaces` in a simple template, and no longer requires `script`, `script_dir`, `jsweet`, `jsonschema` and `documentation` (T36). A catalogue with an error in a later template, valid until now, is refused by `validate-catalogue`
+* template compiler: the generated clients escape every text of a record in CSV, marked `@escape` or not, with a class `CsvText` written into each client, so that two different records never have the same line, nor the same hash (T60). A store of 2.6.0 or before used with a library compiled again: `rehash` answers `check: false` for its records whose texts have a comma, a double quote or a line break
+* service-templates-core: a CSV submission can have records of several templates; all went to the first one's (T65). A composite whose header gives another number of elements than those that follow is refused. A submitted text with quotes of its own keeps them (T60)
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

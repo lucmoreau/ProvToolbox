@@ -368,7 +368,7 @@ public class T31CasesTest extends TestCase {
                         || read(root + BUILDER).contains(", " + col + ",") || read(root + BUILDER).contains(", " + col + ")");
             case "log": {
                 String b = read(root + BUILDER);
-                return b.contains("sb.append(__" + var + ")") || b.contains("escapeCsv(__" + var + ")");
+                return b.contains("sb.append(__" + var + ")") || b.contains("CsvText.escape(__" + var + ")");
             }
             case "expansion": {
                 String l2p = read(root + L2P_BUILDER);

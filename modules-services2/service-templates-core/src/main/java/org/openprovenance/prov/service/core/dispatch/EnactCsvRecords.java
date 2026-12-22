@@ -5,10 +5,10 @@ import tools.jackson.databind.ObjectMapper;
 import org.apache.commons.csv.CSVRecord;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.openprovenance.apache.commons.lang.StringEscapeUtils;
 
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 public class EnactCsvRecords<T> {
@@ -27,47 +27,60 @@ public class EnactCsvRecords<T> {
         return processInternal(records, enactors, enactors_N, csvConverter4Outputs,csvConverter4OutputsComposite);
     }
 
+    /**
+     * Stores each record under its own template, the first column (T65). A composite is a header record, followed by the
+     * records of its elements: as many as its header says, or, if it does not say, those that follow with one template.
+     * @throws EnactorException before anything is stored, for an unknown template, or a composite without all its elements
+     */
     private List<Object> processInternal(Collection<CSVRecord> records, Map<String, Function<Object[],T>> enactors, Map<String, Function<List<Object[]>,T>> enactors_N, Map<String, Function<Object,String>> csvConverter4Outputs,Map<String, Function<Object, String>> csvConverter4OutputsComposite) {
-
-        List<Object> populatedRecords=new LinkedList<>();
-
-        CSVRecord record0=records.iterator().next();
-        int size0=record0.size();
-        Object[] args0=new Object[size0];
-        String method = populateRecordAndExtractMethod(record0, size0, args0);
-        Function<Object[],T> processor_1=enactors.get(method);
-        Function<List<Object[]>,T> processor_N=enactors_N.get(method);
-
-        // NOTE
-        // distinguish the processor for a single record (enactors.get(method)) from the processor for N (enactors_N.get(method)).
-        // Assumption: we receive a single record, or we receive multiple records of the same type
-        if (processor_N==null) {
-            if (processor_1!=null) {
-                Function<Object,Object> outputTransformer = (csvConverter4Outputs != null) ? csvConverter4Outputs.get(method)::apply : t -> t;
-                for (CSVRecord record : records) {
-                    int size = record.size();
-                    Object[] args = new Object[size];
-                    populateRecordAndExtractMethod(record, size, args);
-                    populatedRecords.add(outputTransformer.apply(processor_1.apply(args)));
-                }
+        List<Object[]> all = records.stream().map(EnactCsvRecords::arguments).collect(Collectors.toList());
+        List<Supplier<Object[]>> submission = new LinkedList<>();
+        for (int next = 0; next < all.size(); ) {
+            Object[] args = all.get(next);
+            String method = (String) args[0];
+            Function<List<Object[]>,T> processor_N = enactors_N.get(method);
+            Function<Object[],T> processor_1 = enactors.get(method);
+            if (processor_N != null) {
+                int end = endOfComposite(all, next, enactors_N.keySet());
+                List<Object[]> composite = new LinkedList<>(all.subList(next, end));
+                submission.add(() -> {
+                    Object result = processor_N.apply(composite);
+                    return csvConverter4OutputsComposite != null ? csvLines(csvConverter4OutputsComposite.get(method).apply(result)) : new Object[] { result };
+                });
+                next = end;
+            } else if (processor_1 != null) {
+                submission.add(() -> {
+                    Object result = processor_1.apply(args);
+                    return new Object[] { csvConverter4Outputs != null ? csvConverter4Outputs.get(method).apply(result) : result };
+                });
+                next++;
             } else {
-                throw new EnactorException("Unknown method " + method, method);
+                throw new EnactorException("no template " + method + " in this catalogue (the first column of a record)", method);
             }
-        } else {
-            Function<Object,Object[]> outputTransformer = (csvConverter4OutputsComposite != null) ?
-                    (o) -> csvLines(csvConverter4OutputsComposite.get(method).apply(o)) :
-                    t -> new Object[] { t };
-            List<Object[]> ll = records.stream().map(record -> {
-                int size = record.size();
-                Object[] args = new Object[size];
-                populateRecordAndExtractMethod(record, size, args);
-                return args;
-            }).collect(Collectors.toList());
-            Collections.addAll(populatedRecords, outputTransformer.apply(processor_N.apply(ll)));
-
         }
+        List<Object> results = new LinkedList<>();
+        for (Supplier<Object[]> one : submission) Collections.addAll(results, one.get());
+        return results;
+    }
 
-        return populatedRecords;
+    /** The position of the count of elements in the header of a composite: template, bean, count, type. */
+    private static final int COUNT = 2;
+
+    private static int endOfComposite(List<Object[]> all, int header, Set<String> composites) {
+        Object[] args = all.get(header);
+        int first = header + 1, end = first;
+        Integer count = null;
+        try {
+            if (args.length > COUNT && args[COUNT] != null) count = Integer.valueOf((String) args[COUNT]);
+        } catch (NumberFormatException e) {
+            throw new EnactorException("the count of elements of a " + args[0] + " is not a number: " + args[COUNT], (String) args[0]);
+        }
+        while (end < all.size() && (count == null || end < first + count)
+                && !composites.contains((String) all.get(end)[0]) && Objects.equals(all.get(end)[0], all.get(first)[0])) end++;
+        if (count != null && end != first + count) {
+            throw new EnactorException("a " + args[0] + " has " + (end - first) + " element(s), and its header says " + count, (String) args[0]);
+        }
+        return end;
     }
 
     /**
@@ -91,30 +104,13 @@ public class EnactCsvRecords<T> {
         return lines.toArray(new String[0]);
     }
 
-    private String populateRecordAndExtractMethod(CSVRecord record, int size, Object[] args) {
-        String method=null;
-        for (int i = 0; i< size; i++ ) {
-            String s = destringify(record.get(i));
-            //logger.info("i " + i + " s \"" + s + "\"");
-            if (i==0) {
-                method=s;
-            }
-            if (s==null || s.isEmpty()) {
-                args[i] = null;
-            } else {
-                args[i] = s;
-            }
+    /** The values of a record, as the parser gives them, which has taken the quotes off (T60); an empty one is a missing one. */
+    private static Object[] arguments(CSVRecord record) {
+        Object[] args = new Object[record.size()];
+        for (int i = 0; i < args.length; i++) {
+            String s = record.get(i);
+            args[i] = (s == null || s.isEmpty()) ? null : s;
         }
-        return method;
+        return args;
     }
-
-
-    public String destringify(String s) {
-        final String s1 = StringEscapeUtils.unescapeCsv(s);
-        //logger.debug("<<" + s1 + ">>");
-        return s1;
-    }
-
-
-
 }

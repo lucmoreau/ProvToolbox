@@ -21,6 +21,8 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T67 | What T53 left: `forms.html` and the template library still run JavaScript made by JSweet; the compiler's own JavaScript writes a float as `16`, not `16.0`; the library's JavaScript is checked by hand, not by a test. | ⬜ BACKLOG | Template compiler / JavaScript, Archetype | [T67 section](#-t67-what-t53-left-jsweet-numbers-and-a-test-of-the-librarys-javascript) |
+| T66 | The service for a one-template catalogue made with the plugin's goals stores a record but none of its relations (text identifiers written without quotes in SQL), and its Browser tab calls `search_records_for_<relation>`, which the catalogue's SQL does not define. | 🟡 MEDIUM | Service / SQL | [T66 section](#-t66-a-one-template-catalogues-service-stores-no-relations-and-its-browser-tab-fails) |
 | T65 | A JSON submission with records of several templates stores them all as records of the first one's template, or fails. | 🔴 HIGH | Service / Integrity | [T65 section](#-t65-a-json-submission-with-several-templates-stores-all-its-records-under-the-first-one) |
 | T64 | Text from a request (the relation of `live/...`, `template/.../last`, `templates/records`, and the user's name) went into SQL as it was, so a request could change the query. | 🔴 HIGH | Service / Security | [T64 section](#-t64-text-from-a-request-could-change-an-sql-query) |
 | T63 | Some classes generated in Python still cannot be imported or fail when used, and the generated JavaScript enactors use bare names; left open by T50. | ⬜ BACKLOG | Template compiler / Python, JavaScript | [T63 section](#-t63-what-t50-left-in-the-generated-python-and-javascript) |
@@ -35,7 +37,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 | T56 | Forward, the navigator starts from an input variable of a record: from `file_init` 1, which has outputs only, it draws one box, while `forward_traversal_star` from the same output finds eight connections. | 🟡 MEDIUM | Service / Navigator | [T56 section](#-t56-the-navigator-cannot-go-forward-from-a-records-output) |
 | T55 | `SecurityConfigFactory.build` sets `javax.net.ssl.keyStore`, `trustStore` and their passwords to a file on one development machine, with its password in the source, for every service with a security configuration. | 🔴 HIGH | Service / Security | [T55 section](#-t55-securityconfigfactory-sets-the-jvms-key-store-and-trust-store-to-a-path-and-password-of-one-machine) |
 | T54 | `CompilerScript.generateScript` uses `script_dir` and `script` without checking them, so a catalogue configuration without them fails with a NullPointerException. | ⬜ BACKLOG | Template compiler | [T54 section](#-t54-the-catalogue-compiler-throws-a-nullpointerexception-when-script-or-script_dir-is-missing) |
-| T53 | `forms.html` of the archetype loads `js/bundle.js` and `js/TemplateManager.js` from the catalogue's webjar and calls `new <logger.constructor>()`; a catalogue made with `compile-catalogue` and `prepare-webjar` has none of them, so the page fails with `org is not defined`. | 🟡 MEDIUM | Archetype / Catalogue | [T53 section](#-t53-the-archetypes-page-needs-javascript-that-a-custom-catalogue-does-not-provide) |
+| T53 | `forms.html` of the archetype needs JavaScript made by JSweet, which a catalogue made with `compile-catalogue` and `prepare-webjar` does not have (`org is not defined`); `form2.html` and the compiler's own JavaScript, built on the branch `claude/t53-past-javascript-9595a1`, to be merged. | 🟡 MEDIUM | Archetype / Catalogue | [T53 section](#-t53-the-archetypes-page-needs-javascript-that-a-custom-catalogue-does-not-provide) |
 | T52 | With a catalogue whose templates have no input-output connections (one template, for instance), the service writes `INSERT INTO backward_dispatch ... VALUES` with no rows, and fails at start with a syntax error. | 🟡 MEDIUM | Service / SQL | [T52 section](#-t52-the-service-fails-to-start-when-the-catalogue-has-no-dispatch-rows) |
 | T51 | `IndexedDocument.add` compares a new relation with every relation already indexed on the same entity, activity or agent, one by one with `equals`, so `provconvert -log2prov` takes 1.3 s for 1,000 runs and over 70 s for 10,000. | 🟡 MEDIUM | Core / prov-model | [T51 section](#-t51-indexeddocumentadd-takes-time-quadratic-in-the-number-of-relations-that-share-a-node) |
 | T49 | Structured values in the flow approach: `xsd:decimal`, `xsd:date` as a date, records declared once in the catalogue, and a record or a list of records as an in-JSON value, typed in the typed bean, the request and the reply. | 🟡 MEDIUM | Template compiler / Flow | [T49 section](#-t49-structured-values-decimals-dates-records-and-lists) |
@@ -101,6 +103,54 @@ and is not on Maven Central yet.
 name the user, bearer tokens, refusals.
 
 **Not done.** GitHub itself (it needs an account).
+
+---
+
+### ⬜ T67: What T53 left: JSweet, numbers, and a test of the library's JavaScript
+
+**Priority**: ⬜ BACKLOG (not yet ruled).  **Category**: Template compiler / JavaScript, Archetype.  **Filed 2026-12-22**, by T53.
+
+1. **JSweet is still used.** `forms.html` loads j4ts's `bundle.js` and the catalogue's `js/bundle.js` (JSweet); the template library
+   makes them in its own build, and its configurations (`tp_ptm.json`, `tp_plead.json`, `tp_pg.json`) set no `javascript_dir`.
+   `form2.html` runs on the compiler's own JavaScript instead. Once the library sets `javascript_dir` and puts `past-bundle.js` in
+   its webjar, `forms.html` can become `form2.html`, and JSweet (`jsweet`, `pom-jsweet.xml`, T34) can go.
+2. **Floats.** A JavaScript number has no `.0`: for the library's `plead_validating`, Java writes `score_value` as `16.0` in the
+   CSV and the SQL, the JavaScript as `16`. The service reads both; a hash of the CSV line (T60) would differ.
+3. **A test of the library's JavaScript.** T53 generated the library's three catalogues with `javascript_dir` (226 modules), loaded
+   every module in node (with `require` and with `past-bundle.js`), and compared a page-like driver with the Java beans: the same
+   output but for (2). That check is by hand, from the templates the library builds; `T53JavaScriptTest` covers the compiler's
+   test catalogues only.
+
+**Fix (proposed).** (1) `javascript_dir` and a `<js>` directory in the library's build, then `forms.html` from `form2.html`, then
+JSweet removed. (2) The converters write a float through a helper that keeps `.0`, from the variable's type. (3) A test in
+`prov-template-library` that runs the generated JavaScript under node, as `T53JavaScriptTest` does.
+
+**DoD.** No JSweet in the build; the CSV of a float is the same in Java and JavaScript; a test of the library's JavaScript.
+
+---
+
+### 🟡 T66: A one-template catalogue's service stores no relations, and its Browser tab fails
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / SQL.  **Filed 2026-12-22**, by T53.
+
+Seen with the service that the archetype generates for the plotting catalogue of the blog post "Build and share your own template
+catalogue" (one template, `org.example.Plotting`, built with `execute-ttf`, `compile-catalogue` and `prepare-webjar`; T52 worked
+around), while trying `form2.html` (T53):
+
+1. A submission is stored (its record and ids come back), but the insertion of its relations fails: the service writes
+   `__PROV_ASSOCIATION (...) VALUES (run1,'',alice,'',script1,'','org.example.Plotting',1,'assoc')`, the text identifiers without
+   quotes, and PostgreSQL answers `column "run1" does not exist` (also for the usages). The template's identifiers are texts, not
+   numbers.
+2. The Browser tab calls `search_records_for_generation(...)` (or `..._activity`, the field's default), which the catalogue's SQL
+   (`prov-template-library-plotting.sql`) does not define: `function ... does not exist`, a 500.
+3. In the Navigator, the SVG of a record fills the cells of its properties (`made`, `used_curve`) with `#000000`, so they are black.
+4. The documentation asks for `/css/provtemplate.css` at the root (404), and the drawing of the template is a broken image.
+
+**Fix (proposed).** (1) Quote, or bind, the values of the relations' insertion. (2) Generate the search functions for each base
+relation of a catalogue, or have the page offer only the relations that have one. (3, 4) To be looked into.
+
+**DoD.** For that catalogue: the relations of a submission are stored, the Browser tab lists the records, the Navigator's cells
+are readable.
 
 ---
 
@@ -174,6 +224,7 @@ module and looking for names that are defined nowhere:
 4. **JavaScript**: the enactors have the fault that T50 corrected in Python: a field used without `this` is a bare name
    (`realiser.generic_enact(...)` in `BeanEnactor2`), and the constructor of `BeanEnactor2Composite` calls `super()`, then
    `super_(realiser, checker)`, which is defined nowhere. Seen in a catalogue generated by 2.5.0; T50 did not change this emitter.
+   **Done by T53** (branch `claude/t53-past-javascript-9595a1`): the enactors run in node, as the rest of the JavaScript.
 
 **Fix (proposed).** (1) Do not generate these classes in Python, as T50 did for `sql/access_control`, unless a client needs one.
 (2) The constructor of T50's `BeanCompleter3`. (3) In `past/emitter/Python.java`: capture the variables of an anonymous class, write
@@ -457,6 +508,40 @@ or puts the result in the webjar. The template library does this in its own buil
 
 **DoD.** The archetype's service for a catalogue built only with the plugin's goals shows its page, Composer and Navigator
 included; documented in the archetype.
+
+**Done (2026-12-22, branch `claude/t53-past-javascript-9595a1`, to be merged).** The second way, without JSweet: a page that runs the
+JavaScript the compiler writes itself, through PAST (`past/emitter/JavaScript.java`), in `javascript_dir`.
+
+- *How the JavaScript is made.* `SpecificationFile` calls the JavaScript generator of each class into `javascript_dir`
+  (resolved against `outputBaseDir`); nothing set it before, and much of it could not run. With T50's rules for Python: a field
+  or method of the class lineage used without `this` is `this.` (or the class's, when static); an override takes the name of the
+  method it overrides; super calls take the overload's name; a call of a functional object of a generated class is a method call;
+  `String.valueOf`/`concat`, `Integer.valueOf`... and `instanceof String`/`Number`/`Boolean` are JavaScript's; a constructor
+  stands for its overloads with default arguments (`DefaultArgumentJavascript`), or an overload becomes a method; the super
+  constructor call comes first; the Logger's static initialisers are lazy getters, and the Logger is required where it is used,
+  which breaks the cycle. `QueryInvoker2`, `BeanCompleter3`, the Logger and its interfaces, the template builders and the
+  configurators now have JavaScript; `EnactorImplementation4` has none, as in Python.
+- *What runs it.* `ConfigProcessor` writes, with it, a runtime (`past/util/List.js`, `Map.js`, `StringBuilder.js`,
+  `past/lang/AtomicInteger.js`, `past/exception/*.js`), `TemplateManager.js`, and `past-bundle.js`: every module, defined for a
+  browser with `pastDefine`, and `pastRequire` (`JavaScriptBundle`). In node, the modules are CommonJS (`NODE_PATH`).
+- *How it reaches the webjar.* Nothing new in the plugin: the catalogue's configuration sets `"javascript_dir": "target/<name>-js"`,
+  and `prepare-webjar` copies it with `<js><js><directory>${project.build.directory}/<name>-js</directory></js></js>` under `js/`.
+- *`form2.html`*, next to `forms.html` (unchanged) in the archetype's service: it loads `js/past-bundle.js` instead of j4ts's
+  `bundle.js` and `js/bundle.js`, makes the Logger with `pastRequire`, and gives `TemplateManager.js` the runtime's `List` for
+  `java.util.ArrayList`. Protected as `forms.html` in the secured modes; documented in the Docker README of the archetype.
+- *Tests.* `T53JavaScriptTest` runs the JavaScript of three test catalogues under node, with `require` and with the bundle, and
+  compares with the Java beans: the enactors (one and two templates), the composite and its queries, every module loads (no
+  access control), what the page does (builders, CSV, SQL, `record2bean`, the Logger, a composite), and the runtime. The golden
+  `RepriceFlow.js` of `T36FlowCompatTest` changed (it now requires its exception). By hand: the library's three catalogues
+  (226 modules) give the Java output but for floats (T67).
+- *In a browser.* A service from the branch's archetype for the blog's plotting catalogue, built with the plugin's goals only (T52
+  worked around in a scratch copy, as fixed on `claude/t50-generated-python-8deb06`): `forms.html` stops with `org is not defined`;
+  `form2.html` shows its menus, Composer makes the CSV and JSON of a record, submits both, and rebuilds the bean from the CSV the
+  service returns; Documentation shows the template; Navigator draws a record. No JavaScript error.
+
+**Left.** The service's own faults seen on the way, T66 (relations not stored, Browser tab, black cells); JSweet, floats and a
+test of the library's JavaScript, T67. Not tried: the Slicer, Querier and Instantiater tabs past their menus (one template has
+no path to slice), and a composite in the browser (in node only).
 
 ---
 

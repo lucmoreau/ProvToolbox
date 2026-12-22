@@ -79,6 +79,19 @@ public class T53JavaScriptTest extends TestCase {
                 output.contains("composite t50.MakingComposite 2 number t50.Making 2\n  element p1 21 number 23\n"));
     }
 
+    /**
+     * A number of a record, whatever its kind: JSON gives 16, an Integer, for a double, which the generated Java cast to
+     * Double (a ClassCastException in the service); a text from a CSV; a Long. The Python reads it with float() and int().
+     */
+    public void testNumbers() throws Exception {
+        String output = check("number", read(RES + "NumberMain.java"), "NumberMain", "", "number.js", RES + "templates/");
+        assertEquals("m1 score true false count true\nm2 score false true count true\nm3 score true false count true\n"
+                + "m4 score true false count true\nm5 score null count null\n", output);
+        String python = Files.readString(Path.of(OUT + "number/python/org/example/t53/measuring/client/integrator/MeasuringIntegratorBuilder.py"));
+        assertTrue("the Python reads a number with float() and int():\n" + python,
+                python.contains("float(record[2])") && python.contains("int(record[3])"));
+    }
+
     /** The runtime's collections, StringBuilder, AtomicInteger and exceptions. */
     public void testRuntime() throws Exception {
         Path js = Path.of(OUT + "runtime");
@@ -97,11 +110,15 @@ public class T53JavaScriptTest extends TestCase {
      * they print the same, and returns what the Java prints.
      */
     String check(String catalogue, String javaDriver, String mainClass, String jsDefinitions, String jsDriver) throws Exception {
+        return check(catalogue, javaDriver, mainClass, jsDefinitions, jsDriver, TEMPLATES);
+    }
+
+    String check(String catalogue, String javaDriver, String mainClass, String jsDefinitions, String jsDriver, String templates) throws Exception {
         File dir = new File(OUT + catalogue);
         FileUtils.deleteDirectory(dir);
         String all = T32Log2ProvTest.join(System.getProperty("jdk.module.path"), System.getProperty("java.class.path"));
         // in a child JVM: a generation leaves state in the JVM that could disturb the other tests (see T32)
-        String generation = T32Log2ProvTest.java(List.of("-cp", all, ConfigProcessor.class.getName(), RES + catalogue + ".json", ".", ".", ".", TEMPLATES));
+        String generation = T32Log2ProvTest.java(List.of("-cp", all, ConfigProcessor.class.getName(), RES + catalogue + ".json", ".", ".", ".", templates));
         String java = dir + "/java/" + catalogue + "/" + catalogue + "_cli/src/main/java";
         assertTrue("the catalogue was generated:\n" + generation, new File(java).isDirectory());
         Path js = Path.of(OUT + catalogue + "/js");
@@ -124,7 +141,8 @@ public class T53JavaScriptTest extends TestCase {
         args.add(main.toString());
         JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
-        assertEquals("the generated Java compiles:\n" + err, 0, javac.run(null, null, err, args.toArray(new String[0])));
+        int compiled = javac.run(null, err, err, args.toArray(new String[0]));
+        assertEquals("the generated Java compiles:\n" + err, 0, compiled);
         return T32Log2ProvTest.java(List.of("-cp", T32Log2ProvTest.join(classes.getPath(), classPath), mainClass));
     }
 

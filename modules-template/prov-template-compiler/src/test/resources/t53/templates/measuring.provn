@@ -1,0 +1,11 @@
+document
+ prefix var <http://openprovenance.org/var#>
+ prefix vargen <http://openprovenance.org/vargen#>
+ prefix ex <http://example.org/>
+
+ bundle vargen:b
+  entity(var:result)
+  activity(var:measuring, -, -, [ex:score='var:score', ex:count='var:count'])
+  wasGeneratedBy(var:result, var:measuring, -)
+ endBundle
+endDocument

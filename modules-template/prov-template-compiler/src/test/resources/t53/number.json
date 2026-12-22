@@ -1,0 +1,26 @@
+{
+  "group": "org.example",
+  "name": "number",
+  "destination": "target/t53/number/java",
+  "description": "T53: a number of a record, whatever its kind",
+  "version": "0.1.0",
+  "root_package": "org.example.t53.catalogue",
+  "jsweet": false,
+  "script": "t50_run",
+  "script_dir": "target/t53/number/bin",
+  "javascript_dir": "target/t53/number/js",
+  "python_dir": "target/t53/number/python",
+  "jsonschema": "schema.json",
+  "documentation": "doc.html",
+  "integrator": true,
+  "templates": [
+    {
+      "@type": "simple",
+      "fullyQualifiedName": "t53.Measuring",
+      "name": "measuring",
+      "package": "org.example.t53.measuring",
+      "template": "t53.measuring",
+      "cbindings": "src/test/resources/t53/templates/measuring.json"
+    }
+  ]
+}

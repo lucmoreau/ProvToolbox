@@ -1173,6 +1173,10 @@ public class JavaScript implements Emitter<StringBuilder> {
 
             case OBJECT_METHOD_CALL -> {
                 assert mc.object != null;
+                String numberValue = numberValue(mc);
+                if (numberValue != null) {
+                    return numberValue;
+                }
                 String convertedObject = convert(mc.object);
                 // T53: Java's String.replace replaces each occurrence; JavaScript's, the first only (and reads $ in the text)
                 if ("replace".equals(mc.methodName) && isString(mc.object.inferredType) && mc.arguments != null && mc.arguments.size() == 2) {
@@ -1641,6 +1645,22 @@ public class JavaScript implements Emitter<StringBuilder> {
             }
         }
         return null;
+    }
+
+    /**
+     * T53: ((Number) x).doubleValue(), floatValue(), intValue() and longValue(), with which the compiler reads a number of a
+     * record whatever its kind (16 for a float, from JSON): a JavaScript number, truncated for an integer; null otherwise.
+     */
+    private String numberValue(MethodCall mc) {
+        if (!(mc.object instanceof CastExpression) || (mc.arguments != null && !mc.arguments.isEmpty())) return null;
+        TypeName target = ((CastExpression) mc.object).targetType;
+        if (!(target instanceof ClassName) || !"Number".equals(((ClassName) target).simpleName)) return null;
+        String value = "Number(" + convert(((CastExpression) mc.object).expression) + ")";
+        switch (mc.methodName) {
+            case "doubleValue", "floatValue" -> { return value; }
+            case "intValue", "longValue" -> { return "Math.trunc(" + value + ")"; }
+            default -> { return null; }
+        }
     }
 
     private static boolean isString(TypeName type) {

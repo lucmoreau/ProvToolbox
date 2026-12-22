@@ -330,7 +330,7 @@
                         <div>
                             <span class="me-2 small">Icons:</span>
                             <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" id="toggle-icons" onchange="icons_enabled = this.checked ? true : false">
+                                <input class="form-check-input" type="checkbox" id="toggle-icons" onchange="icons_enabled = this.checked ? true : false; redrawWithIcons('navigator_div', submitNavigate)">
                             </div>
                         </div>
                         <div class="d-flex align-items-center mt-2 mb-0">
@@ -501,7 +501,7 @@
                         <div>
                             <span class="me-2 small">Icons:</span>
                             <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" id="toggle-slicer-icons" onchange="slicer_icons_enabled = this.checked ? true : false">
+                                <input class="form-check-input" type="checkbox" id="toggle-slicer-icons" onchange="slicer_icons_enabled = this.checked ? true : false; redrawWithIcons('slicer_div', submitSlice)">
                             </div>
                         </div>
                         <p></p>
@@ -1081,6 +1081,11 @@
     var icons_enabled=false;
     var navigate_forward=false;
     var slicer_icons_enabled=false;
+
+    /** The Icons switch of a pane redraws the graph it shows, if any: the switch is read when a graph is drawn. */
+    function redrawWithIcons(div, submit) {
+        if (document.querySelector('${symbol_pound}' + div + ' svg')) submit('${symbol_pound}' + div);
+    }
     var slicer_all_paths=true;
 
     /* Functions to show/hide the Explanation title */

@@ -1063,7 +1063,7 @@ public class CompilerCommon {
                     ifexpression
                             .ELSE(IF_(INSTANCE_OF(ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count)), STRING))
                                     .THEN(converter2.apply(List.of(CAST(STRING, ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count))))))
-                                    .ELSE(CAST(declaredJavaType2, ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count)))));
+                                    .ELSE(compilerUtil.fromRecordValue(declaredJavaType, declaredJavaType2, ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count)))));
                 } else {
                     ifexpression
                             .ELSE( METHOD_CALL(jsonSqlConverter, List.of(ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count)))));
@@ -2038,7 +2038,7 @@ public class CompilerCommon {
                                             .THEN(Constant.getNull())
                                             .ELSE(IF_(INSTANCE_OF(ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count)), STRING))
                                                     .THEN(converter.apply(List.of(CAST(STRING, ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count))))))
-                                                    .ELSE(CAST(declaredJavaType2, ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count)))))));
+                                                    .ELSE(compilerUtil.fromRecordValue(declaredJavaType, declaredJavaType2, ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count)))))));
 
                 }
             }
@@ -2137,7 +2137,7 @@ public class CompilerCommon {
                                             IFEXPRESSION(
                                                     INSTANCE_OF(ARRAY_ACCESSOR(VARIABLE("record"),CONSTANT(count)),STRING),
                                                     converter.apply(List.of(CAST(STRING,ARRAY_ACCESSOR(VARIABLE("record"),CONSTANT(count))))),
-                                                    CAST(declaredJavaType2,ARRAY_ACCESSOR(VARIABLE("record"),CONSTANT(count)))))));
+                                                    compilerUtil.fromRecordValue(declaredJavaType, declaredJavaType2, ARRAY_ACCESSOR(VARIABLE("record"),CONSTANT(count)))))));
 
                 }
             }

@@ -3,6 +3,7 @@ package org.openprovenance.prov.service.core;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
@@ -24,7 +25,9 @@ import org.openprovenance.prov.template.log2prov.FileBuilder;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -40,6 +43,12 @@ public class TemplateLogic {
     public static final String HTTP_HEADER_CONTENT_PROV_HASH = "PROV-Hash";
     public static final String HTTP_HEADER_LOCATION = "Location";
     public static final String HTTP_HEADER_ACCEPT_PROV_HASH = "Accept-PROV-hash";
+    /** Asks for the signed receipt of each record; the value lists the algorithms accepted ({@code Ed25519}). */
+    public static final String HTTP_HEADER_ACCEPT_PROV_SIGNATURE = "Accept-PROV-Signature";
+    /** The signed receipt of a record (see {@link ReceiptSigner}); one header per record, in the order of the records. */
+    public static final String HTTP_HEADER_CONTENT_PROV_SIGNATURE = "PROV-Signature";
+    /** Instead of the hashes and signatures of a submission whose records are too many for headers: their number. */
+    public static final String HTTP_HEADER_PROV_RECEIPTS_OMITTED = "PROV-Receipts-Omitted";
     public static final String HTTP_HEADER_ACCEPT_PROV_EXPLANATION = "Accept-PROV-explanation";
     public static final String HTTP_HEADER_IDEMPOTENCY_KEY = "Idempotency-Key";
     static Logger logger = LogManager.getLogger(TemplateLogic.class);
@@ -57,6 +66,8 @@ public class TemplateLogic {
     private final Map<String, String> shortNames;
     private final Map<String, String> semanticType;
     private final String nlgXplanStrategy;
+    /** Signs the receipts of the records submitted; null if this service does not. */
+    private ReceiptSigner receiptSigner;
 
     /** Thread-scoped Idempotency-Key set by the service per request; the
      *  duplicate-recovery path below consults it. State is a static
@@ -79,6 +90,10 @@ public class TemplateLogic {
         this.shortNames=shortNames;
         this.semanticType=templateDispatcher.getSemanticType();
         this.nlgXplanStrategy = nlgXplanStrategy;
+    }
+
+    public void setReceiptSigner(ReceiptSigner receiptSigner) {
+        this.receiptSigner = receiptSigner;
     }
 
     public List<Object> processIncomingJson(List<Map<String, Object>> entries, String acceptHeader) {
@@ -119,10 +134,10 @@ public class TemplateLogic {
                 }
                 Function<List<Object[]>,?> compositeEnactor = compositeEnactorConverters.get(isA);
                 if (acceptHeader.equals(APPLICATION_VND_KCL_PROV_TEMPLATE_JSON)) {
-                    recordsResult.add(enactWithDuplicateRecovery(() -> templateQuery.inTransaction(() -> compositeEnactor.apply(objects)), objects.size() - 1));
+                    recordsResult.add(SubmissionReceipts.ofOneRecord(() -> enactWithDuplicateRecovery(() -> templateQuery.inTransaction(() -> compositeEnactor.apply(objects)), objects.size() - 1)));
                 } else {
                     // csv here
-                    String csvLines = csv_processor_Composite.apply(templateQuery.inTransaction(() -> compositeEnactor.apply(objects)));
+                    String csvLines = csv_processor_Composite.apply(SubmissionReceipts.ofOneRecord(() -> templateQuery.inTransaction(() -> compositeEnactor.apply(objects))));
                     logger.info(csvLines);
                     Collections.addAll(recordsResult, csvLines.split("\\\\n"));
                 }
@@ -156,9 +171,11 @@ public class TemplateLogic {
         if (submissionKey == null) {
             return enactment.get();
         }
+        int receipts = SubmissionReceipts.size();
         try {
             return enactment.get();
         } catch (RuntimeException e) {
+            SubmissionReceipts.rollback(receipts);
             if (!isSubmissionKeyConflict(e)) {
                 throw e;
             }
@@ -176,6 +193,7 @@ public class TemplateLogic {
             }
             logger.info("duplicate submission for key '" + submissionKey
                     + "' — replaying the original response");
+            replayReceipt(original);
             return original;
         }
     }
@@ -227,7 +245,7 @@ public class TemplateLogic {
         Map<String, Function<Object,String>> csvConverter4Outputs= templateDispatcher.getCsvConverter4Outputs();
         Map<String, Function<Object,String>> csvConverter4OutputsComposite= templateDispatcher.getCsvConverter4OutputsComposite();
 
-        Map<String, Function<List<Object[]>,Object>> compositeEnactors2= compositeEnactors.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> (Function<List<Object[]>,Object>) e.getValue()));
+        Map<String, Function<List<Object[]>,Object>> compositeEnactors2= compositeEnactors.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> records -> SubmissionReceipts.ofOneRecord(() -> e.getValue().apply(records))));
         return switch (acceptHeader) {
             case MEDIA_TEXT_CSV ->
                     enactCsvRecords.process(collection, enactors2, compositeEnactors2, csvConverter4Outputs, csvConverter4OutputsComposite);
@@ -336,29 +354,69 @@ public class TemplateLogic {
         logger.debug("PROV_API " + provAPI);
         logger.debug("records " + records.size() + " " + records.stream().map(Arrays::toString).collect(Collectors.joining(",")));
         if (!records.isEmpty()) {
+            Map<String, String> hash;
             if (records.size()>1) {
-                Map<String, String> hash = templateQuery.computeHash(templateFullyQualifiedName, id, records);
-                templateQuery.updateHash(shortNames.get(templateFullyQualifiedName), id, hash, principal);
-                logger.debug("update hash for " + id + " " + templateFullyQualifiedName + ": " + hash);
-                headerInfo.get().put(HTTP_HEADER_CONTENT_PROV_HASH, getContentProvHash(hash));
+                hash = templateQuery.computeHash(templateFullyQualifiedName, id, records);
             } else {
                 Object[] record = records.get(0);
-                Map<String, String> hash = templateQuery.computeHash(templateFullyQualifiedName, id, record);
+                hash = templateQuery.computeHash(templateFullyQualifiedName, id, record);
                 templateQuery.getRelationMapping().mapGraphToRelations(templateFullyQualifiedName,id,record);
-                templateQuery.updateHash(shortNames.get(templateFullyQualifiedName), id, hash, principal);
-                logger.debug("update hash for " + id + " " + templateFullyQualifiedName + ": " + hash);
-                headerInfo.get().put(HTTP_HEADER_CONTENT_PROV_HASH,getContentProvHash(hash));
             }
-            headerInfo.get().put(HTTP_HEADER_LOCATION,provAPI + "/template/" + templateFullyQualifiedName + "/" + id);
-
+            String location = location(templateFullyQualifiedName, id);
+            String signature = (receiptSigner == null) ? null
+                    : receiptSigner.sign(location, UNKNOWN_PRINCIPAL.equals(principal) ? null : principal, hash.get(TemplateQuery.SHA_3_512), Instant.now());
+            templateQuery.updateHash(shortNames.get(templateFullyQualifiedName), id, hash, signature, principal);
+            logger.debug("update hash for " + id + " " + templateFullyQualifiedName + ": " + hash);
+            SubmissionReceipts.add(new SubmissionReceipts.Receipt(templateQuery.makeHashRecord(hash), signature, location));
         }
         return null;
     }
-    Base64.Encoder encoder = Base64.getEncoder();
 
-    private String getContentProvHash(Map<String, String> hash) {
-        return encoder.encodeToString(templateQuery.makeHashRecord(hash).getBytes());
+    private static String location(String templateFullyQualifiedName, int id) {
+        return provAPI + "/template/" + templateFullyQualifiedName + "/" + id;
     }
+
+    /** A repeated submission gets the receipt that the store kept for the first one, if it is the same user's. */
+    private void replayReceipt(Map<String, Object> original) {
+        if (!(original.get(IS_A) instanceof String template) || !(original.get("ID") instanceof Integer id)) return;
+        String principal = principalManager.getPrincipal();
+        Map<String, String> hash = templateQuery.retrieveHash(template, id, principal);
+        if (hash.isEmpty()) return;
+        String signature = (receiptSigner == null) ? null : templateQuery.retrieveSignature(template, id, principal);
+        SubmissionReceipts.add(new SubmissionReceipts.Receipt(templateQuery.makeHashRecord(hash), signature, location(template, id)));
+    }
+
+    /** Tomcat refuses a response whose headers take more than 8 KB in all, by default. */
+    static final int MAX_RECEIPT_HEADERS = 6 * 1024;
+
+    /**
+     * Adds the receipts of a submission to its response: the location of its (last) record, and, if the client asked for
+     * them, the hash and the signature of each record, in the order of the records. When they are too many for headers,
+     * none is given but their number: the client gets them at {@code /hash} and {@code /signature}.
+     */
+    static Response.ResponseBuilder addReceipts(Response.ResponseBuilder response, List<SubmissionReceipts.Receipt> receipts,
+                                                String acceptHash, String acceptSignature) {
+        if (receipts.isEmpty()) return response;
+        response.location(URI.create(receipts.get(receipts.size() - 1).location()));
+        List<String> hashes = (acceptHash == null) ? List.of()
+                : receipts.stream().map(r -> encoder.encodeToString(r.hash().getBytes(StandardCharsets.UTF_8))).toList();
+        List<String> signatures = !acceptsSignature(acceptSignature) ? List.of()
+                : receipts.stream().map(SubmissionReceipts.Receipt::signature).filter(Objects::nonNull).toList();
+        int size = hashes.stream().mapToInt(h -> h.length() + HTTP_HEADER_CONTENT_PROV_HASH.length() + 4).sum()
+                + signatures.stream().mapToInt(s -> s.length() + HTTP_HEADER_CONTENT_PROV_SIGNATURE.length() + 4).sum();
+        if (size > MAX_RECEIPT_HEADERS) return response.header(HTTP_HEADER_PROV_RECEIPTS_OMITTED, receipts.size());
+        hashes.forEach(h -> response.header(HTTP_HEADER_CONTENT_PROV_HASH, h));
+        // all of them or none, so that the n-th signature is always that of the n-th record
+        if (signatures.size() == receipts.size()) signatures.forEach(s -> response.header(HTTP_HEADER_CONTENT_PROV_SIGNATURE, s));
+        return response;
+    }
+
+    private static boolean acceptsSignature(String accept) {
+        return accept != null && Arrays.stream(accept.split(",")).map(String::trim)
+                .anyMatch(a -> a.equals("*") || a.equalsIgnoreCase(ReceiptSigner.ALGORITHM));
+    }
+
+    private static final Base64.Encoder encoder = Base64.getEncoder();
 
     final ProvFactory pFactoryS = org.openprovenance.prov.scala.immutable.ProvFactory.pf();
     final XFactory factory = new XFactory();

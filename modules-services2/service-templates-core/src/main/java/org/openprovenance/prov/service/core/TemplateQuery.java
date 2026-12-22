@@ -3859,12 +3859,12 @@ public class TemplateQuery {
 
         StringBuilder sb=new StringBuilder();
         sb.append(id).append(",");
-        Function<Object[], String> fun = templateDispatcher.getCsvConverter().get((String) record[0]);
-        if (fun==null) {
+        String line = RecordCsv.line(templateDispatcher.getCsvConverter(), record);
+        if (line==null) {
             logger.warn("no csv converter for template " + template);
             sb.append("no csv converter");
         } else {
-            sb.append(fun.apply(record));
+            sb.append(line);
         }
 
         String csv = sb.toString();
@@ -3873,6 +3873,12 @@ public class TemplateQuery {
         map.put(SHA_3_512, hash2);
         map.put("csv", csv);
         return map;
+    }
+
+    /** Whether {@code hash} is that of the record's line as ProvToolbox wrote it before 2.6.1, by the catalogue's converter alone (T60). */
+    public boolean isUnescapedHash(int id, Object[] record, String hash) {
+        Function<Object[], String> converter = templateDispatcher.getCsvConverter().get((String) record[0]);
+        return converter != null && sha512.digestAsHex(id + "," + converter.apply(record)).equals(hash);
     }
 
     public Map<String, String> computeHash(String templateFullyQualifiedName, int id, List<Object[]> records) {
@@ -3880,7 +3886,7 @@ public class TemplateQuery {
         sb.append(id).append(",").append(templateFullyQualifiedName).append(",").append(records.size());
         for (Object[] record: records) {
             sb.append("\n");
-            sb.append(templateDispatcher.getCsvConverter().get((String)record[0]).apply(record));
+            sb.append(RecordCsv.line(templateDispatcher.getCsvConverter(), record));
         }
 
         String csv = sb.toString();
@@ -3892,14 +3898,22 @@ public class TemplateQuery {
     }
 
 
-    public void updateHash(String shortName, int id, Map<String,String> hash, String principal) {
+    /** The column of the signed receipts, added to the table of an existing store, whatever the version of its catalogue. */
+    static final String ADD_SIGNATURE_COLUMN = "ALTER TABLE record_index ADD COLUMN IF NOT EXISTS signature TEXT";
+
+    /** Keeps the hash of a record and, unless {@code signature} is null, its signed receipt. */
+    public void updateHash(String shortName, int id, Map<String,String> hash, String signature, String principal) {
         querier.do_statements(null,
                 null,
                 (sb, data) -> {
                     sb.append("UPDATE record_index");
                     sb.append(" SET hash='");
                     sb.append(makeHashRecord(hash));
-                    sb.append("' WHERE key=");
+                    sb.append("'");
+                    if (signature != null) {
+                        sb.append(", signature='").append(signature).append("'"); // base64url and dots only
+                    }
+                    sb.append(" WHERE key=");
                     sb.append(id);
                     sb.append(" AND principal='");
                     sb.append(principal);
@@ -3908,6 +3922,29 @@ public class TemplateQuery {
                     sb.append(shortName);
                     sb.append("'");
                 });
+    }
+
+    /** The signed receipt of a record, null if it has none or {@code principal} did not submit it. */
+    public String retrieveSignature(String fullyQualifiedName, int id, String principal) {
+        String[] signature = new String[1];
+        querier.do_query(signature,
+                null,
+                (sb, data) -> {
+                    sb.append("SELECT signature FROM record_index WHERE key=");
+                    sb.append(id);
+                    sb.append(" AND principal='");
+                    sb.append(principal);
+                    sb.append("'");
+                    sb.append(" AND table_name='");
+                    sb.append(shortNames.get(fullyQualifiedName));
+                    sb.append("'");
+                },
+                (rs, data) -> {
+                    while (rs.next()) {
+                        data[0] = rs.getString("signature");
+                    }
+                });
+        return signature[0];
     }
 
     public Map<String, String> retrieveHash(String fullyQualifiedName, int id, String principal) {

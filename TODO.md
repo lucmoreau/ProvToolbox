@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T60** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T61) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T62** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T63) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T62 | The service signs the receipt of each record (`PROV-Signature`), so that it cannot deny having stored it; what remains is the submitter's own signature and an independent time. | 🟡 MEDIUM | Service / Integrity | [T62 section](#-t62-signed-receipts-for-the-records-submitted) |
 | T60 | The hash of a record is that of its CSV line, but text is escaped only for variables marked `@escape`, and an empty text is written as a missing one, so two different records can share a line and a hash. | 🟡 MEDIUM | Service / Integrity | [T60 section](#-t60-two-different-records-can-have-the-same-csv-line-and-so-the-same-hash) |
 | T59 | The service keeps the hash and `Location` of a submission per thread and never clears them, so a repeated submission can return those of an earlier request; a request with several records returns only the last hash. | 🟡 MEDIUM | Service / Integrity | [T59 section](#-t59-the-receipt-of-a-submission-can-carry-the-hash-and-location-of-an-earlier-request) |
 | T58 | The service returns a hash with each record (`PROV-Hash`), but ProvToolbox gives a client nothing to keep those hashes, nor to check its records against them later. | ⬜ BACKLOG | Service / Integrity / Clients | [T58 section](#-t58-clients-have-no-support-for-keeping-and-checking-the-hashes-they-receive) |
@@ -52,6 +53,29 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 ## Tasks
 
+### 🟡 T62: Signed receipts for the records submitted
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / Integrity.  **Filed 2026-12-22**, asked by Luc from the blog post "Has anyone changed this record?".
+
+A hash detects a change, but whoever can change the store can change the hash with it, and the service can deny the hash that a
+client kept. Section 8.3.4 of the book: a signature could serve as non-repudiable evidence that the system has received and
+persisted a record. **Done when**: a client gets a signature beside the hash, and checks it without the service.
+
+**Built 2026-12-22** on the branch `signed-receipts`, with T59 and T60, which it needs. `Accept-PROV-Signature: Ed25519` returns
+`PROV-Signature`, a JSON Web Signature of the service, the record's IRI, the user, the time and the hash. Described in
+`modules-services2/service-templates-core/RECEIPTS.md`: configuration (`receipt.key`), addresses (`signature/template/...`,
+`receipt-keys`), former keys, checking with `openssl`. All in the service, with the JDK's Ed25519: catalogues need not be compiled
+again, and the column `signature` is added to `record_index` at start. *Tests*: `ReceiptSignerTest`; and a service with PostgreSQL
+and the 0.4.0 file templates, by hand: receipts checked with `openssl`; a record and its stored hash forged together, and a
+receipt put in place of another, are both detected; a repeated submission gets the same signature; 30 clients at once.
+
+**Not done.** (1) The submitter's signature: `principal` is the service's word, so a user can deny a submission. (2) The time is
+the service's word too: a timestamp of RFC 3161 would be independent, and would help if the key were stolen. (3) In a service with
+a login, `receipt-keys` needs one: the public key has to be published elsewhere. Not tried with a login. (4) The archetype's Docker
+files do not pass `RECEIPT_KEY`. (5) Keeping and checking receipts in clients is T58; `ReceiptSigner.verify` is there for it.
+
+---
+
 ### 🟡 T60: Two different records can have the same CSV line, and so the same hash
 
 **Priority**: 🟡 MEDIUM.  **Category**: Service / Integrity.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
@@ -66,6 +90,17 @@ A hash, or a signature, of such a line covers both records, so either could be c
 the records affected: say so in the release notes, and decide whether stored hashes are recomputed.
 
 **DoD.** A test with the pairs above gives different lines and hashes; the existing hash tests pass, or are updated with a note.
+
+**Built 2026-12-22** on the branch `signed-receipts`, in the service (`RecordCsv`), for the hash, the signature and
+`template/<template>/<id>.csv`: every text that needs quotes has them, whatever the catalogue and the compiler that made it. The
+hash of every other record is unchanged. *A missing text and an empty one keep the same line*: the store keeps a missing text as
+an empty one, so they are the same record there, and writing `""` would have changed the hash of nearly every record. *Stored
+hashes are not recomputed*: for a record with such a text stored before, `rehash` answers `check: false` with
+`check.unescaped: true`, that is, not changed since. *Tests*: `RecordCsvTest`, and a service on a store made by 2.6.0.
+
+**Not done.** The converters generated for clients still escape only the `@escape` variables, so a hash that a client computes with
+them differs for such a text, and a client that submits CSV has to escape it itself. The dashboard takes the first line of the CSV,
+so a record with a line break in a text has a red cross, as before.
 
 ---
 
@@ -82,6 +117,15 @@ request with several records gets only the last record's hash.
 receipt from the request's own records, in request scope; return one hash per record.
 
 **DoD.** A test with repeated and concurrent submissions, each receiving the hashes of its own records, all of them.
+
+**Reproduced 2026-12-22** with 2.6.0 and one Tomcat thread: record 6 stored with a key, record 7 by another request, then the first
+submission repeated: the answer had `ID` 6, and the `Location` and hash of record 7. Two records in one request: one hash.
+
+**Built 2026-12-22** on the branch `signed-receipts` (`SubmissionReceipts`): receipts are collected for one submission and forgotten
+with it; one `PROV-Hash` header per record, in order; a repeated submission gets the receipt that the store kept; a composite has
+one receipt, its own. When they take more than 6 KB, `PROV-Receipts-Omitted: <n>` is returned instead (Tomcat refuses 8 KB of
+headers). `Location` is still that of the last record. *Tests*: `SubmissionReceiptsTest`; the case above, forty records in one
+request, and 30 clients at once, on a real service.
 
 ---
 

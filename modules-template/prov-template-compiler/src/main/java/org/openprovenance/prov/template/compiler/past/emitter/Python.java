@@ -32,7 +32,10 @@ import static org.openprovenance.prov.template.compiler.past.MethodCall.METHOD_C
 import static org.openprovenance.prov.template.compiler.past.MethodCall.MethodCallKind.FUNCTIONAL_INTERFACE_CALL;
 import static org.openprovenance.prov.template.compiler.past.Variable.VARIABLE;
 import static org.openprovenance.prov.template.compiler.past.emitter.JavaScript.classForPurposeOfLookup;
+import static org.openprovenance.prov.template.compiler.past.emitter.JavaScript.isTypeVariableWithBound;
+import static org.openprovenance.prov.template.compiler.past.type.ClassName.ATOMIC_INTEGER;
 import static org.openprovenance.prov.template.compiler.past.type.ClassName.INTEGER;
+import static org.openprovenance.prov.template.compiler.past.type.ClassName.STRING;
 
 /**
  * Emitter that generates Python class definitions from PAST abstract syntax tree.
@@ -102,8 +105,10 @@ public class Python implements Emitter<StringBuilder> {
         sb.append("class ").append(sanitizeName(clazz.name));
 
 
-        // Base classes (interfaces in Java become base classes in Python)
-        // ignored for now
+        // T50: the superclass, when it is generated too (JUnit's TestCase, for instance, has no Python class);
+        // interfaces are ignored, as Python calls a method by its name
+        generatedSuperclass(clazz).ifPresent(superclass ->
+                sb.append("(").append(importAndGetLocalName(convert(superclass))).append(")"));
         sb.append(":\n");
 
 
@@ -195,7 +200,8 @@ public class Python implements Emitter<StringBuilder> {
             String suffix = getLocalName(imprt);
             // ignore LOGGER
             if (LOGGER.equals(suffix)) continue;
-            if (imprt.startsWith(INTEGER.packge)) continue;
+            // past.lang: Python's own types, except for the ones that the runtime defines (T50)
+            if (imprt.startsWith(INTEGER.packge) && !imprt.equals(convert(ATOMIC_INTEGER))) continue;
             //functools.singledispatch
             if (imprt.equals("functools.singledispatch")) {
                 sb.insert(0, "from functools import singledispatch, update_wrapper\n");
@@ -226,6 +232,17 @@ public class Python implements Emitter<StringBuilder> {
     private boolean isOwnClass(String imprt, Class clazz) {
         if (!imprt.endsWith("." + clazz.name)) return false;
         return currentPackageName == null || imprt.equals(currentPackageName + "." + clazz.name);
+    }
+
+    /** The class that a class extends, without its type parameters, if it is one of the classes generated. */
+    private Optional<ClassName> generatedSuperclass(Class clazz) {
+        if (clazz.superclass == null || typeRegistry == null) return Optional.empty();
+        TypeName raw = clazz.superclass instanceof ParameterizedType
+                ? ((ParameterizedType) clazz.superclass).rawType
+                : clazz.superclass;
+        return raw instanceof ClassName && typeRegistry.lookup((ClassName) raw) != null
+                ? Optional.of((ClassName) raw)
+                : Optional.empty();
     }
 
     private String getLocalName(String imprt) {
@@ -497,9 +514,8 @@ public class Python implements Emitter<StringBuilder> {
         String methodName=method.name;
         if (altName != null) {
             methodName = altName; // use registry-derived alt name for overloaded method
-        } else if (foundRegisterMethod) {
-            methodName="_"; // https://www.index.dev/blog/function-overloading-in-python
         }
+        // T50: a method that is not overloaded keeps its name, also when it is annotated with @register: it was named _
         sb.append(INDENT).append("def ").append(sanitizeName(methodName));
         sb.append("(");
         boolean first=false;
@@ -1151,7 +1167,12 @@ public class Python implements Emitter<StringBuilder> {
             }
             case STATIC_METHOD_CALL -> {
                 assert mc.className!=null;
-                result.append(importAndGetLocalName(sanitizeName(convert(mc.className)))).append(".").append(sanitizeName(mc.methodName)).append("(");
+                result.append(importAndGetLocalName(sanitizeName(convert(mc.className))));
+                // T50: String.valueOf(x) is str(x)
+                if (!(convert(STRING).equals(convert(mc.className)) && "valueOf".equals(mc.methodName))) {
+                    result.append(".").append(sanitizeName(mc.methodName));
+                }
+                result.append("(");
                 if (mc.arguments != null) {
                     result.append(mc.arguments.stream()
                             .map(this::convert)
@@ -1219,7 +1240,7 @@ public class Python implements Emitter<StringBuilder> {
     }
 
     private String updateMethodNameIfOverloaded(MethodCall mc, String convertedObject, String callMethodName) {
-        if ("self".equals(convertedObject) || (mc.object.inferredType instanceof ClassName)) {
+        if ("self".equals(convertedObject) || (mc.object.inferredType instanceof ClassName) || isTypeVariableWithBound(mc.object.inferredType)) {
             int argCount = mc.arguments == null ? 0 : mc.arguments.size();
             if (argCount!=0) {
                 List<TypeName> argumentTypes= mc.arguments.stream().map(a -> a.inferredType).collect(Collectors.toList());

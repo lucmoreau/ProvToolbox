@@ -1058,7 +1058,7 @@ public class JavaScript implements Emitter<StringBuilder> {
         }
     }
 
-    private boolean isTypeVariableWithBound(TypeName tn) {
+    static boolean isTypeVariableWithBound(TypeName tn) {
         return tn instanceof TypeVariable &&
                 !((TypeVariable) tn).bounds.isEmpty() &&
                 ((TypeVariable) tn).bounds.get(0) instanceof ClassName;

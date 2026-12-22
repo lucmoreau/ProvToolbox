@@ -1,0 +1,13 @@
+document
+ prefix var <http://openprovenance.org/var#>
+ prefix vargen <http://openprovenance.org/vargen#>
+ prefix ex <http://example.org/>
+
+ bundle vargen:b
+  entity(var:plot)
+  entity(var:report)
+  activity(var:checking)
+  used(var:used_plot; var:checking, var:plot, -)
+  wasGeneratedBy(var:report, var:checking, -)
+ endBundle
+endDocument

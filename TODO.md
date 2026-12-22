@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T49** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T50) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T50** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T51) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T50 | The Python enactors generated for an `integrator` catalogue do not run, so a Python program cannot number a template's outputs as a Java one does. | 🟡 MEDIUM | Template compiler / Python | [T50 section](#-t50-the-generated-python-enactors-do-not-run) |
 | T49 | Structured values in the flow approach: `xsd:decimal`, `xsd:date` as a date, records declared once in the catalogue, and a record or a list of records as an in-JSON value, typed in the typed bean, the request and the reply. | 🟡 MEDIUM | Template compiler / Flow | [T49 section](#-t49-structured-values-decimals-dates-records-and-lists) |
 | T48 | The python tests of `prov-template-library` (`test.py`, `test2.py`) fail, with the original compiler and with this one: the Python emitter writes Java's static calls literally (`int.valueOf(...)`, 205 times in the library's generated Python, `str.concat`, `str.valueOf`, `float.valueOf`), and the tests are stale (a commented-out `Logger` import; `processorConverter`, which the overloading rename gives other names). Nothing runs them (the pom's `python.test` is commented out). The compiler module's two python tests also have a stale import in one. | ⬜ BACKLOG | Template compiler / Python / Tests | [T48 section](#-t48-the-python-tests-of-the-template-library-fail) |
 | T41 | The `flow` entry of T36 expresses one request that makes one record on a previous record of the same template. Extend it: a flow with nothing that stood, a stood record made by another template, and several records in one flow; and the compiler findings of the first application. | ⬜ BACKLOG | Template compiler / Flow | [T41 section](#-t41-the-flow-entry-expresses-more-requests) |
@@ -40,6 +41,33 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 ---
 
 ## Tasks
+
+### 🟡 T50: The generated Python enactors do not run
+
+**Priority**: 🟡 MEDIUM.  **Category**: Template compiler / Python.  **Filed 2026-12-22**, from post 20 of the blog.
+
+With `"integrator": true` and `python_dir`, `LocalEnactor(False).process(inputs)` numbers a template's outputs in the generated
+Java, and fails in the generated Python. **Done when**: the generated Python runs as it is written, numbers the outputs as the
+Java does, and `getHistory()` has the merged beans; also with counters given to `BeanHistory(BeanLocalEnactor3(...), ...)`.
+
+**Causes**, all in `past/emitter/Python.java`: (1) a class was written without its superclass; (2) a method annotated
+`@register` was named `_` when it is not overloaded, that is when the catalogue has one template; (3) a call on an object whose
+type is a type variable (`BeanHistory`'s `delegator`) did not take the overload's name, `process_<inputs>`, when the catalogue has
+several; (4) the import of `past.lang.AtomicInteger` was dropped, and the runtime did not have the class; (5) `String.valueOf(x)`
+was written `str.valueOf(x)`, for an output of type `xsd:string`.
+
+**Built 2026-12-22** on `development2_0`. The superclass is written when the catalogue generates it (JUnit's `TestCase` is left
+out); a method that is not overloaded keeps its name; `past/lang/AtomicInteger.py` is added to the runtime
+(`prov-template-library/src/main/python`); `String.valueOf(x)` is `str(x)`. *Test*: `T50PythonEnactorTest`, with one template and
+with two, runs the same calls with the generated Java and the generated Python, which must print the same; both cases fail
+without the change. The compiler's 303 tests pass. *The library's Python regenerated* (309 files): only these lines differ, and the
+Java and the JavaScript are the same; the enactors of its three catalogues number the outputs of each template.
+
+**Not done**: the other `valueOf` calls (T48); `BeanCompleter3` (two `__init__`, the second replaces the first) and
+`BeanEnactor2Composite` (`super(realiser, checker)`, not Python's way to call the superclass) have their superclass but still do
+not run; `sql/access_control/BeanEnactor4Composite` now needs `BeanEnactor4` when it is imported, and so
+`org.openprovenance.prov.model`, which does not exist in Python; `past.util.List` holds its values beside the `list` it extends,
+so `len(l)` is 0 and `l[0]` fails: use `l.size()`, `l.get(0)` or a loop.
 
 ### 🟡 T49: Structured values: decimals, dates, records and lists
 

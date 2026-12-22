@@ -1,0 +1,41 @@
+{
+  "var": {
+    "plot": [
+      {
+        "@id": "ex:*",
+        "@type": "xsd:string",
+        "@documentation": "The plot checked",
+        "@input": "compulsory"
+      }
+    ],
+    "checking": [
+      {
+        "@id": "ex:run/*",
+        "@type": "xsd:string",
+        "@documentation": "The run",
+        "@input": "compulsory"
+      }
+    ],
+    "report": [
+      {
+        "@id": "ex:report/*",
+        "@type": "xsd:string",
+        "@documentation": "The report, numbered by a text",
+        "@output": "true"
+      }
+    ],
+    "used_plot": [
+      {
+        "@id": "ex:use/*",
+        "@type": "xsd:int",
+        "@documentation": "The usage of the plot",
+        "@output": "true",
+        "@sql.table": "usage"
+      }
+    ]
+  },
+  "context": {
+    "ex": "http://example.org/"
+  },
+  "template": "https://example.org/templates/t50/checking.provn"
+}

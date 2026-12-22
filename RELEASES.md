@@ -3,6 +3,8 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 `2.6.1-SNAPSHOT`
 * pom.xml: remove war files (and docker packages) from maven central release
 * prov-model: IndexedDocument merges repeated qualified specializationOf, alternateOf and hadMember (it threw UnsupportedOperationException), and no longer drops a qualified alternateOf with an id or a qualified hadMember without one
+* prov-template-compiler: The generated Python enactors (LocalEnactor, BeanHistory, BeanLocalEnactor3) run, and number a template's outputs as the Java ones do; a single template's method is named process, not _ (T50)
+* prov-template-library: AtomicInteger in the Python runtime (past.lang.AtomicInteger) (T50)
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

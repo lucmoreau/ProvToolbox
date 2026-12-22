@@ -422,7 +422,7 @@ public class T36SubtypeTest extends T36Fixture {
             return;
         }
         assertEquals("the bundle runs: " + node[1], "0", node[0]);
-        assertTrue(node[1], node[1].contains("log: t31.Approval,a1,ex:agent,Ann,ref-1,o1,a note,{\"k\":1},3"));
+        assertTrue(node[1], node[1].contains("log: t31.Approval,a1,ex:agent,Ann,ref-1,o1,a note,\"{\"\"k\"\":1}\",3"));
     }
 
     /**
@@ -437,7 +437,7 @@ public class T36SubtypeTest extends T36Fixture {
         String s2 = subtype("approval_small", "{\"approver_name\":\"Other\",\"level\":1}", "{\"lineCount\":\"required\"}");
         generate("t33", false, List.of(), List.of(s1, s2), c -> c.put("python_dir", OUT + "t33/libs/python"));
         String python = Files.readString(Path.of(OUT + "t33/libs/python/org/example/t36/approval/client/common/ApprovalBuilder.py"));
-        assertTrue(python, python.contains("if approving is None:") && python.contains("StringEscapeUtils.escapeCsv(order_note)"));
+        assertTrue(python, python.contains("if approving is None:") && python.contains("CsvText.escape(order_note)"));
         assertFalse("null is no longer 0: " + python, python.contains("approving == 0") || python.contains("level == 0"));
         assertTrue("record2bean tests for an absent value", python.contains("None if record[8] is None else"));
 

@@ -72,12 +72,8 @@ public class CompilerBeanChecker {
                         IF(BINARY_OP(VARIABLE("object"), "==", Constant.getNull()))
                                 .THEN(THROW(
                                         CONSTRUCTOR_CALL(ILLEGAL_ARGUMENT_EXCEPTION,
-                                                List.of(CONSTANT("The object field is null in template")
-                                                        //   VARIABLE("field"),
-                                                        //   CONSTANT(" is null in template "),
-
-                                                        //  VARIABLE("template")
-                                                )))  ),
+                                                List.of(BINARY_OP(BINARY_OP(BINARY_OP(CONSTANT("The variable "), "+", VARIABLE("field")),
+                                                                "+", CONSTANT(" has no value, in a record of template ")), "+", VARIABLE("template")))))  ),
                         RETURN(VARIABLE("object")));
 
         pastClass.METHOD(mspec0);
@@ -151,7 +147,7 @@ public class CompilerBeanChecker {
 
             if (sharing != null) {
                 sharing.forEach(shared -> {
-                    mspec.BODY(METHOD_CALL(NOT_NULL_METHOD, List.of(METHOD_CALL(VARIABLE("bean"), shared),CONSTANT("shared"), CONSTANT(templateName))));
+                    mspec.BODY(METHOD_CALL(NOT_NULL_METHOD, List.of(METHOD_CALL(VARIABLE("bean"), shared),CONSTANT(shared), CONSTANT(templateName))));
 
                 });
             }

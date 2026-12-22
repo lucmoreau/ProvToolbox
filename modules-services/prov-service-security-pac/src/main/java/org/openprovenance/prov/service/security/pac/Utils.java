@@ -141,6 +141,8 @@ public class Utils {
         }
         GitHubClient client = new GitHubClient(config.getClientId(), secret);
         client.setScope(config.getScope());
+        // pac4j's default is no state: a callback would then be accepted in a browser that did not ask for it
+        client.getConfiguration().setWithState(true);
         if (config.getCallbackUrl() != null) {
             client.setCallbackUrl(config.getCallbackUrl());
         }

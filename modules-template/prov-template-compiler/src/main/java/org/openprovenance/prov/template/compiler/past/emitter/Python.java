@@ -181,12 +181,11 @@ public class Python implements Emitter<StringBuilder> {
             }
         }
 
-        for (Method method: lateMethods) {
-            emitMethod(method);
-        }
-
+        lateMethods.forEach(sb::append);
+        lateMethods.clear();
 
         emitStaticFields(clazz.fields);
+        emitClassInitialisers(clazz);
 
 
         if (!imports.isEmpty()) {
@@ -228,10 +227,38 @@ public class Python implements Emitter<StringBuilder> {
         return sb;
     }
 
-    List<Method> lateMethods=new java.util.ArrayList<>();
-    private void lateEmitMethod(Method method) {
-        this.lateMethods.add(method);
+    private final List<CharSequence> lateMethods=new ArrayList<>();
+    // T63: the local variables of the enclosing method that the body of a lambda uses; null outside such a body
+    private Set<String> captured = null;
+    private Set<String> enclosingLocals = Set.of();
+
+    /**
+     * Writes the body of a lambda as a method, to be emitted with the class.
+     * @return the local variables of the enclosing method that the body uses: the method has them as parameters, after its own
+     */
+    private List<String> lateEmitMethod(Method method) {
+        StringBuilder mySb = sb;
+        Set<String> myLocals = locals, myCaptured = captured, myEnclosing = enclosingLocals;
+        String myReceiver = receiver;
+        try {
+            enclosingLocals = new HashSet<>(enclosingLocals);
+            if (myLocals != null) enclosingLocals.addAll(myLocals);
+            captured = new TreeSet<>();
+            sb = new StringBuilder();
+            emitMethod(method);
+            List<String> result = new ArrayList<>(captured);
+            sb.insert(sb.indexOf("):\n"), result.stream().map(name -> ", " + sanitizeName(name)).collect(Collectors.joining()));
+            lateMethods.add(sb);
+            return result;
+        } finally {
+            sb = mySb;
+            locals = myLocals;
+            captured = myCaptured;
+            enclosingLocals = myEnclosing;
+            receiver = myReceiver;
+        }
     }
+
     /** Whether an import names the class being emitted: its simple name, in its package (when the package is known). */
     private boolean isOwnClass(String imprt, Class clazz) {
         if (!imprt.endsWith("." + clazz.name)) return false;
@@ -292,7 +319,7 @@ public class Python implements Emitter<StringBuilder> {
     private String getLocalName(String imprt) {
         return switch (imprt) {
             case "past.lang.String" -> "str";
-            case "past.lang.Integer" -> "int";
+            case "past.lang.Integer", "past.lang.Long" -> "int";
             case "past.lang.Float" -> "float";
             case "past.lang.Boolean" -> "bool";
             case "past.lang.Double" -> "float";
@@ -302,6 +329,7 @@ public class Python implements Emitter<StringBuilder> {
     }
     private String importAndGetLocalName(String imprt) {
         imports.add(imprt);
+        if (LOGGER.equals(getLocalName(imprt))) loggerUsed = imprt;
         return getLocalName(imprt);
     }
 
@@ -375,6 +403,9 @@ public class Python implements Emitter<StringBuilder> {
             }
         }
         sb.append("):\n");
+        int bodyStart = beginBody();
+        locals = new HashSet<>();   // T63: an initialiser finds the fields and the methods of the object, as a method does
+        receiver = "self";
 
         boolean anyField=false;
         // Field assignments
@@ -397,6 +428,8 @@ public class Python implements Emitter<StringBuilder> {
         if (!anyField) {
             sb.append(INDENT).append(INDENT).append("pass\n");
         }
+        locals = null;
+        endBody(bodyStart);
         sb.append("\n");
 
         // append json serialization method
@@ -466,6 +499,24 @@ public class Python implements Emitter<StringBuilder> {
                 }
             }
         }
+    }
+
+    /**
+     * The static fields whose value needs the class itself ({@link ClassInitialiser}): set once the class is defined (T63).
+     */
+    private void emitClassInitialisers(Class clazz) {
+        String className = sanitizeName(clazz.name);
+        StringBuilder statements = new StringBuilder();
+        for (Field field : clazz.fields) {
+            if (field.initialiser == null || !field.modifiers.contains(Modifier.STATIC)) continue;
+            if (field.annotation.stream().noneMatch(annot -> ClassInitialiser.NAME.equals(annot.getName()))) continue;
+            locals = new HashSet<>();
+            receiver = className;
+            statements.append(className).append(".").append(sanitizeName(field.name))
+                    .append(" = ").append(convert(field.initialiser)).append("\n");
+            locals = null;
+        }
+        if (statements.length() > 0) sb.append("\n\n").append(statements);
     }
 
     private Optional<String> isOverloadedConstructor(Constructor constructor) {
@@ -642,6 +693,7 @@ public class Python implements Emitter<StringBuilder> {
             }
         }
         sb.append("):\n");
+        int bodyStart = beginBody();
 
         locals = new HashSet<>();
         if (method.parameters != null) method.parameters.forEach(p -> addLocal(p.name));
@@ -656,8 +708,24 @@ public class Python implements Emitter<StringBuilder> {
         });
         sb.append(INDENT).append(INDENT).append("pass\n\n");
         locals = null;
+        endBody(bodyStart);
+    }
 
+    // T63: the Logger refers to the builders, and they to it, so that it is imported where it is used, and not by the module
+    private String loggerUsed = null;
 
+    private int beginBody() {
+        loggerUsed = null;
+        return sb.length();
+    }
+
+    private void endBody(int start) {
+        if (loggerUsed != null && sb.indexOf("import " + LOGGER + "\n", start) < 0) {
+            StringBuilder statement = new StringBuilder();
+            delayedImport(statement, INDENT + INDENT, loggerUsed);
+            sb.insert(start, statement);
+        }
+        loggerUsed = null;
     }
 
     /** The name that a method has in Python: that of its overload, if it is overloaded. */
@@ -1000,11 +1068,10 @@ public class Python implements Emitter<StringBuilder> {
             case VARIABLE: {
                 Variable ve = (Variable) expression;
                 return switch (ve.field) {
-                    case STATIC_FIELD_VARIABLE -> "cls." + sanitizeName(ve.name);
+                    // T63: a method that is static has no cls
+                    case STATIC_FIELD_VARIABLE -> (locals == null ? "cls" : receiver) + "." + sanitizeName(ve.name);
                     case FIELD_VARIABLE -> "self." + sanitizeName(ve.name);
-                    case LOCAL_VARIABLE -> isField(ve.name)
-                            ? receiver + "." + sanitizeName(ve.name)
-                            : convertVariableName(sanitizeName(ve.name));
+                    case LOCAL_VARIABLE -> localVariable(ve.name);
                 };
             }
             case CONSTANT: {
@@ -1039,11 +1106,11 @@ public class Python implements Emitter<StringBuilder> {
                     method.parameters.addAll(le.parameters.stream().map(p -> new Parameter(sanitizeName(p.name), p.type)).collect(Collectors.toList()));
                     method.body.addAll(le.body);
                     
-                    lateEmitMethod(method);
+                    List<Expression> arguments = le.parameters.stream().map(p -> new Variable(p.name)).collect(Collectors.toList());
+                    lateEmitMethod(method).forEach(name -> arguments.add(new Variable(name)));
 
                     LambdaExpression le2=new LambdaExpression(le.parameters);
-                    le2.body.add(
-                            new MethodCall("self."+funName, le.parameters.stream().map(p -> new Variable(p.name)).collect(Collectors.toList())));
+                    le2.body.add(new MethodCall("self."+funName, arguments));
 
                    le=le2;
                 }
@@ -1111,6 +1178,15 @@ public class Python implements Emitter<StringBuilder> {
             default:
                throw new IllegalArgumentException("Unsupported expression type " + expression);
         }
+    }
+
+    private String localVariable(String name) {
+        // T63: a local variable of the method in which a lambda is written
+        if (captured != null && !locals.contains(name) && enclosingLocals.contains(name)) {
+            captured.add(name);
+            return sanitizeName(name);
+        }
+        return isField(name) ? receiver + "." + sanitizeName(name) : convertVariableName(sanitizeName(name));
     }
 
     private static boolean isNullConstant(Expression e) {
@@ -1296,9 +1372,16 @@ public class Python implements Emitter<StringBuilder> {
                                     ? convert(a) : "str(" + convert(a) + ")")
                             .collect(Collectors.joining(" + "));
                 }
-                result.append(importAndGetLocalName(sanitizeName(convert(mc.className))));
-                // T50: String.valueOf(x) is str(x)
-                if (!(convert(STRING).equals(convert(mc.className)) && "valueOf".equals(mc.methodName))) {
+                String pastClass = convert(mc.className);
+                boolean valueOf = "valueOf".equals(mc.methodName) && mc.arguments != null && mc.arguments.size() == 1
+                        && pastClass.startsWith(STRING.packge + ".");
+                // T48: Boolean.valueOf(x) is true for the text "true"; bool("false") would be True
+                if (valueOf && "bool".equals(getLocalName(pastClass))) {
+                    return "(str(" + sanitizeName(convert(mc.arguments.get(0))) + ").lower() == \"true\")";
+                }
+                result.append(importAndGetLocalName(sanitizeName(pastClass)));
+                // T50, T48: String.valueOf(x) is str(x), Integer.valueOf(x) is int(x), Double.valueOf(x) is float(x)
+                if (!valueOf) {
                     result.append(".").append(sanitizeName(mc.methodName));
                 }
                 result.append("(");
@@ -1315,6 +1398,9 @@ public class Python implements Emitter<StringBuilder> {
             case NO_OPERATOR -> {
                 // T50: super(...) is also written as the call of a method named super
                 if ("super".equals(mc.methodName)) return convertSuperConstructorCall(mc.arguments);
+
+                // T63: throw(...) is also written as the call of a method named throw
+                if ("throw".equals(mc.methodName)) return "raise " + convert(mc.arguments.get(0));
 
                 String own = ownMethod(mc);
                 String str = own != null ? own : sanitizeName(mc.methodName);

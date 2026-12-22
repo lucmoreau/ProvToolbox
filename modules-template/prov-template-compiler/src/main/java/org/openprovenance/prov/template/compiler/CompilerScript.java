@@ -1,5 +1,7 @@
 package org.openprovenance.prov.template.compiler;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.openprovenance.prov.template.compiler.common.Constants;
 import org.openprovenance.prov.template.compiler.configuration.TemplatesProjectConfiguration;
 
@@ -9,6 +11,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 
 
 public class CompilerScript {
+    private static final Logger logger = LogManager.getLogger(CompilerScript.class);
     private final ConfigProcessor configProcessor;
 
     public CompilerScript(ConfigProcessor configProcessor) {
@@ -19,7 +22,12 @@ public class CompilerScript {
 
 
 
+    /** Writes the script that converts the logs of the catalogue. It is optional: without its name or its folder, there is none (T54). */
     public void generateScript(TemplatesProjectConfiguration configs) {
+        if (configs.script == null || configs.script_dir == null) {
+            logger.info("no script generated: the configuration has no " + (configs.script == null ? "script" : "script_dir"));
+            return;
+        }
         new File(configs.script_dir).mkdirs();
         try {
             final String path = configs.script_dir + "/" + configs.script;

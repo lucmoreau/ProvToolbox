@@ -18,6 +18,7 @@ from org.openprovenance.prov.template.library.plead.client.common.Plead_transfor
 from org.openprovenance.prov.template.library.plead.client.common.Plead_transformingBean import Plead_transformingBean
 
 from org.openprovenance.apache.commons.lang.StringEscapeUtils import StringEscapeUtils
+from past.util.List import List
 
 
 
@@ -110,11 +111,11 @@ if __name__ == "__main__":
 
     print('----- conversion: array to csv -----')
 
-    print(builder.processorConverter(builder.aArgs2CsVConverter)(examplar1Array))
+    print(builder.processorConverter_plead_approving_processor(builder.aArgs2CsVConverter)(examplar1Array))
 
     print('----- conversion: array to sql -----')
 
-    print(builder.processorConverter(builder.bean2sql())(examplar1Array))
+    print(builder.processorConverter_plead_approving_processor(builder.bean2sql())(examplar1Array))
 
     print('----- Logger bean creation -----')
 
@@ -144,16 +145,7 @@ if __name__ == "__main__":
 
     print(compositeRecords)
 
-    print('----- examplar composite: configuring Logger (static constructor not generated yet, requires manual config) -----')
-
-    from org.openprovenance.prov.template.library.plead.configurator.BuilderConfigurator import BuilderConfigurator
-    from org.openprovenance.prov.template.library.plead.configurator.ConverterConfigurator import ConverterConfigurator
-    from org.openprovenance.prov.template.library.plead.configurator.CsvConfigurator import CsvConfigurator
-
-    # class initializations (not supported by pyhton compiler yet)
-    Logger.simpleBuilders = Logger.initializeBeanTable(BuilderConfigurator())
-    Logger.simpleBeanConverters = Logger.initializeBeanTable(ConverterConfigurator())
-    Logger.simpleCSvConverters = Logger.initializeBeanTable(CsvConfigurator())
+    print('----- examplar composite: the tables of the Logger -----')
 
     print(Logger.simpleCSvConverters.toString())
 
@@ -165,17 +157,11 @@ if __name__ == "__main__":
 
     print(compositeRecords)
 
-    print(compositeBuilder.toBean(compositeRecords).toJSON())
+    # toBean takes a list, whose first record is that of the composite: args2Records gives an array, and does not write it (T26)
+    composite=[compositeBuilder.getFullyQualifiedName(),None,2,compositeBean.type]
+    compositeBean2=compositeBuilder.toBean(List([composite]+compositeRecords[1:]))
+    print(vars(compositeBean2))
+    assert compositeBean2.count==2 and [e.toJSON() for e in compositeBean2.elements]==[t1.toJSON(),t2.toJSON()]
 
 
     #print(compositeBean.toJSON())
-
-
-
-
-
-
-
-
-
-

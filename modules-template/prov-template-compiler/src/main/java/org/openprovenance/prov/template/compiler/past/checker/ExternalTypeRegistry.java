@@ -211,6 +211,7 @@ public class ExternalTypeRegistry {
                 .method("toLong", LONG, OBJECT)
                 .method("toBoolean", BOOLEAN, OBJECT)
                 .method("registerBuilders", _bool, STRING_ARRAY, PROV_FACTORY)
+                .method("registerComposite", _bool, STRING, STRING, STRING)
                 .register();
 
         externalRegistry.forClass(ClassName.MAP, TypeVariable.get("alpha"), TypeVariable.get("beta"))

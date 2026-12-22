@@ -688,10 +688,12 @@ public class InteropFramework implements InteropMediaType, org.openprovenance.pr
                 Document expanded;
                 if (config.bindingsVersion == 3) {
                     Bindings inBindings;
-                    try {
-                        inBindings = config.bindings.equals("-")?
-                                tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readValue(System.in, Bindings.class):
-                                tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readValue(new File(config.bindings), Bindings.class);
+                    // by its option, else by the name of the file
+                    String format = (config.bindingformat != null) ? config.bindingformat : Bindings.formatOf(config.bindings);
+                    try (InputStream is = config.bindings.equals("-") ? System.in : new FileInputStream(config.bindings)) {
+                        inBindings = Bindings.read(is, format);
+                    } catch (IllegalArgumentException e) {
+                        throw new InteropException(e.getMessage());
                     } catch (tools.jackson.core.JacksonException e) { // jackson 3: unchecked
                         throw new InteropException("problem parsing bindings file " + config.bindings, e);
                     }
@@ -918,8 +920,9 @@ public class InteropFramework implements InteropMediaType, org.openprovenance.pr
         Map<Formats.ProvFormat, SerializerFunction> serializerMap1= getSerializerMap();
         for (Formats.ProvFormat k: serializerMap1.keySet()) {
             serializerMap2.put(getExtensionMap().get(k),
+                    // drawings: the serialiser itself, so that several formats can share a layout
+                    Set.of(PNG, SVG, PDF, JPEG).contains(k) ? serializerMap1.get(k).apply() :
                     (out, document, formatted) -> serializerMap1.get(k).apply().serialiseDocument(out,document,formatted));
-
         }
     }
 

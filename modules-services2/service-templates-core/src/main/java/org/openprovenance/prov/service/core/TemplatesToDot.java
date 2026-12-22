@@ -137,10 +137,7 @@ public class TemplatesToDot extends org.openprovenance.prov.viz.templates.Templa
         long renderStart = System.nanoTime();
         long svgBytes;
         try {
-            Runtime runtime = Runtime.getRuntime();
-            java.lang.Process proc = runtime.exec("dot  -Tsvg " + dotFile);
-            InputStream is = proc.getInputStream();
-            svgBytes = org.apache.commons.io.IOUtils.copyLarge(is, os);
+            svgBytes = runDot(dotFile, "svg", os);
             listener.done(VizStages.RENDER, (System.nanoTime() - renderStart) / 1_000_000);
         } catch (IOException e) {
             listener.failed(VizStages.RENDER, e);

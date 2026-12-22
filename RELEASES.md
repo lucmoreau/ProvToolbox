@@ -11,6 +11,29 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * service-templates: PROV-Hash and Location are those of the request's own records, also for a repeated submission; one PROV-Hash per record (T59)
 * service-templates: every text with a comma, a quote or a line break is quoted in a record's CSV, so two records never share a hash. The hash of such records changes; rehash tells them from changed ones (T60)
 * prov-template-library: In the Python runtime, past.util.List is a list and past.util.Map a dict (len, [], in, json.dumps work); Map.get gives None for an absent key; StringBuilder writes null, true and false as Java does (T50)
+* prov-template-compiler: Every Python class generated can be imported and uses defined names only; Integer.valueOf(x) is int(x); the Logger has its tables; BeanCompleter has __init2__(getter); Init, ExampleTest and the TableConfigurator...WithMap classes, for Java only, have no Python (T63, T48)
+* prov-template-library: the build runs the Python tests, when python3 is installed (T48)
+* service-templates: SECURITY: the relation in the address of live/, template/.../last and template/.../records, the body of templates/records, and the user's name could change an SQL query; they are checked or quoted (T64)
+* service-templates: explanations in HTML have the markup of the plan, whatever the strategy; live/<relation>/<id> resolves (T61)
+* service-templates: without a lexicon, the service says so once at start, and explanations answer 503 with the reason (T57)
+* service-templates, prov-template-archetype: going forward, the Navigator and the Slicer can start from an output of a record (T56)
+* service-templates: a catalogue whose templates have no connection no longer stops the service at start (T52)
+* prov-template-archetype: the Docker files pass RECEIPT_KEY and RECEIPT_RETIRED_KEYS, and mount docker.conf/keys (T62)
+* prov-model: IndexedDocument.add no longer compares a relation with all those of its nodes: log2prov on 10,000 lines takes 0.9 s instead of 25 (T51)
+* prov-template-compiler: script and script_dir are optional in a catalogue's configuration (T54)
+* prov-service-core: ReceiptBook keeps the hashes and signatures of the records that a Java client submits, and checks the store against them later (T58)
+* prov-dot: one run of dot for the formats that share a layout in template tasks files; a failure of dot is reported (UncheckedException, or IOException) instead of leaving an empty file (T30)
+* prov-template-archetype: the Browser tab checks the hashes of the rows on screen only, shows the checks that failed, and lists the latest records when there is a limit (T28)
+* prov-template, provconvert, translator service, prov-toolbox-plugin: bindings can be in yaml (T21); -bindformat json|yaml, by default from the extension
+* prov-template: Instantiater no longer removes the variables from the bindings it is given; the translator service served its bindings without them
+* template compiler: the generated script names the library's existing jars, or those of TEMPLATE_LIBRARY, and needs bash (T3)
+* service-templates-core: no delegation stored without a delegate and a responsible (T4)
+* storage: with Redis, the deletion job also deletes the document of the original template, and no longer shares a connection with the requests (T8); the setting mongo_port is no longer ignored
+* service-templates-core: a JSON submission with records of several templates stores each under its own; all were stored as records of the first one's template, or refused with an error 500 (T65). An unknown template is answered 400, and nothing is stored
+* log2prov reads the logs of composite templates, as the provenance of their elements; the generated clients write a line break, instead of a backslash and an n, between the records of a composite in CSV (T26). Logs written by earlier clients are still read. Programs that split this CSV themselves on the literal `\n` must split on line breaks
+* template compiler: the schema of a catalogue checks each template, not the first one only, and its `@type`; it accepts `interfaces` in a simple template, and no longer requires `script`, `script_dir`, `jsweet`, `jsonschema` and `documentation` (T36). A catalogue with an error in a later template, valid until now, is refused by `validate-catalogue`
+* template compiler: the generated clients escape every text of a record in CSV, marked `@escape` or not, with a class `CsvText` written into each client, so that two different records never have the same line, nor the same hash (T60). A store of 2.6.0 or before used with a library compiled again: `rehash` answers `check: false` for its records whose texts have a comma, a double quote or a line break
+* service-templates-core: a CSV submission can have records of several templates; all went to the first one's (T65). A composite whose header gives another number of elements than those that follow is refused. A submitted text with quotes of its own keeps them (T60)
 * prov-template-compiler: The JavaScript written in javascript_dir runs: fields and methods used without this are those of this (or of the class when static), overloads and super calls take their names, String/Number/Boolean conversions and instanceof are JavaScript's; the enactors, BeanCompleter3, QueryInvoker2, the Logger, the template builders and the configurators have JavaScript; a runtime (past/util List, Map, StringBuilder, past/lang, past/exception), TemplateManager.js and past-bundle.js, which defines every module for a browser, are written with it (T53)
 * prov-template-archetype: form2.html, the page without JSweet, for a catalogue built with the plugin's goals only: it loads js/past-bundle.js, which the catalogue has when its configuration sets javascript_dir and prepare-webjar copies that folder under js/ (T53)
 * prov-template-library: its webjar has, under js/, the JavaScript the template compiler writes for ptm, plead and pg (javascript_dir target/past-js), with past-bundle.js, for form2.html (T53)
@@ -35,7 +58,10 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * prov-template-archetype: the Documentation tab finds the drawings and bindings of the templates when the project's version is not the library's
 * prov-template-archetype: the Docker image includes the icons of the template library, and its configuration names them, so the Navigator and the Slicer show them
 * prov-dot: the entities view of the Navigator and the Slicer no longer ends in a StackOverflowError
-* prov-service-security-pac: pac4j 5.7.11 (CVE-2026-40458) and guava 33.7.2-jre (CVE-2026-102554)
+* ProvToolbox needs Java 21 or later (was 17), to run and to build (T69)
+* prov-service-security-pac: pac4j 6.7.1 instead of 5.7.9 (CVE-2026-40458), which brings guava 33.8.0-jre (CVE-2026-102554); custom Authenticators and AuthorizationGenerators have to be adapted to pac4j 6 (T68)
+* prov-service-security-pac: the GitHub login sends a state, and refuses a callback that the browser did not ask for (T68)
+* prov-template-archetype: no Spring Boot 2.7 and Netty test dependencies, which put old versions of nimbus-jose-jwt and oauth2-oidc-sdk in the service (T68)
 
 
 `2.5.0`

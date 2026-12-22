@@ -19,4 +19,4 @@ const bean = builder.newBean();
 bean.approver = 'ex:agent'; bean.order = 'o1'; bean.level = 3;
 const csv = bean.process(builder.args2csv());
 out('csv: ' + csv);
-process.exit(log === 't31.Approval,a1,ex:agent,Ann,ref-1,o1,a note,{"k":1},3' && csv === 't31.Approval,,ex:agent,,,o1,,,3' ? 0 : 1);
+process.exit(log === 't31.Approval,a1,ex:agent,Ann,ref-1,o1,a note,"{""k"":1}",3' && csv === 't31.Approval,,ex:agent,,,o1,,,3' ? 0 : 1);

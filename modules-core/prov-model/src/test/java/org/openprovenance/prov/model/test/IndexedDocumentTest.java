@@ -115,4 +115,57 @@ public class IndexedDocumentTest extends TestCase {
             }
         }
     }
+
+    /** Relations of several kinds, all on one activity, one agent and one entity: every other one is said twice. */
+    private IndexedDocument manyOnTheSameNodes(int n) {
+        IndexedDocument doc=new IndexedDocument(pFactory, pFactory.newDocument());
+        for (int i=0; i<n; i++) {
+            for (int time=0; time<=i%2; time++) {
+                doc.add(pFactory.newUsed(q("activity"), q("e"+i)));
+                doc.add(pFactory.newUsed(q("a"+i), q("config")));
+                doc.add(pFactory.newWasAttributedTo(null, q("e"+i), q("agent")));
+                doc.add(pFactory.newWasAttributedTo(null, q("config"), q("agent"), attrs("k"+i)));
+                doc.add(pFactory.newActedOnBehalfOf(null, q("agent"), q("boss"), q("a"+i)));
+                doc.add(pFactory.newWasAssociatedWith(q("waw"+i), q("activity"), q("agent"), q("plan")));
+                doc.add(pFactory.newWasAssociatedWith(null, q("activity"), q("agent"), q("plan"+i)));
+            }
+        }
+        return doc;
+    }
+
+    /** T51: the same relation is kept once, wherever it is, and one that differs by an attribute is another. */
+    public void testRepeatedRelations() {
+        IndexedDocument doc=manyOnTheSameNodes(10);
+        assertEquals(20, doc.getUsed().size());
+        assertEquals(20, doc.getWasAttributedTo().size());
+        assertEquals(10, doc.getActedOnBehalfOf().size());
+        // with the same ends: 10 differ by their id, 10 by their plan
+        assertEquals(20, doc.toDocument().getStatementOrBundle().stream().filter(x -> x instanceof WasAssociatedWith).count());
+        assertEquals(10, doc.getUsed(pFactory.newActivity(q("activity"))).size());
+        assertEquals(10, doc.getUsed(pFactory.newEntity(q("config"))).size());
+    }
+
+    /** T51: a relation was compared with all those of its nodes. With 1,000 on a node, a new one took a thousand comparisons. */
+    public void testRelationsAreComparedWithFewOthers() {
+        final int[] comparisons={0};
+        ProvFactory counting=new org.openprovenance.prov.vanilla.ProvFactory() {
+            @Override
+            public <A extends Statement> A newStatement(A s) {
+                org.openprovenance.prov.vanilla.Used u=(org.openprovenance.prov.vanilla.Used) s;
+                @SuppressWarnings("unchecked") A copy=(A) new org.openprovenance.prov.vanilla.Used(u.getId(), u.getActivity(), u.getEntity(), List.of()) {
+                    @Override
+                    public boolean equals(Object o) {
+                        comparisons[0]++;
+                        return super.equals(o);
+                    }
+                };
+                return copy;
+            }
+        };
+        IndexedDocument doc=new IndexedDocument(counting, counting.newDocument());
+        for (int i=0; i<1000; i++) doc.add(pFactory.newUsed(q("activity"), q("e"+i)));
+        for (int i=0; i<1000; i++) doc.add(pFactory.newUsed(q("activity"), q("e"+i)));
+        assertEquals(1000, doc.getUsed().size());
+        assertTrue("comparisons: "+comparisons[0], comparisons[0]<=2000);
+    }
 }

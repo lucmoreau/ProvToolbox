@@ -14,7 +14,7 @@ import java.util.function.Supplier;
 
 import static org.openprovenance.prov.template.compiler.ConfigProcessor.*;
 import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generateJava;
-import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generatePython;
+import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.emptyGenerator;
 import static org.openprovenance.prov.template.compiler.past.ArrayAccessor.ARRAY_ACCESSOR;
 import static org.openprovenance.prov.template.compiler.past.Assignment.ASSIGNMENT;
 import static org.openprovenance.prov.template.compiler.past.BinaryOp.BINARY_OP;
@@ -188,10 +188,10 @@ public class CompilerTableConfiguratorForTypes {
         String myPackage = locations.getConfiguratorBackendPackage(configs.name);
         String directory=locations.convertToDirectory(l2p_src_dir,"");
 
-        Supplier<Boolean> pythonGenerator = () -> generatePython(pastClass, myPackage, locations, stackTraceElement);
+        // T63: no Python: it uses classes of the server, which exist in Java only
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, myPackage, configs,
                 directory, stackTraceElement, compilerUtil);
 
-        return new SpecificationFile(javaGenerator, pythonGenerator);
+        return new SpecificationFile(javaGenerator, emptyGenerator);
     }
 }

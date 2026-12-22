@@ -152,8 +152,8 @@
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>
-			<!-- Jackson 2 islands (docs/JACKSON3_MIGRATION.md, D3/C9): pac4j (+ scribejava) and Spring Boot 2.7 (service-templates tests)
-			     have no Jackson 3 version and still bring com.fasterxml.jackson.*; this aligns them on one current Jackson 2.
+			<!-- Jackson 2 islands (docs/JACKSON3_MIGRATION.md, D3/C9): pac4j (+ scribejava)
+			     has no Jackson 3 version and still brings com.fasterxml.jackson.*; this aligns it on one current Jackson 2.
 			     Imported after the Jackson 3 BOM, so jackson-annotations stays at the version shared by Jackson 2 and 3. -->
 			<dependency>
 				<groupId>com.fasterxml.jackson</groupId>
@@ -264,7 +264,7 @@
 						<artifactId>maven-javadoc-plugin</artifactId>
 						<version>${javadoc.plugin.version}</version>
 						<configuration>
-							<source>17</source>
+							<source>${java.release}</source>
 						</configuration>
 						<executions>
 							<execution>
@@ -310,7 +310,7 @@
 				<configuration>
 					<!-- aligned with maven-compiler-plugin release and the release
 					     profile's javadoc configuration -->
-					<source>17</source>
+					<source>${java.release}</source>
 				</configuration>
 			</plugin>
 
@@ -342,7 +342,7 @@
 					<version>${compiler.plugin.version}</version>
 
 					<configuration>
-						<release>17</release> <!-- jackson 3 requires jdk 17, see docs/JACKSON3_MIGRATION.md (D5) -->
+						<release>${java.release}</release>
 					</configuration>
 				</plugin>
 
@@ -427,7 +427,7 @@
 		<!-- the jsweet transpiler to generate typescript/js from java code requires version 12 (or older) of java. Set the home here
 		<java12.home>/usr/local/java/jdk-12.0.1.jdk/Contents/Home/</java12.home>.-->
 
-		<!-- <java.version>1.8</java.version> -->
+		<java.release>21</java.release> <!-- the oldest java that runs ProvToolbox; was 17 (jackson 3, scala 3.9); pac4j 7 requires 21 -->
 
 		<scalatest.version>3.2.19</scalatest.version> <!-- 3.2.18 3.2.17, 3.1.4, 3.1.0-RC3 -->
 		<scalatest.mvn.plugin.version>2.2.0</scalatest.mvn.plugin.version>
@@ -436,7 +436,7 @@
 		<!-- Scala 3, see SCALA3_MIGRATION.md -->
 		<scala3.version>3.9.0</scala3.version> <!-- latest LTS -->
 		<scala3.plugin.version>4.10.0</scala3.plugin.version> <!-- 4.9.x passes scala 2 scaladoc options to the scala 3 scaladoc -->
-		<scala3.release>17</scala3.release> <!-- scala >= 3.8 requires jdk 17 -->
+		<scala3.release>${java.release}</scala3.release> <!-- scala >= 3.8 requires jdk 17 -->
 		<scala.parser.comb.version>2.4.0</scala.parser.comb.version> <!-- 1.1.2 -->
 		<parboiled.version>2.5.1</parboiled.version> <!-- 2.5.0 -->
 
@@ -453,8 +453,8 @@
 		<jakarta.ws.rs.version>3.1.0</jakarta.ws.rs.version> <!-- 3.1.0 -->
 		<jakarta.xml.bind.version>4.0.0</jakarta.xml.bind.version>  <!-- 3.0.1 -->
 
-		<pac4j.version>5.7.11</pac4j.version> <!-- 5.7.9 (CVE-2026-40458), 5.7.8, 5.7.4, lombok? 6.0.2 -->
-		<guava.version>33.7.2-jre</guava.version> <!-- used by pac4j-oidc only, see prov-service-security-pac; pac4j 5.7.11 brings 31.1-jre (CVE-2026-102554) -->
+		<pac4j.version>6.7.1</pac4j.version> <!-- 5.7.11; 7.x requires jdk 21 -->
+		<jakartaee-pac4j.version>8.0.4</jakartaee-pac4j.version> <!-- the filters, for pac4j 6 -->
 		<checker.qual.version>3.5.0</checker.qual.version> <!-- the version of the postgresql driver -->
 
 		<swagger.version>3.0.0</swagger.version> <!-- Jackson 3 (swagger-core 2.2.x is Jackson 2); was 2.2.41 --> <!-- 2.2.15, 2.0.8 -->
@@ -464,13 +464,12 @@
 
 		<woodstox.version>5.1.0</woodstox.version>
 
-        <netty.version>4.2.7.Final</netty.version> <!-- was 4.1.94.Final -->
 
 		<!--  key packages -->
 
 		<junit.version>4.13.2</junit.version>
+		<tomcat.test.version>11.0.30</tomcat.test.version> <!-- tests only, see prov-service-security-pac -->
 		<quartz.version>2.5.1</quartz.version> <!-- 2.4.1, 2.3.2 -->
-		<spring.version>2.7.6</spring.version> <!-- 2.3.11.RELEASE -->
 
 
 
@@ -479,7 +478,7 @@
 
 		<jackson.version>2.23.1</jackson.version><!--2.21.2, 2.20.2, 2.19.4, 2.18.5, 2.17.1, 2.15.2, 2.14.2, 2.11.2, 2.9.9 -->
 		<jackson.annotation.version>2.23</jackson.annotation.version> <!-- 2.22, 2.21, 2.20; shared by jackson 2 and 3, aligned with jackson-bom 3.x -->
-		<!-- Jackson 3 (tools.jackson), see docs/JACKSON3_MIGRATION.md. Jackson 2 (jackson.version) is only used by the Jackson 2 islands (pac4j, Spring Boot), via the Jackson 2 BOM -->
+		<!-- Jackson 3 (tools.jackson), see docs/JACKSON3_MIGRATION.md. Jackson 2 (jackson.version) is only used by the Jackson 2 island (pac4j), via the Jackson 2 BOM -->
 		<jackson3.version>3.3.1</jackson3.version>
 		<json-schema-validator.version>3.0.8</json-schema-validator.version> <!-- networknt; 3.x = Jackson 3, 1.5.9 = Jackson 2 -->
 

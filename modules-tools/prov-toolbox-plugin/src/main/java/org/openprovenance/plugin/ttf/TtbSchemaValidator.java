@@ -61,6 +61,8 @@ public class TtbSchemaValidator extends AbstractMojo {
             IOUtils.copy(Instantiater.class.getClassLoader().getResourceAsStream("jsonschema/template-transformation-file-schema.json"), Files.newOutputStream(tempFilePath));
             Path inputBasePath=java.nio.file.Paths.get(inputBaseDir);
 
+            List<String> command = new ArrayList<>(List.of("ajv", "validate", "-s", tempFilePath.toString()));
+            int options = command.size();
             for (String arg : args) {
                 Path absolutePath=inputBasePath.resolve(arg);
                 // check file exists
@@ -72,22 +74,19 @@ public class TtbSchemaValidator extends AbstractMojo {
                         throw new MojoExecutionException("File does not exist: " + absolutePath);
                     }
                 }
+                command.add("-d");
+                command.add(absolutePath.toString());
+            }
+            if (command.size() == options) return;
 
-
-                // call command line executable ajv with argument f.getAbsolutePath()
-                ProcessBuilder pb = new ProcessBuilder("ajv", "validate", "-s", tempFilePath.toString(), "-d", absolutePath.toString());
-                pb.inheritIO();
-                Process p = pb.start();
-                int exitCode = p.waitFor();
-                if (exitCode != 0) {
-                    if (warning) {
-                        getLog().warn("Failed to validate " + absolutePath);
-                    } else {
-                        throw new MojoExecutionException("Failed to validate " + absolutePath);
-                    }
+            // one run of the command line executable ajv for all the files; it says which are not valid
+            Process p = new ProcessBuilder(command).inheritIO().start();
+            if (p.waitFor() != 0) {
+                if (warning) {
+                    getLog().warn("Failed to validate the files named invalid above");
+                } else {
+                    throw new MojoExecutionException("Failed to validate the files named invalid above");
                 }
-
-
             }
         } catch (Exception e) {
             throw new MojoExecutionException("Failed to execute class ", e);

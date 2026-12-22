@@ -587,6 +587,10 @@ public class ConfigProcessor implements Constants {
         SpecificationFile logger=compilerLogger.generateLogger(configs, locations, LOGGER + DOT_JAVA_EXTENSION, getInputOutputMaps());
         logger.save();
 
+        writeCsvText(cli_src_dir, "java");
+        writeCsvText(configs.python_dir, "py");
+        writeCsvText(configs.javascript_dir, "js");
+
         SpecificationFile intface=compilerLogger.generateBuilderInterface(configs, openprovenance_dir, locations, BUILDER_INTERFACE );
         intface.save();
 
@@ -1262,4 +1266,16 @@ public class ConfigProcessor implements Constants {
         cp.processTemplateGenerationConfig(args[0],inputBaseDir, cbindingsBaseDir, outputBaseDir, templatePath, pf);
     }
 
+
+    /** T60: writes the class that escapes the texts of a record in CSV, which the generated builders call, next to them: a client needs no other library for it. */
+    static void writeCsvText(String directory, String extension) {
+        if (directory == null) return;
+        String file = CSV_TEXT + "." + extension;
+        try (java.io.InputStream in = ConfigProcessor.class.getResourceAsStream("/client/" + file)) {
+            java.nio.file.Path dir = java.nio.file.Files.createDirectories(java.nio.file.Path.of(directory, CLIENT_PACKAGE.split("\\.")));
+            java.nio.file.Files.write(dir.resolve(file), in.readAllBytes());
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
 }

@@ -6,8 +6,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.pac4j.core.context.WebContext;
-import org.pac4j.core.context.session.SessionStore;
+import org.pac4j.core.context.CallContext;
 import org.pac4j.core.credentials.Credentials;
 import org.pac4j.core.credentials.TokenCredentials;
 import org.pac4j.core.credentials.authenticator.Authenticator;
@@ -25,6 +24,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -62,7 +62,7 @@ public class GitHubTokenAuthenticator implements Authenticator {
     }
 
     @Override
-    public void validate(Credentials credentials, WebContext context, SessionStore sessionStore) {
+    public Optional<Credentials> validate(CallContext context, Credentials credentials) {
         TokenCredentials tokenCredentials = (TokenCredentials) credentials;
         String token = tokenCredentials.getToken();
         if (token == null || token.isBlank()) {
@@ -83,6 +83,7 @@ public class GitHubTokenAuthenticator implements Authenticator {
             }
         }
         tokenCredentials.setUserProfile(entry.profile);
+        return Optional.of(tokenCredentials);
     }
 
     CommonProfile lookup(String token) {

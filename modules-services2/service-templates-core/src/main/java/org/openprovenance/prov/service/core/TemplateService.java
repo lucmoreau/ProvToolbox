@@ -25,6 +25,7 @@ import org.openprovenance.prov.model.Document;
 import org.openprovenance.prov.model.QualifiedName;
 import org.openprovenance.prov.model.interop.CatalogueDispatcherInterface;
 import org.openprovenance.prov.model.interop.PrincipalManager;
+import org.openprovenance.prov.service.core.dispatch.EnactorException;
 import org.openprovenance.prov.service.core.readers.*;
 import org.openprovenance.prov.service.security.pac.RoleAuthorizationGenerator;
 import org.openprovenance.prov.service.security.pac.SecurityConfiguration;
@@ -251,6 +252,8 @@ public class TemplateService {
         if (securityConfiguration != null) {
             this.queryTemplate.setReaders(securityConfiguration.getReaders());
         }
+        // T57: logged at start; without its lexicon, each explanation would fail, but the service does everything else
+        Lexicon.problem();
         this.templateLogic=new TemplateLogicWithConfig(pf,queryTemplate, this.queryTemplate.getShortNames(), this.catalogueDispatcher, principalManager, utils, om, nlgXplanLibary, nlgPlanSelection, nlgXplanStrategy);
         this.templateLogic.setReceiptSigner(receiptSigner);
 
@@ -292,26 +295,15 @@ public class TemplateService {
         }
 
         @Override
-        public @NonNull XplainerConfig makeXplainerConfig() {
-            System.out.println("calling new XplainerConfig, library: " + nlgXplanLibrary);
-            System.out.println("calling new XplainerConfig, selection: " + nlgXplanSelection);
-            System.out.println("calling new XplainerConfig, strategy: " + nlgXplanStrategy);
-
-            return new XplainerConfig(nlgXplanLibrary, nlgXplanSelection, nlgXplanStrategy,0);
+        public @NonNull XplainerConfig makeXplainerConfig(int format_option) {
+            return new XplainerConfig(nlgXplanLibrary, nlgXplanSelection, nlgXplanStrategy, format_option);
         }
 
         @Override
         public @NonNull XplainerConfig makeXplainerConfig(String template, int format_option) {
-            System.out.println("calling new XplainerConfig, library: " + nlgXplanLibrary);
-            System.out.println("calling new XplainerConfig, selection: " + nlgXplanSelection);
-            System.out.println("calling new XplainerConfig, strategy: " + nlgXplanStrategy);
-
-            if (Objects.equals(nlgXplanStrategy, "template-based")) {
-                System.out.println("using template " + template);
-                return new XplainerConfig(nlgXplanLibrary, List.of(template), nlgXplanStrategy, format_option);
-            } else {
-                return new XplainerConfig(nlgXplanLibrary, nlgXplanSelection, nlgXplanStrategy, format_option);
-            }
+            return new XplainerConfig(nlgXplanLibrary,
+                    Objects.equals(nlgXplanStrategy, "template-based") ? List.of(template) : nlgXplanSelection,
+                    nlgXplanStrategy, format_option);
         }
     }
 
@@ -483,6 +475,9 @@ public class TemplateService {
         } catch (TemplateLogic.ReshapedResendException e) {
             activity.count(KIND_STATEMENTS_FAILED);
             return utils.composeResponseError(Response.Status.CONFLICT, e.getMessage(), e);
+        } catch (TemplateLogic.UnknownTemplateException | EnactorException e) {
+            activity.count(KIND_STATEMENTS_FAILED);
+            return utils.composeResponseBadRequest(e.getMessage(), e);
         } catch (RuntimeException e) {
             activity.count(KIND_STATEMENTS_FAILED);
             throw e;
@@ -782,6 +777,14 @@ public class TemplateService {
             headerAcceptExplanation="default";
         }
 
+        String lexiconProblem = Lexicon.problem();
+        if (lexiconProblem != null) {
+            return Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                    .type(MediaType.TEXT_PLAIN_TYPE)
+                    .entity("Explanations are not available: " + lexiconProblem + "\n")
+                    .build();
+        }
+
         Principal principal = request.getUserPrincipal();
         String principalAsPreferredUsername = getPrincipalAsPreferredUsername(principal);
 
@@ -930,6 +933,12 @@ public class TemplateService {
                                         SearchConfig searchConfig) {
 
         logger.info("getTemplatesRecords " + searchConfig);
+
+        try {
+            TemplateQuery.relationName(searchConfig.base_relation);
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).type(MediaType.TEXT_PLAIN).build();
+        }
 
         Principal principal = request.getUserPrincipal();
         String principalAsPreferredUsername = getPrincipalAsPreferredUsername(principal);
@@ -1095,7 +1104,7 @@ public class TemplateService {
     }
 
     @GET
-    @Path("/live/{relation}/{id:\\d+}{extension:(\\.\\w+)?}")
+    @Path("/live/{relation:\\w+}/{id:\\d+}{extension:(\\.\\w+)?}")
     @Tag(name = "template")
     @Produces({ MEDIA_APPLICATION_JSONLD, MEDIA_TEXT_PROVENANCE_NOTATION, MEDIA_IMAGE_SVG_XML })
     @Consumes({MEDIA_APPLICATION_JSON})
@@ -1117,7 +1126,7 @@ public class TemplateService {
         List<TemplateQuery.RecordEntry2> ll=templateLogic.generateLiveNode(relation, id, principalAsPreferredUsername);
         TableKeyList tableKeyList=new TableKeyList();
         ll.forEach(e -> tableKeyList.key.add(new TableKey() {{
-            isA=e.table_name;
+            isA=queryTemplate.getLongNames().getOrDefault(e.table_name, e.table_name); // T61: queries take the template's full name
             ID=e.key;
         }}));
 
@@ -1272,7 +1281,7 @@ public class TemplateService {
     }
 
     @GET
-    @Path("/template/{relation}/last/{count}.json")
+    @Path("/template/{relation:\\w+}/last/{count}.json")
     @Tag(name = "template")
     @Produces({ MEDIA_APPLICATION_JSON })
     public Response getLastNrecordsIds(@Context HttpServletResponse response,
@@ -1300,7 +1309,7 @@ public class TemplateService {
     }
 
     @GET
-    @Path("/template/{relation}/records/{count}.json")
+    @Path("/template/{relation:\\w+}/records/{count}.json")
     @Tag(name = "template")
     @Produces({ MEDIA_APPLICATION_JSON, MEDIA_TEXT_PLAIN })
     public Response getLastNrecords(@Context HttpServletResponse response,

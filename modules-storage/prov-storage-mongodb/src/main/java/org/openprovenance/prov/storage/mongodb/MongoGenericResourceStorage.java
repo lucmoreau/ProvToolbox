@@ -49,9 +49,13 @@ public class MongoGenericResourceStorage<TYPE> implements NonDocumentGenericReso
     }
 
     public MongoGenericResourceStorage(String host, String dbname, String collectionName, ObjectMapper mapper, Class<TYPE> cl, Supplier<TypeWrapper<TYPE>> wmake) {
+        this(host, Constants.DEFAULT_PORT, dbname, collectionName, mapper, cl, wmake);
+    }
+
+    public MongoGenericResourceStorage(String host, int port, String dbname, String collectionName, ObjectMapper mapper, Class<TYPE> cl, Supplier<TypeWrapper<TYPE>> wmake) {
 
 
-        this.mongoClient = MongoClients.create(new ConnectionString("mongodb://" + host + ":27017"));
+        this.mongoClient = MongoClients.create(new ConnectionString("mongodb://" + host + ":" + port));
         MongoDatabase db = mongoClient.getDatabase(dbname);
         this.db=db;
 

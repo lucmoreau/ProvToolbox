@@ -24,10 +24,8 @@ import org.quartz.JobKey;
 import org.quartz.SchedulerException;
 
 import jakarta.ws.rs.core.Response;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -81,10 +79,13 @@ public class ActionExpand implements ActionPerformer {
             DocumentResource theTemplate = index.getAncestor().newResource();  // This is also thread safe!
             final String originalStorageId = tr.getStorageId();
 
+            theTemplate.setStorageId(originalStorageId);
+            // back in the index: with Redis, the job which deletes the template's document reads its storage id there (T8)
+            index.getAncestor().put(theTemplate.getVisibleId(), theTemplate);
+
             utils.getJobManager().scheduleJob(theTemplate.getVisibleId());
             scheduleNewJob(tr.getVisibleId());
 
-            theTemplate.setStorageId(originalStorageId);
             logger.info("is it necessary for template to be exposed as " + theTemplate.getVisibleId() + " " + theTemplate.getStorageId());  // TODO: Should not if the template already existed in store
 
             String expandedStoreId = storeExpandedDocument(expanded);
@@ -103,8 +104,7 @@ public class ActionExpand implements ActionPerformer {
     }
 
     private Document instantiateTemplateWithBindings(Document templateDocument, TemplateResource tr, String bindingsString) throws IOException {
-        ByteArrayInputStream inputStream = new ByteArrayInputStream(bindingsString.getBytes(StandardCharsets.UTF_8));
-        Bindings inBindings = Bindings.fromStream(om,inputStream);
+        Bindings inBindings = Bindings.read(bindingsString); // json or yaml
         Pair<Document,Bindings> pair= instantiateTemplate(templateDocument, inBindings, utils.getProvFactory());
         //Pair<Document,Bindings> pair = expandTemplate(templateDocument, inputStream, om, utils.getProvFactory());
         Document expanded = pair.getLeft();

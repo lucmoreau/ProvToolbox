@@ -4,10 +4,13 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * pom.xml: remove war files (and docker packages) from maven central release
 * prov-model: IndexedDocument merges repeated qualified specializationOf, alternateOf and hadMember (it threw UnsupportedOperationException), and no longer drops a qualified alternateOf with an id or a qualified hadMember without one
 * prov-template-compiler: The generated Python enactors (LocalEnactor, BeanHistory, BeanLocalEnactor3) run, and number a template's outputs as the Java ones do; a single template's method is named process, not _ (T50)
+* prov-template-compiler: The generated Python BeanEnactor2Composite and BeanCompleter3 run, and write the same queries as the Java ones; in Python, fields and methods used without this are those of self (T50)
+* prov-template-compiler: The access-control classes (sql/access_control: BeanEnactor4, BeanEnactor4Composite, QueryInvoker4, EnactorImplementation4) are no longer generated in Python: they are for the Java server, and could not be used (T50)
 * prov-template-library: AtomicInteger in the Python runtime (past.lang.AtomicInteger) (T50)
 * service-templates: signed receipts: Accept-PROV-Signature: Ed25519 returns a PROV-Signature for each record, which the service cannot deny; see modules-services2/service-templates-core/RECEIPTS.md (T62)
 * service-templates: PROV-Hash and Location are those of the request's own records, also for a repeated submission; one PROV-Hash per record (T59)
 * service-templates: every text with a comma, a quote or a line break is quoted in a record's CSV, so two records never share a hash. The hash of such records changes; rehash tells them from changed ones (T60)
+* prov-template-library: In the Python runtime, past.util.List is a list and past.util.Map a dict (len, [], in, json.dumps work); Map.get gives None for an absent key; StringBuilder writes null, true and false as Java does (T50)
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

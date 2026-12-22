@@ -21,6 +21,7 @@ import javax.lang.model.element.Modifier;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import static org.openprovenance.prov.template.compiler.common.Constants.GENERATED_VAR_PREFIX;
@@ -118,6 +119,9 @@ public class Python implements Emitter<StringBuilder> {
             emitDefaultConstructor(clazz.fields);
         } else {
             for (Constructor constructor : clazz.constructors) {
+                // T50: another one, with default values, stands for this one
+                if (clazz.constructors.stream().anyMatch(other -> standsFor(other, constructor))) continue;
+
                 // "python:@OverloadedMethod" in annotations
                 Optional<String> overloaded=isOverloadedConstructor(constructor);
 
@@ -164,7 +168,7 @@ public class Python implements Emitter<StringBuilder> {
                             }
                         }
                     }
-                    emitMethod(pythonMethodAsConstructor);
+                    emitMethod(pythonMethodAsConstructor, defaultArguments(constructor));
 
                 }
             }
@@ -243,6 +247,46 @@ public class Python implements Emitter<StringBuilder> {
         return raw instanceof ClassName && typeRegistry.lookup((ClassName) raw) != null
                 ? Optional.of((ClassName) raw)
                 : Optional.empty();
+    }
+
+    /** The signatures of a class and of the generated classes that it extends, the class first (T50). */
+    private List<ClassSignature> lineage(ClassSignature signature) {
+        List<ClassSignature> result = new ArrayList<>();
+        while (signature != null && !result.contains(signature)) {
+            result.add(signature);
+            ClassName superclass = rawClass(signature.superclass);
+            signature = superclass == null ? null : typeRegistry.lookup(superclass);
+        }
+        return result;
+    }
+
+    /** The class of a type, without its type parameters, or the bound of a type variable; null if there is none. */
+    private static ClassName rawClass(TypeName type) {
+        if (type instanceof ParameterizedType) return ((ParameterizedType) type).getRawType();
+        if (type instanceof ClassName || isTypeVariableWithBound(type)) return classForPurposeOfLookup(type);
+        return null;
+    }
+
+    /** The values that a constructor gives to its last parameters when they are absent (T50). */
+    private static Map<String, Expression> defaultArguments(Constructor constructor) {
+        Map<String, Expression> result = new HashMap<>();
+        for (PastAnnotation annot : constructor.annotation) {
+            if (annot instanceof DefaultArgumentPython) {
+                result.put(((DefaultArgumentPython) annot).getParameter(), ((DefaultArgumentPython) annot).getValue());
+            }
+        }
+        return result;
+    }
+
+    /** Whether a constructor begins with the parameters of another one, and has a default value for each of the others. */
+    private static boolean standsFor(Constructor constructor, Constructor other) {
+        int count = other.parameters.size();
+        if (constructor.parameters.size() <= count) return false;
+        for (int i = 0; i < count; i++) {
+            if (!typeSimpleName(constructor.parameters.get(i).type).equals(typeSimpleName(other.parameters.get(i).type))) return false;
+        }
+        Set<String> defaults = defaultArguments(constructor).keySet();
+        return constructor.parameters.stream().skip(count).allMatch(p -> defaults.contains(p.name));
     }
 
     private String getLocalName(String imprt) {
@@ -441,7 +485,60 @@ public class Python implements Emitter<StringBuilder> {
         return overloaded;
     }
 
+    // T50: Java finds the fields and the methods of the object by their names alone; in Python they are those of self.
+    // The names known in the method being emitted (its parameters, its local variables), null outside a method
+    private Set<String> locals = null;
+    // what the method calls the object: self, or cls, or the name of the class
+    private String receiver = "self";
+
+    private void addLocal(String name) {
+        if (locals == null) return;
+        locals.add(name);
+        locals.add(sanitizeName(name));
+    }
+
+    /** Runs an action, after which the local variables that it adds are forgotten. */
+    private <T> T inScope(List<Parameter> parameters, Supplier<T> action) {
+        Set<String> before = locals;
+        if (locals != null) locals = new HashSet<>(locals);
+        parameters.forEach(p -> addLocal(p.name));
+        T result = action.get();
+        locals = before;
+        return result;
+    }
+
+    /** Whether a name is that of a field of the class being emitted, or of a class that it extends, and not of a local variable. */
+    private boolean isField(String name) {
+        if (locals == null || locals.contains(name) || "class".equals(name)) return false;
+        return lineage(currentClassSignature).stream().anyMatch(s -> s.fields.containsKey(name));
+    }
+
+    /**
+     * The method of the class being emitted, or of a class that it extends, that is called without an object: in Python,
+     * that method of self. Null if there is none.
+     */
+    private String ownMethod(MethodCall mc) {
+        if (locals == null || locals.contains(mc.methodName)) return null;
+        List<TypeName> argumentTypes = argumentTypes(mc);
+        List<MethodSignature> candidates = lineage(currentClassSignature).stream()
+                .flatMap(s -> s.methods.stream())
+                .filter(ms -> ms.name.equals(mc.methodName) && ms.parameterTypes.size() == argumentTypes.size())
+                .collect(Collectors.toList());
+        if (candidates.isEmpty()) return null;
+        String name = findName(currentClassSignature, mc.methodName, argumentTypes);
+        if (name == null) name = candidates.size() == 1 ? pythonName(candidates.get(0)) : mc.methodName;
+        return receiver + "." + sanitizeName(name);
+    }
+
+    private static List<TypeName> argumentTypes(MethodCall mc) {
+        return mc.arguments == null ? List.of() : mc.arguments.stream().map(a -> a.inferredType).collect(Collectors.toList());
+    }
+
     private void emitMethod(Method method) {
+        emitMethod(method, Map.of());
+    }
+
+    private void emitMethod(Method method, Map<String, Expression> defaultArguments) {
         // Method docstring
         if (method.comments != null && !method.comments.isEmpty()) {
             sb.append(INDENT).append("\"\"\"");
@@ -539,9 +636,16 @@ public class Python implements Emitter<StringBuilder> {
                     sb.append(", ");
                 }
                 sb.append(sanitizeName(param.name));
+                if (defaultArguments.containsKey(param.name)) {
+                    sb.append("=").append(convert(defaultArguments.get(param.name)));
+                }
             }
         }
         sb.append("):\n");
+
+        locals = new HashSet<>();
+        if (method.parameters != null) method.parameters.forEach(p -> addLocal(p.name));
+        receiver = !method.modifiers.contains(Modifier.STATIC) ? "self" : foundClassMethod ? "cls" : sanitizeName(currentClassName);
 
         // Method body placeholder
 
@@ -551,29 +655,42 @@ public class Python implements Emitter<StringBuilder> {
             emitStatement (statement, INDENT + INDENT);
         });
         sb.append(INDENT).append(INDENT).append("pass\n\n");
+        locals = null;
 
 
     }
 
+    /** The name that a method has in Python: that of its overload, if it is overloaded. */
+    private static String pythonName(MethodSignature ms) {
+        for (PastAnnotation ann : ms.getAnnotations()) {
+            if (ann instanceof OverloadedMethodPython) return ((OverloadedMethodPython) ann).getAltName();
+        }
+        return ms.name;
+    }
+
     /**
-     * Look up the alt name for a method declaration from the TypeRegistry.
-     * Returns null if no overloaded alt name is registered for this method.
+     * The Python name of the method of a class that has these parameter types, null if there is none. A method that
+     * overrides one of a superclass has its name (T50): it may be overloaded there and not here, or the reverse.
+     */
+    private String findName(ClassSignature signature, String methodName, List<TypeName> argTypes) {
+        if (argTypes.stream().anyMatch(Objects::isNull)) return null;
+        String name = null;
+        for (ClassSignature s : lineage(signature)) {
+            for (MethodSignature ms : s.methods) {
+                if (ms.name.equals(methodName) && paramTypesMatch(argTypes, ms)) name = pythonName(ms);
+            }
+        }
+        return name;
+    }
+
+    /**
+     * Look up the name for a method declaration from the TypeRegistry.
+     * Returns null if the method is not registered.
      */
     private String findAltNameForDeclaration(Method method) {
         if (currentClassSignature == null || typeRegistry == null) return null;
-        int paramCount = method.parameters == null ? 0 : method.parameters.size();
-        for (MethodSignature ms : currentClassSignature.methods) {
-            if (!ms.name.equals(method.name)) continue;
-            if (ms.parameterTypes.size() != paramCount) continue;
-            for (PastAnnotation ann : ms.getAnnotations()) {
-                if (ann instanceof OverloadedMethodPython) {
-                    if (paramCount == 0 || paramTypesMatch(method, ms)) {
-                        return ((OverloadedMethodPython) ann).getAltName();
-                    }
-                }
-            }
-        }
-        return null;
+        return findName(currentClassSignature, method.name,
+                method.parameters == null ? List.of() : method.parameters.stream().map(p -> p.type).collect(Collectors.toList()));
     }
 
     /**
@@ -610,54 +727,42 @@ public class Python implements Emitter<StringBuilder> {
      */
     private String findAltNameForCall(String methodName, List<TypeName> argTypes) {
         if (currentClassSignature == null || typeRegistry == null) return null;
-        for (MethodSignature ms : currentClassSignature.methods) {
-            if (!ms.name.equals(methodName)) continue;
-            if (!paramTypesMatch(argTypes, ms)) continue;
-            for (PastAnnotation ann : ms.getAnnotations()) {
-                if (ann instanceof OverloadedMethodPython) return ((OverloadedMethodPython) ann).getAltName();
-            }
-        }
-        return null;
+        return findName(currentClassSignature, methodName, argTypes);
     }
-
-
 
     private String findAltNameForCall(ClassName className,String methodName, List<TypeName> argTypes) {
-        if (typeRegistry==null) return null;
-        ClassSignature sig=typeRegistry.lookup(className.simpleName, className.packge);
-        if (sig == null) return null;
-        for (MethodSignature ms : sig.methods) {
-            if (!ms.name.equals(methodName)) continue;
-            if (!paramTypesMatch(argTypes, ms)) continue;
-            for (PastAnnotation ann : ms.getAnnotations()) {
-                if (ann instanceof OverloadedMethodPython) return ((OverloadedMethodPython) ann).getAltName();
-            }
-        }
-        return null;
+        if (typeRegistry==null || className==null) return null;
+        return findName(typeRegistry.lookup(className), methodName, argTypes);
     }
 
-
-
-
-
-    /**
-     * Check whether the parameter types of a PAST Method match those of a registry MethodSignature.
-     */
-    private boolean paramTypesMatch(Method method, MethodSignature ms) {
-        if (method.parameters.size() != ms.parameterTypes.size()) return false;
-        List<TypeName> argTypes = new ArrayList<>();
-        for (Parameter p : method.parameters) argTypes.add(p.type);
-        return paramTypesMatch(argTypes, ms);
+    /** The call of a constructor of the superclass (T50): __init__, or the name it has there if it is overloaded. */
+    private String convertSuperConstructorCall(List<Expression> arguments) {
+        List<TypeName> argTypes = arguments.stream().map(a -> a.inferredType).collect(Collectors.toList());
+        ClassName superclass = currentClassSignature == null ? null : rawClass(currentClassSignature.superclass);
+        Class pastSuperclass = superclass == null ? null : typeRegistry.getPastClass(superclass.simpleName, superclass.packge);
+        String name = "____init__";
+        if (pastSuperclass != null && argTypes.stream().noneMatch(Objects::isNull)) {
+            for (Constructor constructor : pastSuperclass.constructors) {
+                List<TypeName> types = constructor.parameters.stream().map(p -> p.type).collect(Collectors.toList());
+                if (typesMatch(argTypes, types)) name = isOverloadedConstructor(constructor).orElse(name);
+            }
+        }
+        return "super()." + sanitizeName(name) + "("
+                + arguments.stream().map(this::convert).map(this::sanitizeName).collect(Collectors.joining(", ")) + ")";
     }
 
     /**
      * Check whether a list of argument types matches the parameter types of a registry MethodSignature.
      */
     private boolean paramTypesMatch(List<TypeName> argTypes, MethodSignature ms) {
-        if (argTypes.size() != ms.parameterTypes.size()) return false;
+        return typesMatch(argTypes, ms.parameterTypes);
+    }
+
+    private static boolean typesMatch(List<TypeName> argTypes, List<TypeName> parameterTypes) {
+        if (argTypes.size() != parameterTypes.size()) return false;
         for (int i = 0; i < argTypes.size(); i++) {
             String argTypeName = typeSimpleName(argTypes.get(i)).toLowerCase();
-            String regTypeName = typeSimpleName(ms.parameterTypes.get(i)).toLowerCase();
+            String regTypeName = typeSimpleName(parameterTypes.get(i)).toLowerCase();
             if (!argTypeName.equals(regTypeName)) return false;
         }
         return true;
@@ -731,6 +836,7 @@ public class Python implements Emitter<StringBuilder> {
                         .append(" = ")
                         .append(sanitizeName(convert(definition.value)))
                         .append("\n");
+                if (definition.leftHandExpression instanceof Variable) addLocal(((Variable) definition.leftHandExpression).name);
 
                 if (postDecrement!=null) {
                     sb.append(indent)
@@ -824,9 +930,10 @@ public class Python implements Emitter<StringBuilder> {
                         .append(" in ")
                         .append(convert(iterator.collection))
                         .append(":\n");
-                for (Statement bodyStmt : iterator.body) {
-                    emitStatement(bodyStmt, indent + INDENT);
-                }
+                inScope(List.of(iterator.parameter), () -> {
+                    iterator.body.forEach(bodyStmt -> emitStatement(bodyStmt, indent + INDENT));
+                    return null;
+                });
             }
 
             case THROW -> {
@@ -839,10 +946,7 @@ public class Python implements Emitter<StringBuilder> {
 
             case SUPER_CONSTRUCTOR_CALL -> {
                 SuperConstructorCall superCall = (SuperConstructorCall) statement;
-                sb.append(indent)
-                        .append("super().__init__(")
-                        .append(superCall.arguments.stream().map(this::convert).collect(Collectors.joining(", ")))
-                        .append(")\n");
+                sb.append(indent).append(convertSuperConstructorCall(superCall.arguments)).append("\n");
             }
 
             default -> {
@@ -898,7 +1002,9 @@ public class Python implements Emitter<StringBuilder> {
                 return switch (ve.field) {
                     case STATIC_FIELD_VARIABLE -> "cls." + sanitizeName(ve.name);
                     case FIELD_VARIABLE -> "self." + sanitizeName(ve.name);
-                    case LOCAL_VARIABLE -> convertVariableName(sanitizeName(ve.name));
+                    case LOCAL_VARIABLE -> isField(ve.name)
+                            ? receiver + "." + sanitizeName(ve.name)
+                            : convertVariableName(sanitizeName(ve.name));
                 };
             }
             case CONSTANT: {
@@ -950,7 +1056,8 @@ public class Python implements Emitter<StringBuilder> {
                 if (le.body.size() != 1) {
                     throw new IllegalArgumentException("Only single-expression lambdas are supported in this emitter");
                 }
-                result.append(convertStatementForLambda(le.body.get(0), INDENT));
+                Statement body = le.body.get(0);
+                result.append(inScope(le.parameters, () -> convertStatementForLambda(body, INDENT)));
                 return result.toString();
             }
             case POST_INCREMENT: {
@@ -1135,7 +1242,7 @@ public class Python implements Emitter<StringBuilder> {
                 if (mc.methodName.equals("forEach")) {
                   return convertListForEach(mc);
                 }
-                if (mc.operatorKind.equals(FUNCTIONAL_INTERFACE_CALL)) {
+                if (mc.operatorKind.equals(FUNCTIONAL_INTERFACE_CALL) && !isObject(rawClass(mc.object.inferredType))) {
                     // methodName is a method of a functional interface. In python, the function is called directly instead, without naming a method
                     result.append(convert(mc.object)).append("(");
                 } else {
@@ -1155,7 +1262,11 @@ public class Python implements Emitter<StringBuilder> {
             }
             case SUPER_METHOD_CALL -> {
                 // no method name: the call of the superclass's constructor, super(...) (T38), as Rust and JavaScript write it
-                result.append("super().").append(mc.methodName == null ? "__init__" : sanitizeName(mc.methodName)).append("(");
+                if (mc.methodName == null) return convertSuperConstructorCall(mc.arguments == null ? List.of() : mc.arguments);
+                // T50: the name of the superclass's overload
+                String superName = currentClassSignature == null ? null
+                        : findAltNameForCall(rawClass(currentClassSignature.superclass), mc.methodName, argumentTypes(mc));
+                result.append("super().").append(sanitizeName(superName == null ? mc.methodName : superName)).append("(");
                 if (mc.arguments != null) {
                     result.append(mc.arguments.stream()
                             .map(this::convert)
@@ -1167,6 +1278,13 @@ public class Python implements Emitter<StringBuilder> {
             }
             case STATIC_METHOD_CALL -> {
                 assert mc.className!=null;
+                // T50: String.concat(x, y, z) is x + y + z, as in Java
+                if (convert(STRING).equals(convert(mc.className)) && "concat".equals(mc.methodName)) {
+                    return mc.arguments.stream()
+                            .map(a -> convert(STRING).equals(a.inferredType == null ? null : convert(a.inferredType))
+                                    ? convert(a) : "str(" + convert(a) + ")")
+                            .collect(Collectors.joining(" + "));
+                }
                 result.append(importAndGetLocalName(sanitizeName(convert(mc.className))));
                 // T50: String.valueOf(x) is str(x)
                 if (!(convert(STRING).equals(convert(mc.className)) && "valueOf".equals(mc.methodName))) {
@@ -1184,8 +1302,11 @@ public class Python implements Emitter<StringBuilder> {
                 return result.toString();
             }
             case NO_OPERATOR -> {
+                // T50: super(...) is also written as the call of a method named super
+                if ("super".equals(mc.methodName)) return convertSuperConstructorCall(mc.arguments);
 
-                String str = sanitizeName(mc.methodName);
+                String own = ownMethod(mc);
+                String str = own != null ? own : sanitizeName(mc.methodName);
                 if (str.equals("getMap")) {
                     str="self.outer.getMap"; // this a hack to deal with anonymous class;
                     // Ideally, we should add an annotation to drive the behaviour of the emitter instead of hardcoding this logic here
@@ -1240,7 +1361,7 @@ public class Python implements Emitter<StringBuilder> {
     }
 
     private String updateMethodNameIfOverloaded(MethodCall mc, String convertedObject, String callMethodName) {
-        if ("self".equals(convertedObject) || (mc.object.inferredType instanceof ClassName) || isTypeVariableWithBound(mc.object.inferredType)) {
+        if ("self".equals(convertedObject) || rawClass(mc.object.inferredType) != null) {
             int argCount = mc.arguments == null ? 0 : mc.arguments.size();
             if (argCount!=0) {
                 List<TypeName> argumentTypes= mc.arguments.stream().map(a -> a.inferredType).collect(Collectors.toList());
@@ -1249,7 +1370,7 @@ public class Python implements Emitter<StringBuilder> {
                     resolvedAlt=findAltNameForCall(mc.methodName, argumentTypes);
                 } else {
                     //resolvedAlt=findAltNameForCall((ClassName) mc.object.inferredType, callMethodName, argumentTypes);
-                    ClassName cl=classForPurposeOfLookup(mc.object.inferredType);
+                    ClassName cl=rawClass(mc.object.inferredType);
                     resolvedAlt=findAltNameForCall(cl, callMethodName, argumentTypes);
                 }
                 if (resolvedAlt != null) {
@@ -1258,6 +1379,19 @@ public class Python implements Emitter<StringBuilder> {
             }
         }
         return callMethodName;
+    }
+
+    /**
+     * Whether a functional interface's receiver is an object in Python, whose method is called, and not a function (T50):
+     * its class is generated, or is an interface that one of the generated classes implements.
+     */
+    private boolean isObject(ClassName className) {
+        ClassSignature signature = className == null || typeRegistry == null ? null : typeRegistry.lookup(className);
+        if (signature == null) return false;
+        return !signature.isInterface || typeRegistry.getAllSignatures().values().stream()
+                .flatMap(s -> s.interfaces.stream())
+                .map(Python::rawClass)
+                .anyMatch(i -> i != null && convert(i).equals(signature.qualifiedName()));
     }
 
     private boolean isMap(TypeName typeName) {
@@ -1293,7 +1427,7 @@ public class Python implements Emitter<StringBuilder> {
         StringBuilder sb=new StringBuilder();
         sb.append("for ").append(sanitizeName(le.parameters.get(0).name)).append(" in ").append(convert(mc.object)).append(":\n");
         for (Statement stmt: le.body) {
-            sb.append(convertStatementForLambda(stmt,INDENT + INDENT + INDENT));
+            sb.append(inScope(le.parameters, () -> convertStatementForLambda(stmt,INDENT + INDENT + INDENT)));
             sb.append("\n");
             if (postDecrement!=null) {
                 sb.append(INDENT + INDENT + INDENT)
@@ -1311,7 +1445,7 @@ public class Python implements Emitter<StringBuilder> {
 
         if (leftHandExpression instanceof Variable) {
             Variable ve = (Variable) leftHandExpression;
-            return ve.name;
+            return isField(ve.name) ? receiver + "." + sanitizeName(ve.name) : ve.name;
         } else if (leftHandExpression instanceof MethodCall) {
             MethodCall mc = (MethodCall) leftHandExpression;
             return convertMethodCall(mc);

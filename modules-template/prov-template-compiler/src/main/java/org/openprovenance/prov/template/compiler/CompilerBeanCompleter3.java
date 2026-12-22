@@ -14,6 +14,7 @@ import java.util.function.Supplier;
 import org.openprovenance.prov.template.compiler.past.*;
 import org.openprovenance.prov.template.compiler.past.Class;
 import org.openprovenance.prov.template.compiler.past.annotations.NoSerialization;
+import org.openprovenance.prov.template.compiler.past.annotations.OverloadedMethodPython;
 import org.openprovenance.prov.template.compiler.past.type.ClassName;
 
 import static org.openprovenance.prov.template.compiler.ConfigProcessor.*;
@@ -69,6 +70,7 @@ public class CompilerBeanCompleter3 {
                 .BODY(
                         SUPER_CALL( List.of(VARIABLE("getter")) )
                 );
+        cons2.annotation.add(new OverloadedMethodPython("____init2__")); // T50: Python has one __init__; the name is BeanCompleter2's
         pastClass.CONSTRUCTOR(cons2);
 
         // abstract methods

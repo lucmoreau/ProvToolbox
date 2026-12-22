@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generateJava;
-import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generatePython;
+import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.emptyGenerator;
 import static org.openprovenance.prov.template.compiler.ConfigProcessor.*;
 import static org.openprovenance.prov.template.compiler.past.Assignment.ASSIGNMENT;
 import static org.openprovenance.prov.template.compiler.past.Constant.CONSTANT;
@@ -140,9 +140,9 @@ public class CompilerQueryInvokerWithPrincipal {
         }
 
         String myPackage = locations.getFilePackage(configs.name, fileName);
-        Supplier<Boolean> pythonGenerator = () -> generatePython(pastClass, myPackage, locations, stackTraceElement);
+        // T50: no Python: QueryInvoker4 needs prov-model's SubmissionKeyManager, and access control is on the (Java) server side
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, myPackage, configs, locations.convertToBackendDirectory(myPackage), stackTraceElement, compilerUtil);
-        return new SpecificationFile(javaGenerator, pythonGenerator);
+        return new SpecificationFile(javaGenerator, emptyGenerator);
 
     }
 

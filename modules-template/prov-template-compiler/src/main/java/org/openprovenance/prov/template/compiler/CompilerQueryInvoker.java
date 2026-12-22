@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
 
+import org.openprovenance.prov.template.compiler.past.annotations.DefaultArgumentPython;
 import org.openprovenance.prov.template.compiler.past.*;
 import org.openprovenance.prov.template.compiler.past.Class;
 import org.openprovenance.prov.template.compiler.past.type.ClassName;
@@ -83,6 +84,7 @@ public class CompilerQueryInvoker {
                             ASSIGNMENT( METHOD_CALL(VARIABLE("this"), SB_VAR), VARIABLE(SB_VAR)),
                             ASSIGNMENT( METHOD_CALL(VARIABLE("this"), LINKING_VAR), VARIABLE(LINKING_VAR))
                     );
+            c2.annotation.add(new DefaultArgumentPython(LINKING_VAR, CONSTANT(false))); // T50: Python has one __init__
             pastClass.CONSTRUCTOR(c2);
         }
 

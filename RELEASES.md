@@ -2,6 +2,7 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 
 `2.6.1-SNAPSHOT`
 * pom.xml: remove war files (and docker packages) from maven central release
+* prov-model: IndexedDocument merges repeated qualified specializationOf, alternateOf and hadMember (it threw UnsupportedOperationException), and no longer drops a qualified alternateOf with an id or a qualified hadMember without one
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

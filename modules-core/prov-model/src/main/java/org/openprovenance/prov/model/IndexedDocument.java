@@ -6,6 +6,7 @@ import java.util.LinkedList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.Stack;
 
@@ -461,7 +462,7 @@ public class IndexedDocument implements StatementAction {
         }
     }
 
-    void mergeAttributes(Influence existing, Influence newElement) {
+    void mergeAttributes(QualifiedRelation existing, QualifiedRelation newElement) {
         Set<LangString> set=new HashSet<>(newElement.getLabel());
         set.removeAll(existing.getLabel());
         existing.getLabel().addAll(set);
@@ -493,13 +494,21 @@ public class IndexedDocument implements StatementAction {
             mergeAttributes((Element) existing, (Element) newElement);
             return;
         }
-        if (existing instanceof Influence) {
-            mergeAttributes((Influence) existing, (Influence) newElement);
+        if (existing instanceof QualifiedRelation) {
+            // the influences, and the qualified forms of specializationOf, alternateOf and hadMember
+            mergeAttributes((QualifiedRelation) existing, (QualifiedRelation) newElement);
             return;
         }
         throw new UnsupportedOperationException();
     }
     boolean sameEdge(Statement existing, Statement newElement, int count) {
+        if (existing instanceof QualifiedAlternateOf) {
+            // ProvUtilities.getter() does not count the id of an alternate: its alternates are at 0 and 1, not 1 and 2
+            QualifiedAlternateOf alt1=(QualifiedAlternateOf) existing;
+            QualifiedAlternateOf alt2=(QualifiedAlternateOf) newElement;
+            return Objects.equals(alt1.getAlternate1(), alt2.getAlternate1())
+                    && Objects.equals(alt1.getAlternate2(), alt2.getAlternate2());
+        }
         boolean ok=true;
         for (int i=1; i<=count; i++) {
             Object qn1 = u.getter(existing,i);
@@ -904,8 +913,12 @@ public class IndexedDocument implements StatementAction {
             statementOrBundle.addAll(c);
         }
         statementOrBundle.addAll(anonAlternateOf);
+        for (Collection<AlternateOf> c: namedAlternateOfMap.values()) {
+            statementOrBundle.addAll(c);
+        }
 
         statementOrBundle.addAll(anonHadMember);
+        statementOrBundle.addAll(anonQualifiedHadMember);
         for (Collection<QualifiedHadMember> c: namedQualifiedHadMemberMap.values()) {
             statementOrBundle.addAll(c);
         }

@@ -311,6 +311,12 @@
                                     <directory>${project.build.directory}/${package.name}/${package.name.cli}/src/main/js</directory>
                                     <targetPath>${meta-inf.webjars}/js</targetPath>
                                 </resource>
+                                <!-- T53: the catalogues' JavaScript made by the template compiler (javascript_dir), with its runtime,
+                                     TemplateManager.js and past-bundle.js, for the page form2.html, which needs no JSweet -->
+                                <resource>
+                                    <directory>${project.build.directory}/past-js</directory>
+                                    <targetPath>${meta-inf.webjars}/js</targetPath>
+                                </resource>
                                 <resource>
                                     <directory>${project.build.directory}/ts</directory>
                                     <targetPath>${meta-inf.webjars}/ts</targetPath>

@@ -9,6 +9,7 @@
     "script": "ptm_plead_run",
     "script_dir": "target/bin",
     "python_dir": "target/generated-python",
+    "javascript_dir": "target/past-js",
     "integrator": true,
     "jsweet": true,
     "jsonschema": "schema-plead.json",

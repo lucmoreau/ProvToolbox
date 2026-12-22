@@ -46,6 +46,8 @@ class FakeProviders implements AutoCloseable {
     private final Map<String, Map<String, String>> authorizations = new ConcurrentHashMap<>();
     /** the parameters of the last request to each token endpoint, by path */
     final Map<String, Map<String, String>> tokenRequests = new ConcurrentHashMap<>();
+    /** Keycloak has not started yet: it answers 503 */
+    volatile boolean down = false;
     /** sign the ID token with a key that is not the realm's */
     volatile boolean wrongKey = false;
 
@@ -164,7 +166,8 @@ class FakeProviders implements AutoCloseable {
     private void on(String path, Handler handler) {
         server.createContext(path, x -> {
             try {
-                handler.handle(x);
+                if (down) send(x, 503, "text/plain", "starting");
+                else handler.handle(x);
             } catch (RuntimeException e) {
                 send(x, 500, "text/plain", String.valueOf(e));
             }

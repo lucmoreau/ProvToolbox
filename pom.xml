@@ -152,8 +152,8 @@
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>
-			<!-- Jackson 2 islands (docs/JACKSON3_MIGRATION.md, D3/C9): pac4j (+ scribejava) and Spring Boot 2.7 (service-templates tests)
-			     have no Jackson 3 version and still bring com.fasterxml.jackson.*; this aligns them on one current Jackson 2.
+			<!-- Jackson 2 islands (docs/JACKSON3_MIGRATION.md, D3/C9): pac4j (+ scribejava)
+			     has no Jackson 3 version and still brings com.fasterxml.jackson.*; this aligns it on one current Jackson 2.
 			     Imported after the Jackson 3 BOM, so jackson-annotations stays at the version shared by Jackson 2 and 3. -->
 			<dependency>
 				<groupId>com.fasterxml.jackson</groupId>
@@ -478,7 +478,7 @@
 
 		<jackson.version>2.23.1</jackson.version><!--2.21.2, 2.20.2, 2.19.4, 2.18.5, 2.17.1, 2.15.2, 2.14.2, 2.11.2, 2.9.9 -->
 		<jackson.annotation.version>2.23</jackson.annotation.version> <!-- 2.22, 2.21, 2.20; shared by jackson 2 and 3, aligned with jackson-bom 3.x -->
-		<!-- Jackson 3 (tools.jackson), see docs/JACKSON3_MIGRATION.md. Jackson 2 (jackson.version) is only used by the Jackson 2 islands (pac4j, Spring Boot), via the Jackson 2 BOM -->
+		<!-- Jackson 3 (tools.jackson), see docs/JACKSON3_MIGRATION.md. Jackson 2 (jackson.version) is only used by the Jackson 2 island (pac4j), via the Jackson 2 BOM -->
 		<jackson3.version>3.3.1</jackson3.version>
 		<json-schema-validator.version>3.0.8</json-schema-validator.version> <!-- networknt; 3.x = Jackson 3, 1.5.9 = Jackson 2 -->
 

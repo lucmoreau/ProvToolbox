@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T63** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T64) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T64** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T65) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -22,6 +22,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
 | T63 | Some classes generated in Python still cannot be imported or fail when used, and the generated JavaScript enactors use bare names; left open by T50. | ⬜ BACKLOG | Template compiler / Python, JavaScript | [T63 section](#-t63-what-t50-left-in-the-generated-python-and-javascript) |
+| T64 | pac4j 6.7.1 instead of 5.7.11, with tests of the logins; built on the branch `pac4j-6`, to be merged. | 🟡 MEDIUM | Service / Security | [T64 section](#-t64-pac4j-6) |
 | T62 | The service signs the receipt of each record (`PROV-Signature`), so that it cannot deny having stored it; what remains is the archetype's Docker files, and where the public key is published. | 🟡 MEDIUM | Service / Integrity | [T62 section](#-t62-signed-receipts-for-the-records-submitted) |
 | T61 | Explanations asked for as `text/html` come back as plain text: the template service drops the HTML option, so the plans' markup for identifiers is never produced. | 🟡 MEDIUM | Service / Explanations | [T61 section](#-t61-explanations-in-html-are-plain-text) |
 | T60 | The hash of a record is that of its CSV line, but text is escaped only for variables marked `@escape`, and an empty text is written as a missing one, so two different records can share a line and a hash. | 🟡 MEDIUM | Service / Integrity | [T60 section](#-t60-two-different-records-can-have-the-same-csv-line-and-so-the-same-hash) |
@@ -53,6 +54,29 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 ---
 
 ## Tasks
+
+### 🟡 T64: pac4j 6
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / Security.  **Filed 2026-12-22** (Luc: upgrade to a more recent pac4j, with tests).
+
+**Built 2026-12-22** on the branch `pac4j-6`: pac4j 6.7.1 and `jakartaee-pac4j` 8.0.4. Not 7.x, which needs Java 21.
+
+- *Code*: `Authenticator` and `AuthorizationGenerator` take a `CallContext`. Configuration files and `web.xml` are unchanged.
+- *Tests*, first written against 5.7.11: `KeycloakLoginTest`, `BearerTokenTest`, `GitHubLoginTest`, `KeycloakStartsLaterTest` run the
+  filters, configured as in `web.xml`, in a Tomcat 11, with a Keycloak and a GitHub imitated by `FakeProviders`.
+- *The GitHub login sends a `state`*: it did not, so a callback was accepted in a browser that had not asked for it.
+- *Spring Boot 2.7 and Netty are no longer test dependencies* of `service-templates` and of the archetype. They decided the versions of
+  libraries in the **production** war of a generated service (`nimbus-jose-jwt` 9.22, `oauth2-oidc-sdk` 9.35), with pac4j 5 too: a
+  service generated before has to remove them from its pom, or be generated again. `ServiceInvoker` uses the JDK's HTTP client.
+- *Changed by pac4j*: a token is accepted up to 60 s after it expires (clock skew), and refused before its `nbf`; the roles of a
+  Keycloak access token are read only if it has an audience (ordinary users have `account`). No `web.xml` of ours checks these roles.
+
+*Tried* on a service generated from the archetype, with Keycloak 26.0 and PostgreSQL: browser login, session, submission, receipts that
+name the user, bearer tokens, refusals.
+
+**Not done.** GitHub itself (it needs an account); the `*IT` tests of the services.
+
+---
 
 ### ⬜ T63: What T50 left in the generated Python and JavaScript
 

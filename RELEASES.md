@@ -21,6 +21,7 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * prov-template-archetype: the Docker files pass RECEIPT_KEY and RECEIPT_RETIRED_KEYS, and mount docker.conf/keys (T62)
 * prov-model: IndexedDocument.add no longer compares a relation with all those of its nodes: log2prov on 10,000 lines takes 0.9 s instead of 25 (T51)
 * prov-template-compiler: script and script_dir are optional in a catalogue's configuration (T54)
+* prov-service-core: ReceiptBook keeps the hashes and signatures of the records that a Java client submits, and checks the store against them later (T58)
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

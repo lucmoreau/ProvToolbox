@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T64** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T65) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T65** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T66) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T65 | A JSON submission with records of several templates stores them all as records of the first one's template, or fails. | 🔴 HIGH | Service / Integrity | [T65 section](#-t65-a-json-submission-with-several-templates-stores-all-its-records-under-the-first-one) |
 | T64 | Text from a request (the relation of `live/...`, `template/.../last`, `templates/records`, and the user's name) went into SQL as it was, so a request could change the query. | 🔴 HIGH | Service / Security | [T64 section](#-t64-text-from-a-request-could-change-an-sql-query) |
 | T63 | Some classes generated in Python still cannot be imported or fail when used, and the generated JavaScript enactors use bare names; left open by T50. | ⬜ BACKLOG | Template compiler / Python, JavaScript | [T63 section](#-t63-what-t50-left-in-the-generated-python-and-javascript) |
 | T62 | The service signs the receipt of each record (`PROV-Signature`), so that it cannot deny having stored it; what remains is the archetype's Docker files, and where the public key is published. | 🟡 MEDIUM | Service / Integrity | [T62 section](#-t62-signed-receipts-for-the-records-submitted) |
@@ -54,6 +55,23 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 ---
 
 ## Tasks
+
+### 🔴 T65: A JSON submission with several templates stores all its records under the first one
+
+**Priority**: 🔴 HIGH.  **Category**: Service / Integrity.  **Filed 2026-12-22**, found while testing T58.
+
+`TemplateLogic.processIncomingJson` takes the template (`isA`) of the first record, and uses its enactor and its variables for every record of the
+request. Submitting `[PleadTransforming, PleadFiltering]` to `provapi/statements` answers 200, and stores **two** records of `PleadTransforming`:
+the second is wrong, with no error. When the templates have different variables, the answer is 500, "The object field is null in template"
+(`[PleadTraining, PleadFiltering]`), after the first records may have been stored, as each is in a transaction of its own. The same with the service
+before this branch. Not checked: the CSV submissions, and which clients send several templates in one request.
+
+**Fix (proposed).** Take the enactor, the variables and the converters of each record from its own `isA`; refuse the request before storing anything if one
+is unknown. Decide whether a request is one transaction. The message of `BeanChecker2` should name the variable and the template.
+
+**DoD.** The two requests above store each record under its own template; a test in `StoredRecordsIT`; a query to find the records already stored wrongly.
+
+---
 
 ### 🔴 T64: Text from a request could change an SQL query
 
@@ -210,6 +228,11 @@ hashes are not recomputed*: for a record with such a text stored before, `rehash
 them differs for such a text, and a client that submits CSV has to escape it itself. The dashboard takes the first line of the CSV,
 so a record with a line break in a text has a red cross, as before.
 
+**Left as it is, for Luc to decide (2026-12-22).** Escaping every text in the clients' converters is a small change of the compiler, but a store
+made before would then answer `check: false` without `check.unescaped` for its records with such a text, as if they had been changed: the service
+finds their former line with the catalogue's own converter. The service would have to be told which variables were `@escape` before. A client that
+wants the hash of its record takes the line from `rehash` (`csv`), as `ReceiptBook` does (T58).
+
 ---
 
 ### 🟡 T59: The receipt of a submission can carry the hash and `Location` of an earlier request
@@ -252,6 +275,12 @@ keep (record, hash, time, service) somewhere the client chooses, and check a rec
 
 **DoD.** A client of the template library keeps the hashes of its submissions and reports, for each, whether the store still
 matches it; documented in the archetype.
+
+**Built in Java 2026-12-22** on the branch `claude/t50-generated-python-8deb06`: `org.openprovenance.prov.service.client.ReceiptBook`, in `prov-service-core`. It asks for the hash and the
+signature of a submission, keeps them in a file, a line of JSON for each record, and checks each record later: it computes the digest itself from the
+line that `rehash` returns, and does not rely on the verdict of the service. Described in `RECEIPTS.md` and in the archetype's Docker README.
+*Tests*: `ReceiptBookTest`, `StoredRecordsIT`. *Left*: Python and JavaScript; checking the signatures in the client; for composites, `rehash` answers 400, so
+only the hash that the service gives is compared.
 
 ---
 

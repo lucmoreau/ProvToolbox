@@ -3,6 +3,7 @@ package org.openprovenance.prov.service.template;
 import org.junit.Before;
 import org.junit.Test;
 import org.openprovenance.prov.service.client.ClientConfig;
+import org.openprovenance.prov.service.client.ReceiptBook;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -11,6 +12,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +58,24 @@ public class StoredRecordsIT {
         assertEquals(200, get("/live/activity/" + training.get("training") + ".svg").statusCode());
     }
 
+    /** T58: a client keeps the receipts of its records, and checks them. Changing a record in the store is for the unit test. */
+    @Test
+    public void receiptsKeptAndChecked() throws Exception {
+        Path file = Files.createTempDirectory("receipts").resolve("receipts.jsonl");
+        ReceiptBook book = new ReceiptBook(file);
+        List<Map<String, Object>> records = List.of(
+                record("PleadTraining", Map.of("training_dataset", 900001, "filename", "a, \"b\"\nc")),
+                record("PleadTraining", Map.of("training_dataset", 900002)));
+        HttpRequest.Builder submission = HttpRequest.newBuilder(URI.create(api + "/statements")).header("Content-Type", TEMPLATE_JSON)
+                .header("Accept", TEMPLATE_JSON).POST(HttpRequest.BodyPublishers.ofString(om.writeValueAsString(records)));
+        assertEquals(2, book.keep(client.send(book.ask(submission).build(), HttpResponse.BodyHandlers.ofString())).size());
+        assertEquals(List.of(ReceiptBook.Verdict.MATCHES, ReceiptBook.Verdict.MATCHES), List.copyOf(new ReceiptBook(file).check(client, r -> r).values()));
+
+        String kept = Files.readString(file);
+        Files.writeString(file, kept.replaceFirst("PleadTraining/\\d+", "PleadTraining/" + training.get("ID")).replaceFirst("(?s)(.*)PleadTraining/\\d+", "$1PleadTraining/999999999"));
+        assertEquals(List.of(ReceiptBook.Verdict.CHANGED, ReceiptBook.Verdict.NOT_FOUND), List.copyOf(book.check(client, r -> r).values()));
+    }
+
     /** T64: the name of a relation cannot add to the query. */
     @Test
     public void relationIsAName() throws Exception {
@@ -77,13 +98,17 @@ public class StoredRecordsIT {
     }
 
     private Map<String, Object> submit(String template, Map<String, Object> values) throws Exception {
-        Map<String, Object> record = new HashMap<>(Map.of("isA", TEMPLATES + template, "filename", "a.csv", "organization", 3, "engineer", 4,
-                "path", "/tmp/a", "time", TIME, "start", TIME, "end", TIME));
-        record.putAll(values);
-        HttpResponse<String> response = post("/statements", TEMPLATE_JSON, TEMPLATE_JSON, List.of(record));
+        HttpResponse<String> response = post("/statements", TEMPLATE_JSON, TEMPLATE_JSON, List.of(record(template, values)));
         assertEquals(response.body(), 200, response.statusCode());
         @SuppressWarnings("unchecked") Map<String, Object> result = (Map<String, Object>) om.readValue(response.body(), List.class).get(0);
         return result;
+    }
+
+    private static Map<String, Object> record(String template, Map<String, Object> values) {
+        Map<String, Object> record = new HashMap<>(Map.of("isA", TEMPLATES + template, "filename", "a.csv", "organization", 3, "engineer", 4,
+                "path", "/tmp/a", "time", TIME, "start", TIME, "end", TIME));
+        record.putAll(values);
+        return record;
     }
 
     private HttpResponse<String> get(String path) throws IOException, InterruptedException {

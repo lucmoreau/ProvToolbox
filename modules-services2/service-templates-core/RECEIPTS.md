@@ -65,6 +65,29 @@ the key was configured have no signature. The column `signature` is added to `re
 - **Publish the public key somewhere else too**, such as the organisation's web site. In a service with a login,
   `receipt-keys` needs one as well; and a key read from the service that one is checking proves less.
 
+## Keeping the hashes, and checking the records later
+
+In Java, `org.openprovenance.prov.service.client.ReceiptBook` (`prov-service-core`) asks for the receipts of a submission, keeps them in a file, and
+compares the store with them:
+
+```java
+ReceiptBook book = new ReceiptBook(Path.of("receipts.jsonl"));
+HttpResponse<String> response = client.send(book.ask(request).build(), BodyHandlers.ofString());
+book.keep(response);
+// later; the second argument adds what the service needs to know the user, such as a bearer token
+book.check(client, r -> r).forEach((receipt, verdict) -> System.out.println(verdict + " " + receipt.record()));
+```
+
+| Verdict | |
+|---|---|
+| `MATCHES` | the digest of the record, computed by the client, is the one that it kept |
+| `SAME_HASH_ONLY` | the service gives the same digest, but not the line it comes from: composites, and some records stored before 2.6.1 |
+| `CHANGED` | the record is not the one that was submitted |
+| `NOT_FOUND` | the service has no such record, or none that this user can see |
+| `UNKNOWN` | no answer, or not a usable one |
+
+Keep the file away from the store: whoever can change both can change a record unseen.
+
 ## Checking a receipt
 
 In Java, `ReceiptSigner.verify(receipt, keySet)` gives the content, or throws an exception. With `openssl` 3, given the

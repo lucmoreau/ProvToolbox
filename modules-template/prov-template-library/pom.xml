@@ -172,29 +172,6 @@
                             </arguments>
                         </configuration>
                     </execution>
-
-
-                    <!--
-
-                    <execution>
-                        <id>python.test</id>
-                        <phase>test</phase>
-                        <goals>
-                            <goal>exec</goal>
-                        </goals>
-                        <configuration>
-                            <executable>python3</executable>
-                            <workingDirectory>${project.basedir}/src/test/python</workingDirectory>
-                            <arguments>
-                                <argument>test.py</argument>
-                            </arguments>
-                            <environmentVariables>
-                                <PYTHONPATH>${project.build.directory}/generated-python:${project.basedir}/src/main/python:$PYTHONPATH</PYTHONPATH>
-                            </environmentVariables>
-                        </configuration>
-                    </execution>
-
--->
                 </executions>
 
             </plugin>

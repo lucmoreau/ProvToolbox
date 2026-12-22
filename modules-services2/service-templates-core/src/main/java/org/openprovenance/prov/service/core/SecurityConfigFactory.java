@@ -42,15 +42,6 @@ public class SecurityConfigFactory implements ConfigFactory {
         Config config = new Config(securityConfiguration.getCallbackUrl(), clients);
 
         /*
-        System.setProperty("javax.net.ssl.keyStore", "/Users/luc/IdeaProjects/ProvToolbox/modules-services/docker-service-templates/docker.conf/certs/server.truststore");
-        System.setProperty("javax.net.ssl.keyStorePassword", "luc@pass");
-        System.setProperty("javax.net.ssl.trustStore", "/Users/luc/IdeaProjects/ProvToolbox/modules-services/docker-service-templates/docker.conf/certs/server.truststore");
-        System.setProperty("javax.net.ssl.trustStorePassword", "luc@pass");
-        System.setProperty("javax.net.debug", "ssl");
-
-         */
-
-        /*
         OidcClient oidcClient = configureKeycloakOidcClient(new KeycloakOidcClientConfiguration());
         DirectBearerAuthClient directBearerAuthClient = configureDirectBearerAuthClient(new DirectBearerAuthClientConfiguration());
         Config config = new Config(CALLBACK_URL,  directBearerAuthClient, oidcClient);

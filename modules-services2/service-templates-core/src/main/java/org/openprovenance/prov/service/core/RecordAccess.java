@@ -31,9 +31,9 @@ public final class RecordAccess {
         if (isReader(principal)) {
             return;
         }
-        sb.append("\n AND (record_index.principal='");
-        sb.append(principal);
-        sb.append("' OR access_control.record IS NOT NULL)");
+        sb.append("\n AND (record_index.principal=");
+        sb.append(TemplateQuery.sqlText(principal));
+        sb.append(" OR access_control.record IS NOT NULL)");
     }
 
     /** The filter as the WHERE clause; {@code WHERE TRUE} for a reader. */
@@ -42,8 +42,8 @@ public final class RecordAccess {
             sb.append("\n WHERE TRUE");
             return;
         }
-        sb.append("\n WHERE (record_index.principal='");
-        sb.append(principal);
-        sb.append("' OR access_control.record IS NOT NULL)");
+        sb.append("\n WHERE (record_index.principal=");
+        sb.append(TemplateQuery.sqlText(principal));
+        sb.append(" OR access_control.record IS NOT NULL)");
     }
 }

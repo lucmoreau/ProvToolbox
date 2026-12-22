@@ -2593,8 +2593,9 @@ public class TemplateQuery {
 
                 SELECT DISTINCT bd.target_property AS prop
                 FROM   backward_dispatch bd
-                WHERE  __param_property IS NULL
-                AND    bd.target_template = __param_template
+                WHERE  bd.target_template = __param_template
+                -- T56: a named output is a seed too, as for forward_traversal_star
+                AND    (__param_property IS NULL OR bd.target_property = __param_property)
             ),
             walked AS (
                 SELECT f.*
@@ -2726,6 +2727,10 @@ public class TemplateQuery {
     // through; a NULL property then seeds from every output column the template
     // produces, read off backward_dispatch (which, unlike predecessor_table, also
     // covers templates that consume nothing).
+    //
+    // Since T56 the property may also be an OUTPUT column of the anchor: the walk
+    // then starts from it, as forward_traversal_star does (in the two versions
+    // installed, *_flagged and *_bounded, below).
     String forward_traversal_star_from_input = """
             CREATE OR REPLACE FUNCTION public.forward_traversal_star_from_input(
                 __param_id                  integer,
@@ -2951,11 +2956,12 @@ public class TemplateQuery {
 
                 UNION
 
-                -- No input named: every output column of the anchor's template.
+                -- Nothing named: every output column of the anchor's template.
                 SELECT DISTINCT bd.target_property AS prop
                 FROM   backward_dispatch bd
-                WHERE  __param_property IS NULL
-                AND    bd.target_template = __param_template
+                WHERE  bd.target_template = __param_template
+                -- T56: a named output is a seed too, as for forward_traversal_star
+                AND    (__param_property IS NULL OR bd.target_property = __param_property)
             )
             SELECT DISTINCT
                 f.in_id,
@@ -3915,9 +3921,8 @@ public class TemplateQuery {
                     }
                     sb.append(" WHERE key=");
                     sb.append(id);
-                    sb.append(" AND principal='");
-                    sb.append(principal);
-                    sb.append("'");
+                    sb.append(" AND principal=");
+                    sb.append(sqlText(principal));
                     sb.append(" AND table_name='");
                     sb.append(shortName);
                     sb.append("'");
@@ -3932,9 +3937,8 @@ public class TemplateQuery {
                 (sb, data) -> {
                     sb.append("SELECT signature FROM record_index WHERE key=");
                     sb.append(id);
-                    sb.append(" AND principal='");
-                    sb.append(principal);
-                    sb.append("'");
+                    sb.append(" AND principal=");
+                    sb.append(sqlText(principal));
                     sb.append(" AND table_name='");
                     sb.append(shortNames.get(fullyQualifiedName));
                     sb.append("'");
@@ -3956,9 +3960,8 @@ public class TemplateQuery {
                 (sb, data) -> {
                     sb.append("SELECT hash FROM record_index WHERE key=");
                     sb.append(id);
-                    sb.append(" AND principal='");
-                    sb.append(principal);
-                    sb.append("'");
+                    sb.append(" AND principal=");
+                    sb.append(sqlText(principal));
                     sb.append(" AND table_name='");
                     sb.append(shortNames.get(fullyQualifiedName));
                     sb.append("'");
@@ -4168,11 +4171,12 @@ public class TemplateQuery {
      * doubled.
      */
     private static void appendSqlText(StringBuilder sb, String value) {
-        if (value == null || value.isBlank()) {
-            sb.append("NULL");
-        } else {
-            sb.append('\'').append(value.replace("'", "''")).append('\'');
-        }
+        sb.append(value == null || value.isBlank() ? "NULL" : sqlText(value));
+    }
+
+    /** A text of SQL: a quote in the value stays in the value. */
+    static String sqlText(String value) {
+        return "'" + String.valueOf(value).replace("'", "''") + "'";
     }
 
     public List<TemplateConnection> recursiveTraversal(Integer id, String template, String property, Set<StatementOrBundle.Kind> selectedVizKinds, String principal) {
@@ -4462,22 +4466,21 @@ public class TemplateQuery {
         }
         sb.append("\n AND record_index.principal IS NOT NULL");
         sb.append("\n LEFT JOIN access_control\n ON access_control.record=record_index.id");
-        sb.append("\n AND access_control.authorized='");
-        sb.append(principal);
-        sb.append("'");
+        sb.append("\n AND access_control.authorized=");
+        sb.append(sqlText(principal));
     }
 
     public List<RecordEntry2> queryTemplatesRecords(SearchConfig config, String principal, boolean includeComposite) {
-        String base_relation = config.base_relation;
+        String base_relation = relationName(config.base_relation);
         String from_date = config.from_date;
         String to_date = config.to_date;
         Integer limit = config.limit;
 
         if (from_date != null) {
-            from_date = "'" + from_date + "'";
+            from_date = sqlText(from_date);
         }
         if (to_date != null) {
-            to_date = "'" + to_date + "'";
+            to_date = sqlText(to_date);
         }
 
 
@@ -4526,8 +4529,9 @@ public class TemplateQuery {
                    // sb.append("\n ON record_index.key=simple");
                     whereAccessControl(principal, sb);
                     sb.append("\n group by search_record.id, search_record.created_at, search_record.table_name, search_record.key, record_index.principal, record_index.hash\n");
+                    // the latest ones: the order of the function's rows does not survive the grouping
+                    sb.append("\n order by search_record.created_at desc, search_record.key desc");
                     sb.append("\n limit ").append(limit);
-                    System.out.println("sb = " + sb.toString());
                 },
                 (rs, data) -> {
                     while (rs.next()) {
@@ -4582,7 +4586,19 @@ public class TemplateQuery {
         return linked_records;
     }
 
+    /**
+     * A name that comes from a request and goes into the text of a query (T64): letters, digits and underscores only, so
+     * that it can be nothing but the name of a relation.
+     */
+    static String relationName(String relation) {
+        if (relation == null || !relation.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+            throw new IllegalArgumentException("not the name of a relation: " + relation);
+        }
+        return relation;
+    }
+
     public List<RecordEntry2> queryTemplatesRecordsById(String base_relation, Integer id, Integer limit, String principal) {
+        relationName(base_relation);
         List<RecordEntry2> linked_records = new LinkedList<>();
 
         querier.do_read_query(linked_records,
@@ -4614,6 +4630,7 @@ public class TemplateQuery {
 
 
     public List<Integer> queryIds4MostRecentTemplatesRecords(String base_relation, Integer count, String principal) {
+        relationName(base_relation);
         List<Integer> linked_records = new LinkedList<>();
 
         querier.do_read_query(linked_records,
@@ -4625,7 +4642,7 @@ public class TemplateQuery {
                             .append("join record_index as idx on rel.id=idx.key\n")
                             .append("where idx.table_name='").append(base_relation).append("'\n")
                             .append("and\n")
-                            .append("idx.principal='").append(principal).append("'\n")
+                            .append("idx.principal=").append(sqlText(principal)).append("\n")
                             .append("order by rel.id DESC\n");
                     if (count != null && count > 0) {
                         sb.append("limit ")
@@ -4668,7 +4685,7 @@ public class TemplateQuery {
                             .append("and\n")
                             .append("rel.id IN ").append(postgresKeys).append("\n")
                             .append("and\n")
-                            .append("idx.principal='").append(principal).append("'\n")
+                            .append("idx.principal=").append(sqlText(principal)).append("\n")
                             .append("order by rel.id DESC\n");
 
                 },
@@ -5211,7 +5228,11 @@ public class TemplateQuery {
         List<String[]> rows = (ioMap == this.ioMap)
                 ? getBackwardDispatchRows()
                 : collectBackwardDispatchRows(ioMap, subjects());
+        return clearAndPopulateBackwardDispatch(rows);
+    }
 
+    /** The statements of {@link #generateClearAndPopulateBackwardDispatch} for these rows; with none, the table is empty (T52). */
+    static String clearAndPopulateBackwardDispatch(List<String[]> rows) {
         StringBuilder sb = new StringBuilder();
 
         sb.append("CREATE TABLE IF NOT EXISTS backward_dispatch (\n");
@@ -5223,9 +5244,11 @@ public class TemplateQuery {
 
         sb.append("TRUNCATE backward_dispatch;\n\n");
 
-        sb.append("INSERT INTO backward_dispatch\n");
-        sb.append("    (source_template, source_property, target_template, target_property)\n");
-        sb.append("VALUES\n");
+        if (!rows.isEmpty()) {
+            sb.append("INSERT INTO backward_dispatch\n");
+            sb.append("    (source_template, source_property, target_template, target_property)\n");
+            sb.append("VALUES\n");
+        }
         boolean first = true;
         for (String[] row : rows) {
             if (!first) sb.append(",\n");
@@ -5235,7 +5258,7 @@ public class TemplateQuery {
               .append(row[3]).append("')");
             first = false;
         }
-        sb.append("\n;\n\n");
+        if (!rows.isEmpty()) sb.append("\n;\n\n");
 
         // Index used by the PL/pgSQL backwardTraversal to look up relevant hops.
         sb.append("CREATE INDEX IF NOT EXISTS backward_dispatch_src_idx\n");
@@ -5566,6 +5589,11 @@ public class TemplateQuery {
         Map<Integer,String> provTypes=Stream.of(StatementOrBundle.Kind.values())
                 .collect(Collectors.toMap(Enum::ordinal, StatementOrBundle.Kind::name));
         Map<String,String> shortNames= JsonMapper.builderWithJackson2Defaults().build().readValue(templateDispatcher.getShortNames(), typeRef2);
+        return typedPredecessorTable(sb, successors0, shortNames, provTypes);
+    }
+
+    static StringBuilder typedPredecessorTable(StringBuilder sb, Map<String, Map<String, List<String>>> successors0,
+                                               Map<String, String> shortNames, Map<Integer, String> provTypes) {
         List<List<String>> successorsList=new ArrayList<>();
         for (String key : successors0.keySet()) {
             Map<String, List<String>> value = successors0.get(key);
@@ -5586,8 +5614,10 @@ public class TemplateQuery {
 
         sb.append("CREATE TABLE if not exists predecessor_table  (template text, output text, input text, rel integer, relname text);\n" +
                 "\n" +
-                "truncate predecessor_table;\n" +
-                "\n" +
+                "truncate predecessor_table;\n");
+        if (successorsList.isEmpty()) return sb;  // T52: no template relates two of its variables
+
+        sb.append("\n" +
                 "insert into predecessor_table (template, output, input, rel, relname)\n" +
                 "values\n");
         final boolean[] first = {true};

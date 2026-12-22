@@ -6,6 +6,7 @@ import org.openprovenance.prov.template.compiler.common.Constants;
 import org.openprovenance.prov.template.compiler.configuration.*;
 import org.openprovenance.prov.template.compiler.past.*;
 import org.openprovenance.prov.template.compiler.past.Class;
+import org.openprovenance.prov.template.compiler.past.annotations.OverloadedMethodPython;
 import org.openprovenance.prov.template.compiler.past.type.ClassName;
 import org.openprovenance.prov.template.descriptors.TemplateBindingsSchema;
 
@@ -109,6 +110,7 @@ public class CompilerBeanCompleter {
                         ASSIGNMENT( METHOD_CALL(VARIABLE("this"), "m"), Constant.getNull()),
                         ASSIGNMENT( METHOD_CALL(VARIABLE("this"), GETTER_VAR), VARIABLE(GETTER_VAR)));
 
+        constructor2.annotation.add(new OverloadedMethodPython("____init2__")); // T63: Python has one __init__; the name is BeanCompleter2's
         pastClass.CONSTRUCTOR(constructor2);
 
         for (TemplateCompilerConfig config : configs.templates) {

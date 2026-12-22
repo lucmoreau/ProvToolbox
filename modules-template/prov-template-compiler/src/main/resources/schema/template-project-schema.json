@@ -5,9 +5,7 @@
         "SimpleTemplateDescriptor": {
             "type": "object",
             "properties": {
-                "@type": {
-                    "type": "string"
-                },
+                "@type": { "type": "string", "enum": ["simple"] },
                 "fullyQualifiedName": {
                     "type": "string"
                 },
@@ -24,6 +22,16 @@
                 },
                 "cbindings": {
                     "type": "string"
+                },
+                "interfaces": {
+                    "description": "The Java interfaces that the beans of this template implement: plain, input, output.",
+                    "type": "object",
+                    "properties": {
+                        "plain": { "type": "array", "items": { "type": "string" } },
+                        "input": { "type": "array", "items": { "type": "string" } },
+                        "output": { "type": "array", "items": { "type": "string" } }
+                    },
+                    "additionalProperties": false
                 },
                 "external": {
                     "type": "boolean",
@@ -43,9 +51,7 @@
         "CompositeTemplateDescriptor": {
             "type": "object",
             "properties": {
-                "@type": {
-                    "type": "string"
-                },
+                "@type": { "type": "string", "enum": ["composite"] },
                 "fullyQualifiedName": {
                     "type": "string"
                 },
@@ -60,14 +66,9 @@
                 },
                 "sharing": {
                     "type": "array",
-                    "items": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "string"
-                        }
-                    ]
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "external": {
                     "type": "boolean",
@@ -88,9 +89,7 @@
             "description": "EXPERIMENTAL (T36, T41, may change without notice). T36: a subtype of a simple template: its records are that template's records, with some inputs fixed and some in-JSON values carried. It adds nothing to the server side.",
             "type": "object",
             "properties": {
-                "@type": {
-                    "type": "string"
-                },
+                "@type": { "type": "string", "enum": ["subtype"] },
                 "fullyQualifiedName": {
                     "type": "string"
                 },
@@ -134,7 +133,7 @@
             "description": "EXPERIMENTAL (T36, T41, may change without notice). T36 part E: the flow that connects the beans of a request (the user subtype `from`) to the beans of the backend's record (the subtype `to`): every input of each is accounted for exactly once, with one of six kinds. It adds nothing to the server side.",
             "type": "object",
             "properties": {
-                "@type": { "type": "string" },
+                "@type": { "type": "string", "enum": ["flow"] },
                 "fullyQualifiedName": { "type": "string" },
                 "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
                 "package": { "type": "string" },
@@ -172,11 +171,9 @@
         },
         "PropertiesDescriptor": {
             "type": "array",
-            "items": [
-                {
-                    "type": "string"
-                }
-            ]
+            "items": {
+                "type": "string"
+            }
         },
         "InterfaceDeclaration": {
             "oneOf": [
@@ -261,11 +258,9 @@
                 },
                 "classpath": {
                     "type": "array",
-                    "items": [
-                        {
-                            "type": "string"
-                        }
-                    ]
+                    "items": {
+                        "type": "string"
+                    }
                 }
             },
             "required": [
@@ -342,11 +337,9 @@
         },
         "templates": {
             "type": "array",
-            "items": [
-                {
-                    "$ref": "#/definitions/TemplateDescriptor"
-                }
-            ]
+            "items": {
+                "$ref": "#/definitions/TemplateDescriptor"
+            }
         },
         "interfaces": {
             "type": "object",
@@ -356,11 +349,9 @@
         },
         "search": {
             "type": "array",
-            "items": [
-                {
-                    "type": "string"
-                }
-            ]
+            "items": {
+                "type": "string"
+            }
         },
         "sql.tables": {
             "type": "object",
@@ -393,11 +384,6 @@
         "description",
         "version",
         "root_package",
-        "script",
-        "script_dir",
-        "jsweet",
-        "jsonschema",
-        "documentation",
 
         "templates"
     ],

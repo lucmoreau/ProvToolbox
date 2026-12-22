@@ -99,6 +99,7 @@ docker.restart:
 	docker-compose --project-name $(DOCKER_PROJECT) -f docker.conf/docker-compose.yml restart prov-wrt
 
 gen.key:
+	mkdir -p docker.conf/certs
 	openssl req -newkey rsa:2048 -nodes -keyout docker.conf/certs/server.key.pem -x509 -days 3650 -out docker.conf/certs/server.crt.pem -subj '/CN=localhost'
 
 pkcs12:
@@ -106,8 +107,9 @@ pkcs12:
 
 
 trusted.store:
-	keytool -import -deststorepass luc@pass -alias localhost.pub -file docker.conf/certs/server.crt.pem -storetype JKS -keystore server.truststore
-	keytool -importkeystore -deststorepass luc@pass -destkeystore server.truststore -srckeystore docker.conf/certs/server-PKCS-12.p12 -srcstoretype PKCS12
+	@test -n "$$KEYSTORE_PASS" || { echo "KEYSTORE_PASS is not set"; exit 1; }
+	keytool -import -deststorepass:env KEYSTORE_PASS -alias localhost.pub -file docker.conf/certs/server.crt.pem -storetype JKS -keystore docker.conf/certs/server.truststore
+	keytool -importkeystore -deststorepass:env KEYSTORE_PASS -destkeystore docker.conf/certs/server.truststore -srckeystore docker.conf/certs/server-PKCS-12.p12 -srcstoretype PKCS12
 
 list.store:
 	keytool -list -keystore docker.conf/certs/server.truststore

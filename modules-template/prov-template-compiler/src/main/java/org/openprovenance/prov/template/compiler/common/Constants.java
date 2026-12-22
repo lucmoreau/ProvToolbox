@@ -29,6 +29,8 @@ public interface Constants {
     String TESTER_FILE = "ExampleTest";
     String GET_BUILDERS_METHOD = "getBuilders";
     String CLIENT_PACKAGE = "org.openprovenance.prov.client";
+    /** The class of each client that escapes the texts of its records in CSV (T60). */
+    String CSV_TEXT = "CsvText";
     String PROPERTY_ORDER = "propertyOrder";
     String OUTPUTS = "outputs";
     String COMPULSORY_INPUTS = "compulsoryInputs";

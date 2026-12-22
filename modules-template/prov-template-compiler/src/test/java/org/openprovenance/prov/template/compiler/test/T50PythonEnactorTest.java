@@ -268,7 +268,61 @@ public class T50PythonEnactorTest extends TestCase {
         assertEquals("no Python for access control", List.of(), modules.stream().filter(m -> m.contains(".access_control.")).collect(Collectors.toList()));
         List<String> integrator = modules.stream().filter(m -> m.contains(".integrator.")).collect(Collectors.toList());
         assertTrue("the integrator's classes are generated: " + integrator, integrator.contains("org.example.t50.catalogue.integrator.BeanEnactor2Composite"));
-        runPython("the integrator's classes can be imported", python, "t50_imports", "import importlib\nfor m in '" + String.join(" ", integrator) + "'.split(): importlib.import_module(m)\n");
+        checkModules("composite", python);
+        runPython("T63: classes that failed when they were used", python, "t63_composite", T63_PYTHON);
+    }
+
+    static final String T63_PYTHON = String.join("\n",
+            "from org.example.t50.catalogue.client.configurator2.EnactorConfigurator2 import EnactorConfigurator2",
+            "from org.example.t50.catalogue.client.logger.Logger import Logger",
+            "from org.example.t50.catalogue.client.logger.TemplateBuilders import TemplateBuilders",
+            "from org.example.t50.catalogue.common.BeanCompleter import BeanCompleter",
+            "from org.example.t50.catalogue.configurator.CsvRecord2ObjectRecordConfigurator import CsvRecord2ObjectRecordConfigurator",
+            "from org.example.t50.catalogue.configurator.EnactorConfigurator import EnactorConfigurator",
+            "from past.exception.UnsupportedOperationException import UnsupportedOperationException",
+            "from past.util.List import List",
+            "from past.util.Map import Map",
+            "record = ['t50.Making', 'p1', 'c', 'f', 'm', '4', '2', '3']",
+            "class Enactor:",
+            "    def process_making_inputs(self, bean): return 'inputs', bean.plot",
+            "    def process_making_bean(self, bean): return 'bean', bean.made",
+            // the lambda uses a local variable of the method that makes it
+            "assert EnactorConfigurator2(Enactor()).making(Logger.making)(record) == ('inputs', 'p1')",
+            "assert EnactorConfigurator(Enactor()).making(Logger.making)(record) == ('bean', 4)",
+            "assert CsvRecord2ObjectRecordConfigurator().making(Logger.making)(record) == ['t50.Making', 'p1', 'c', 'f', 'm', 4, 2, 3]",
+            // the Logger, and its tables
+            "assert TemplateBuilders().makingBuilder is Logger.making",
+            "assert list(Logger.simpleBeanConverters) == ['t50.Making', 't50.Checking', 't50.MakingComposite']",
+            "assert list(Logger.initializeCompositeBeanTable(type('C', (), {'making_composite': lambda self, b: b})())) == ['t50.MakingComposite']",
+            // the composite: its methods called without this, and those that throw
+            "records = List([['t50.MakingComposite', None, '1', 't50.Making'], record])",
+            "composite = Logger.making_composite.aRecord2BeanConverter(records)",
+            "assert composite.count == 1 and [e.made for e in composite.elements] == [4]",
+            "inputs = Logger.making_composite.getIntegrator().aRecord2InputsConverter(records)",
+            "assert inputs.count == 1 and [e.plot for e in inputs.elements] == ['p1']",
+            "try:",
+            "    Logger.making_composite.getNodes()",
+            "    assert False",
+            "except UnsupportedOperationException:",
+            "    pass",
+            // a completer from a map, and from a getter
+            "assert BeanCompleter(Map({'ID': 5})).getter.get(int, 'ID') == 5",
+            "class Getter:",
+            "    def get(self, cl, key): return key + '!'",
+            "class FromGetter(BeanCompleter):",
+            "    def __init__(self): super().__init2__(Getter())",
+            "assert FromGetter().getter.get(str, 'ID') == 'ID!'",
+            "");
+
+    /** T63: every generated module can be imported, and none uses a name that is defined nowhere, or a static method of Java. */
+    static void checkModules(String what, String python) throws Exception {
+        String[] r = T36Fixture.run(List.of("python3", "-I", "-B", "src/test/resources/t63/check_python.py",
+                new File(python).getAbsolutePath(), new File(RUNTIME).getAbsolutePath()), null);
+        if (r == null) {
+            System.out.println("[T63] python3 is not installed: the Python is not checked");
+            return;
+        }
+        assertEquals(what + ": the generated Python modules", "0: ", r[0] + ": " + r[1].trim());
     }
 
     /** The lists and maps of the Python runtime have the usual operations of Python, and the methods that the generated code calls. */
@@ -323,6 +377,7 @@ public class T50PythonEnactorTest extends TestCase {
         String java = dir + "/java/" + catalogue + "/" + catalogue + "_cli/src/main/java";
         assertTrue("the catalogue was generated:\n" + generation, new File(java).isDirectory());
 
+        checkModules(catalogue, dir + "/python");
         String expected = runJava(dir, java, all, javaDriver);
         String printed = runPython(catalogue + ": the generated Python runs", dir + "/python", "t50_" + catalogue, pythonDriver);
         if (printed != null) assertEquals(catalogue + ": the Python prints what the Java does", expected, printed);

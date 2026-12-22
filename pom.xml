@@ -228,6 +228,20 @@
                         <configuration>
                             <publishingServerId>central</publishingServerId>
                             <autoPublish>true</autoPublish>
+                            <!-- not published: the WAR files make up most of a release (over 800 MB), and Maven Central limits its monthly size -->
+                            <excludeArtifacts>
+                                <!-- the services (WAR files) -->
+                                <excludeArtifact>service-templates</excludeArtifact>
+                                <excludeArtifact>service-metrics</excludeArtifact>
+                                <excludeArtifact>service-xplain</excludeArtifact>
+                                <excludeArtifact>service-signature</excludeArtifact>
+                                <excludeArtifact>service-summary</excludeArtifact>
+                                <excludeArtifact>service-translator</excludeArtifact>
+                                <!-- the Docker modules, which are built from those WAR files -->
+                                <excludeArtifact>docker-service-templates</excludeArtifact>
+                                <excludeArtifact>docker-service-metrics</excludeArtifact>
+                                <excludeArtifact>docker-service-translator</excludeArtifact>
+                            </excludeArtifacts>
                         </configuration>
                     </plugin>
 

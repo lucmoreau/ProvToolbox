@@ -1,7 +1,7 @@
 See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 
 `2.6.1-SNAPSHOT`
-* 
+* pom.xml: remove war files (and docker packages) from maven central release
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

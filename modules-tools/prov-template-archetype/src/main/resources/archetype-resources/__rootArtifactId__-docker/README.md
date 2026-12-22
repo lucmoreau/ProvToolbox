@@ -62,10 +62,32 @@ the three modes. An unknown mode, or a mode whose configuration is incomplete,
 stops the container with a message saying what is missing (`make docker.logs`).
 
 In both secured modes the filters protect `<context>/provapi/*`,
-`<context>/forms.html`, `<context>/expander.html` and `<context>/api.html`. A
-request without valid credentials is redirected to the identity provider's
-login page; a script sends `Authorization: Bearer <token>` instead. The other
-pages (`<context>/`, the icons, the webjars) are public.
+`<context>/forms.html`, `<context>/form2.html`, `<context>/expander.html` and
+`<context>/api.html`. A request without valid credentials is redirected to the
+identity provider's login page; a script sends `Authorization: Bearer <token>`
+instead. The other pages (`<context>/`, the icons, the webjars) are public.
+
+## The page without JSweet: `form2.html`
+
+`forms.html` runs the catalogue's classes in the browser as JavaScript made by
+JSweet (`js/bundle.js` in the catalogue's webjar, with j4ts). A catalogue built
+only with the goals of `prov-toolbox-plugin` (`execute-ttf`, `compile-catalogue`,
+`prepare-webjar`) has no such JavaScript, and `forms.html` stops with
+`org is not defined`. `<context>/form2.html` is the same page, which runs instead
+the JavaScript that the template compiler writes itself: `js/past-bundle.js`, with
+`js/TemplateManager.js`. For the catalogue to have it, its configuration names a
+folder, relative to the `outputBaseDir` of `compile-catalogue`:
+
+    "javascript_dir": "target/<name>-js"
+
+and `prepare-webjar` puts that folder in the webjar, under `js/`:
+
+    <js>
+      <js><directory>${project.build.directory}/<name>-js</directory></js>
+    </js>
+
+Composer (CSV and JSON submissions, and the bean rebuilt from the answer),
+Documentation and the menus of Navigator, Slicer and Browser use these classes.
 
 ## Configuration
 

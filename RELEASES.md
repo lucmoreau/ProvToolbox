@@ -11,6 +11,8 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * service-templates: PROV-Hash and Location are those of the request's own records, also for a repeated submission; one PROV-Hash per record (T59)
 * service-templates: every text with a comma, a quote or a line break is quoted in a record's CSV, so two records never share a hash. The hash of such records changes; rehash tells them from changed ones (T60)
 * prov-template-library: In the Python runtime, past.util.List is a list and past.util.Map a dict (len, [], in, json.dumps work); Map.get gives None for an absent key; StringBuilder writes null, true and false as Java does (T50)
+* prov-template-compiler: The JavaScript written in javascript_dir runs: fields and methods used without this are those of this (or of the class when static), overloads and super calls take their names, String/Number/Boolean conversions and instanceof are JavaScript's; the enactors, BeanCompleter3, QueryInvoker2, the Logger, the template builders and the configurators have JavaScript; a runtime (past/util List, Map, StringBuilder, past/lang, past/exception), TemplateManager.js and past-bundle.js, which defines every module for a browser, are written with it (T53)
+* prov-template-archetype: form2.html, the page without JSweet, for a catalogue built with the plugin's goals only: it loads js/past-bundle.js, which the catalogue has when its configuration sets javascript_dir and prepare-webjar copies that folder under js/ (T53)
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

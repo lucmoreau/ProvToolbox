@@ -595,6 +595,11 @@
                                             <value>${service.protocol}://${service.host}:${service.port}${service.context}/provapi</value>
                                         </property>
                                                      -->
+                                        <!-- the address of the records, in Location: StoredRecordsIT asks for them there -->
+                                        <property>
+                                            <name>PROV_API</name>
+                                            <value>${service.protocol}://${service.host}:${service.port}${service.context}/provapi</value>
+                                        </property>
                                         <property>
                                             <name>TPL_HOST</name>
                                             <value>${service.protocol}://${service.host}:${service.port}${service.context}</value>

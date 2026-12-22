@@ -824,6 +824,12 @@ DoD: a log of `packing_composite` records round-trips through `-log2prov` to the
 
 Accept bindings files in yaml format, update schema validation, and add -bindingsformat option to template instantiation, update service instantiation page, change chapter 5 book entry.
 
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. Bindings in yaml are read by `provconvert` (`-bindformat yaml`, an option that existed and did nothing; by default
+the extension `.yaml` or `.yml` decides), by the tasks files (extension), and by the translator's instantiation form (what does not start with `{` is
+taken for yaml; the page says so). `validate-bindings` converts them to JSON for `ajv`. A key with an at sign must be quoted: `"@id": ex:a`. *Checked*:
+`BindingsFormatTest`; the same document from both formats, on the command line and from the service. The service stored, and served as `/bindings`,
+bindings without their variables, in either format: also fixed. *Left*: the compiler's `cbindings` are JSON only; **chapter 5 of the book** (Luc).
+
 ---
 
 ### ⬜ T2: TableConfigurator generic per method
@@ -862,6 +868,11 @@ public class CsvConfigurator4Outputs implements TableConfigurator {
 
 script.sh in prov-template-compiler needs to point to the proper library
 
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. The script named three jars, of which `<name>-<version>.jar` never exists (that project has only modules). It now names the
+two there are, says which one is missing, and takes other jars from `TEMPLATE_LIBRARY`, for a catalogue compiled into a library with its own name
+(as `prov-template-library`); `PROVCONVERT` can be set too. It uses bash, which its arrays need. *Checked*: `T54NoScriptTest`, with a stand-in for
+`provconvert`.
+
 ---
 
 ### ⬜ T4: No delegation without delegate and responsible
@@ -876,6 +887,11 @@ INSERT INTO
 __PROV_DELEGATION (delegate, delegate_rel, responsible, responsible_rel, activity, activity_rel, template, template_id, rel) VALUES
 (,'agent',,'agent',1517,'activity','plead_filtering',152,'--0--');
 ```
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`: no row of `__PROV_DELEGATION` when the record has no delegate or no responsible (`RelationMapping`); before, a row with
+a null. An end that is not a variable of the template is still written as null. The other relations are as they were. *Tests*: `DelegationRowsTest`.
+*Left*: the rows already in the stores: `DELETE FROM __PROV_DELEGATION WHERE delegate IS NULL OR responsible IS NULL` removes them, but also those of the
+templates with an agent that is not a variable.
 
 ---
 
@@ -897,6 +913,8 @@ PC1FullTest.java in prov-dot no longer working
 
 upgrade scala version
 
+**Done already**: `pom.xml` has Scala 3.9.0, the latest LTS (noted 2026-12-22). For Luc to retire.
+
 ---
 
 ### ⬜ T7: templateIT fails with Mongo
@@ -905,6 +923,10 @@ upgrade scala version
 **In TODO.md by 2026-04-15.**
 
 templateIT fails when service is usign mongo.
+
+**Works, 2026-12-22**: the test is `InstantiaterIT` now. It passes, and the 159 tests of `TranslateIT` too, on the translator service with MongoDB 6.0
+and Redis 8, in containers made for the test. On the way: **`mongo_port` was ignored**, and the port always 27017; fixed on the branch `claude/t50-generated-python-8deb06`. The unit tests of
+`prov-storage-mongodb` write to `localhost:27017`, whatever is there: not run, and not changed.
 
 ---
 
@@ -958,3 +980,9 @@ Caused by: java.lang.ClassCastException: class java.lang.Long cannot be cast to 
     at org.quartz.core.JobRunShell.run(JobRunShell.java:202) ~[quartz-2.3.2.jar:?]
 
 ```
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`, two causes. (1) The entry of the original template was not put back in the index with its storage id (`ActionExpand`): with
+Redis, the job found it empty and left the document in the store, which is the file of this task. (2) The threads of the requests and the job shared one
+Redis connection, hence the `ClassCastException` and the time-outs: each operation now takes one from the pool. *Checked*: the translator service with
+Redis, MongoDB and a deletion after 4 s: one entry and one document stayed before, none after; `RedisConcurrencyIT` (needs `-Dtest.redis.port`) fails
+before and passes after. *Left*: what earlier versions did not delete is still in the stores.

@@ -57,8 +57,7 @@ public class RedisExtendedDocumentResourceIndexFactory<EXTENDED_RESOURCE extends
     public EXTENDED_RESOURCE get(String key) {
         logger.debug("get " + key );
         logger.debug("get " + Arrays.toString(myKeys()));
-        logger.debug("get " + dri.client );
-        List<String> values=dri.client.hmget(key, myKeys());
+        List<String> values=dri.withClient(client -> client.hmget(key, myKeys()));
         logger.debug("get " + key + values);
         Map<String,String> m=new HashMap<>();
         for (int i=0; i<myKeys().length; i++) {
@@ -76,14 +75,14 @@ public class RedisExtendedDocumentResourceIndexFactory<EXTENDED_RESOURCE extends
     @Override
     public void put(String key, EXTENDED_RESOURCE er) {
         RedisDocumentResource rdr=(RedisDocumentResource)er;
-        dri.client.hmset(key,rdr.getMap());
+        dri.withClient(client -> client.hmset(key,rdr.getMap()));
         logger.debug("put done " + key + " " + rdr.getMap());
     }
 
 
     @Override
     public void remove(String key) {
-        long n=dri.client.del(key);
+        long n=dri.withClient(client -> client.del(key));
         logger.debug("remove done " + key + " " + n);
 
     }

@@ -24,6 +24,11 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * prov-service-core: ReceiptBook keeps the hashes and signatures of the records that a Java client submits, and checks the store against them later (T58)
 * prov-dot: one run of dot for the formats that share a layout in template tasks files; a failure of dot is reported (UncheckedException, or IOException) instead of leaving an empty file (T30)
 * prov-template-archetype: the Browser tab checks the hashes of the rows on screen only, shows the checks that failed, and lists the latest records when there is a limit (T28)
+* prov-template, provconvert, translator service, prov-toolbox-plugin: bindings can be in yaml (T21); -bindformat json|yaml, by default from the extension
+* prov-template: Instantiater no longer removes the variables from the bindings it is given; the translator service served its bindings without them
+* template compiler: the generated script names the library's existing jars, or those of TEMPLATE_LIBRARY, and needs bash (T3)
+* service-templates-core: no delegation stored without a delegate and a responsible (T4)
+* storage: with Redis, the deletion job also deletes the document of the original template, and no longer shares a connection with the requests (T8); the setting mongo_port is no longer ignored
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

@@ -46,8 +46,12 @@ public class MongoAsciiBlobStorage implements NonDocumentGenericResourceStorage<
     }
 
     public MongoAsciiBlobStorage(String host, String dbname, String collectionName) {
+        this(host, Constants.DEFAULT_PORT, dbname, collectionName);
+    }
 
-        this.mongoClient = MongoClients.create(new ConnectionString("mongodb://" + host + ":27017"));
+    public MongoAsciiBlobStorage(String host, int port, String dbname, String collectionName) {
+
+        this.mongoClient = MongoClients.create(new ConnectionString("mongodb://" + host + ":" + port));
         MongoDatabase db = mongoClient.getDatabase(dbname);
         this.db=db;
         this.collectionName=collectionName;

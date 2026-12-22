@@ -62,9 +62,13 @@ public class MongoDocumentResourceStorage implements ResourceStorage, Constants 
     }
 
     public MongoDocumentResourceStorage(String host, String dbname) {
+        this(host, Constants.DEFAULT_PORT, dbname);
+    }
+
+    public MongoDocumentResourceStorage(String host, int port, String dbname) {
         //System.out.println("Creating a client");
 
-        this.mongoClient = MongoClients.create(new ConnectionString("mongodb://" + host + ":27017"));
+        this.mongoClient = MongoClients.create(new ConnectionString("mongodb://" + host + ":" + port));
         MongoDatabase db = mongoClient.getDatabase(dbname);
         this.db=db;
 

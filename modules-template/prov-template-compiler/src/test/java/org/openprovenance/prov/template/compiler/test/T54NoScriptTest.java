@@ -39,4 +39,28 @@ public class T54NoScriptTest extends TestCase {
         compile("both", KEYS);
         assertTrue(Files.isExecutable(Path.of("target/t54/both/bin/t50_run")));
     }
+
+    /** T3: the script names the library's jars that there are, or the ones that it is given, and says so when one is missing. */
+    public void testLibraryOfTheScript() throws Exception {
+        compile("library", KEYS.replace("target/t50/one", "target/t54/library"));
+        Path dir = Path.of("target/t54/library").toAbsolutePath(), jar = Files.writeString(dir.resolve("l.jar"), "");
+        Path stub = Files.writeString(dir.resolve("provconvert"), "#!/bin/sh\necho \"$CLASSPATH_PREFIX|$@\"\n");
+        assertTrue(stub.toFile().setExecutable(true));
+
+        String library = dir.resolve("java") + ":" + jar;
+        assertEquals("0 " + library + "|-infile a b.csv -log2prov org.example.t50.catalogue.Init -outfile o.svg", run(stub, library).trim());
+        assertEquals("1 no template library /nowhere/l.jar: install it, or name it in TEMPLATE_LIBRARY", run(stub, jar + ":/nowhere/l.jar").trim());
+        String byDefault = run(stub, "");
+        assertTrue(byDefault, byDefault.startsWith("1 no template library ") && byDefault.contains("_l2p-"));
+    }
+
+    private static String run(Path stub, String library) throws Exception {
+        ProcessBuilder pb = new ProcessBuilder("target/t54/library/bin/t50_run", "-infile", "a b.csv", "-outfile", "o.svg").redirectErrorStream(true);
+        pb.environment().put("PROVCONVERT", stub.toString());
+        pb.environment().put("TEMPLATE_LIBRARY", library);
+        pb.environment().remove("CLASSPATH_PREFIX");
+        Process p = pb.start();
+        String out = new String(p.getInputStream().readAllBytes());
+        return p.waitFor() + " " + out;
+    }
 }

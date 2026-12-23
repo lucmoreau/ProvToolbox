@@ -29,6 +29,12 @@ public class TemplatesProjectConfiguration {
     public String python_dir;
     public String javascript_dir;
     public String rust_dir;
+    /**
+     * RS2: the name of the Rust crate of this catalogue. When given (with {@code rust_dir}), the compiler writes a library crate around
+     * the generated Rust: its {@code Cargo.toml}, {@code lib.rs} and module files. The crate's root is the parent of {@code rust_dir}
+     * when that directory is named {@code src}, and {@code rust_dir} itself otherwise. Cargo is not run.
+     */
+    public String rust_crate;
 
     public boolean integrator;
     public boolean jsweet;

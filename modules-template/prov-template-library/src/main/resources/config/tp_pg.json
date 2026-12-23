@@ -1,5 +1,7 @@
 {
     "group": "org.openprovenance",
+    "rust_dir": "target/rust/pg/src",
+    "rust_crate": "pg_catalogue",
     "name": "template_library",
     "destination": "target/",
     "description": "Pokemon Go simulation",

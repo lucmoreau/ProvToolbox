@@ -304,6 +304,11 @@
         "rust_dir": {
             "type": "string"
         },
+        "rust_crate": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "The name of the Rust library crate written around the generated Rust (with rust_dir). Its root is the parent of rust_dir when that directory is named src, and rust_dir itself otherwise. Cargo is not run."
+        },
         "integrator": {
             "type": "boolean"
         },

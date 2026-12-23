@@ -430,3 +430,4 @@ Each has a recommendation, which the board assumes.
 | **Q10** | Signed receipts? | **Not now.** The hash is stored, so a signature can be added later. | Add them in the server stage, with the format of `ReceiptSigner`. |
 | **Q11** | An array of records: one transaction each? | **Each its own**, as Java, with an option for all in one. | All in one by default: safer, but different from Java. |
 | **Q12** | Authentication in the server? | **None of its own**; loopback by default, principal from a trusted proxy. | Verify JSON Web Tokens in the server. |
+| **Q13** | (added 2026-12-23, RS2) Without `rust_crate`, the compiler still writes its former Rust project in `target/generated-rust`, and runs cargo on it at every compilation of a catalogue with `rust_dir`, in tests too. Retire it? | **Not in this work**: its example belongs to a catalogue outside this repository. Retire it when that catalogue has `rust_crate`. | Retire it now. |

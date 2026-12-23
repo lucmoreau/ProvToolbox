@@ -867,7 +867,11 @@ public class ConfigProcessor implements Constants {
             org.openprovenance.prov.template.compiler.past.emitter.JavaScriptBundle.write(configs.javascript_dir);
         }
 
-        compileRustProject(configs.rust_dir, configs.name,configs.version);
+        if (configs.rust_crate != null) {   // RS2: a library crate of this catalogue, where rust_dir says; cargo is not run
+            org.openprovenance.prov.template.compiler.past.emitter.RustProjectGenerator.writeLibraryCrate(configs.rust_dir, configs.rust_crate, configs.version);
+        } else {
+            compileRustProject(configs.rust_dir, configs.name,configs.version);
+        }
 
     }
 

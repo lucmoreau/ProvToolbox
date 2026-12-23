@@ -21,7 +21,7 @@ Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sect
 | | Stage | Needs | Size | Status |
 |---|---|---|---|---|
 | RS1 | The order of a composite's elements, in the generated SQL | – | S | 🟡 compiler changed; automated database tests come with RS5 and RS6 |
-| RS2 | Generated Rust that compiles, for any catalogue | – | M | ⬜ |
+| RS2 | Generated Rust that compiles, for any catalogue | – | M | ✅ 2026-12-23, with two points left to later stages |
 | RS2b | The generated Rust traits report errors (Q5 as ruled) | RS2 | M | ⬜ |
 | RS3 | The catalogue descriptor and the generated trait | RS2 | L | ⬜ |
 | RS4 | The workspace, values, CSV line and hash | RS3 | M | ⬜ |
@@ -66,6 +66,10 @@ the generator does not run `cargo` unless asked.
 beans and written back unchanged, for every template of these catalogues.
 
 **Done when**: each of these catalogues compiles without a manual change.
+
+**Built 2026-12-23.** A new optional entry of a catalogue, `rust_crate`, names its Rust crate. With it, the compiler writes a library crate around the Rust it generates in `rust_dir` (`Cargo.toml`, `lib.rs`, module files), for every catalogue of a run, and does not run cargo. `rust_dir` keeps its meaning, the directory of the generated sources: the crate's root is its parent when it is named `src`, and itself otherwise. The four catalogues of `prov-template-library` have the entry: their crates are in `prov-template-library/target/rust/<name>/`, and `cargo check` passes for each. Test: `RustLibraryCrateTest`.
+**Decided on the way**: without `rust_crate`, nothing changes: the project in `target/generated-rust` is still written and run as before. Its example (`/rs/main.rs`) is of a catalogue that is not in this repository, so it could not be tested here, and retiring it might break a project that cannot be seen from here (design, Q13).
+**Left to later stages**: the JSON of the Java beans read and written back by the Rust beans (RS4, where the Rust workspace has tests); the transport example (not in this repository).
 
 ### RS2b. The generated Rust traits report errors (Q5 as ruled)
 

@@ -82,6 +82,24 @@ fn known_fields(template: &str, simple: &Simple, bean: &Map<String, Json>) -> Re
     }
 }
 
+/// The refusal of a record that gives no value to a variable that must have one, in the words of the Java store.
+fn no_value(simple: &Simple, variable: &str) -> Error {
+    Error::Invalid(format!("The variable {variable} has no value, in a record of template {}", simple.name))
+}
+
+/// Every compulsory variable of the template has a value in the bean; and, in an element of a composite, every variable that the
+/// elements share has a token. In the order in which the Java store checks them.
+fn compulsory(simple: &Simple, sharing: &[String], bean: &Map<String, Json>) -> Result<()> {
+    let absent = |name: &str| matches!(bean.get(name), None | Some(Json::Null));
+    if let Some(v) = simple.variables.iter().find(|v| v.compulsory && v.input && absent(&v.name)) {
+        return Err(no_value(simple, &v.name));
+    }
+    match sharing.iter().find(|shared| absent(shared)) {
+        Some(shared) => Err(no_value(simple, shared)),
+        None => Ok(()),
+    }
+}
+
 /// The variables that are parameters of a simple template's insert function, in their order.
 pub(crate) fn parameters(simple: &Simple) -> impl Iterator<Item = &Variable> {
     simple.variables.iter().filter(|v| v.input && v.stored)
@@ -90,6 +108,7 @@ pub(crate) fn parameters(simple: &Simple) -> impl Iterator<Item = &Variable> {
 /// The values of a simple bean, as the texts of its insert function's parameters. A missing text is an empty one, as in the Java store.
 pub(crate) fn simple_parameters(template: &str, simple: &Simple, bean: &Map<String, Json>) -> Result<Vec<Option<String>>> {
     known_fields(template, simple, bean)?;
+    compulsory(simple, &[], bean)?;
     parameters(simple)
         .map(|v| {
             Ok(match check(template, v, bean.get(&v.name))? {
@@ -105,14 +124,13 @@ pub(crate) fn simple_parameters(template: &str, simple: &Simple, bean: &Map<Stri
 /// An element of a composite, as the JSON object of its row type: its inputs, and the tokens of the outputs that elements share.
 pub(crate) fn element(template: &str, simple: &Simple, sharing: &[String], bean: &Map<String, Json>) -> Result<Json> {
     known_fields(template, simple, bean)?;
+    // (a token for each shared variable: the insert function joins the elements to the identifiers of their tokens, and an element
+    // without one would be left out)
+    compulsory(simple, sharing, bean)?;
     let mut row = Map::new();
     for v in simple.variables.iter().filter(|v| v.stored) {
         let given = (v.input || sharing.contains(&v.name)).then(|| bean.get(&v.name)).flatten();
         let value = match check(template, v, given)? {
-            // the insert function joins the elements to the identifiers of their tokens: an element without one would be left out
-            Checked::Missing if sharing.contains(&v.name) => {
-                return Err(Error::Invalid(format!("{template}: an element of a composite needs a token for {}, which its elements share", v.name)));
-            }
             Checked::Missing if v.input && v.conversion.as_deref() == Some("nullableTEXT") => Json::String(String::new()),
             Checked::Missing => Json::Null,
             Checked::Number(n) => Json::Number(n),

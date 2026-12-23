@@ -165,6 +165,23 @@
     <build>
         <plugins>
 
+            <plugin>
+                <!-- the classpath of the tests, in a file: the conformance tests of the Rust store (modules-rust) start
+                     StoreConformanceDriver, the Java store without the service, with it -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>test-classpath-file</id>
+                        <phase>generate-test-resources</phase>
+                        <goals><goal>build-classpath</goal></goals>
+                        <configuration>
+                            <includeScope>test</includeScope>
+                            <outputFile>${project.build.directory}/test.classpath</outputFile>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
 
 
             <plugin>

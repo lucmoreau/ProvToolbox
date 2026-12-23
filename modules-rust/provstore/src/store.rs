@@ -1,6 +1,7 @@
 //! The store: recording a bean, in one transaction, and answering its outputs.
 
 use crate::bean;
+use crate::{install, relations};
 use crate::error::{Error, Result};
 use crate::line::{self, Hashed, SHA3_512};
 use crate::pool::{Pool, Pooled};
@@ -18,7 +19,7 @@ const ID: &str = "ID";
 const ELEMENTS: &str = "__elements";
 const CONSISTS_OF: &str = "consistsOf";
 /// The unique index that a repeated submission key violates.
-const SUBMISSION_KEY_INDEX: &str = "record_index_submission_key";
+pub(crate) const SUBMISSION_KEY_INDEX: &str = "record_index_submission_key";
 const SAVEPOINT: &str = "provstore_record";
 
 /// Where the database is, and how many connections the store keeps to it.
@@ -84,6 +85,21 @@ struct Inner {
     pool: Arc<Pool>,
 }
 
+/// What [`Store::audit`] answers.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Audit {
+    /// The hash kept in `record_index` when the record was made.
+    pub kept: Option<String>,
+    /// The hash of the record as its table holds it now.
+    pub computed: String,
+}
+
+impl Audit {
+    pub fn intact(&self) -> bool {
+        self.kept.as_deref() == Some(self.computed.as_str())
+    }
+}
+
 /// A provenance store, for one catalogue, on one database. Cheap to clone; to be shared.
 #[derive(Clone)]
 pub struct Store {
@@ -142,15 +158,60 @@ impl Store {
                         identifier("the column", &v.sql)?;
                         type_name(&v.name, &v.sql_type)?;
                     }
+                    relations::check(name, s)?;
                 }
                 Template::Composite(c) => identifier("the linker table", &c.linker)?,
             }
         }
         let inner = Arc::new(Inner { catalogue, by_table, pool: Pool::new(config.postgres, config.connections) });
         let mut connection = inner.pool.get().await?;
-        inner.verify(&mut connection).await?;
+        install::verify(&mut connection, &inner.catalogue).await?;
         drop(connection);
         Ok(Store { inner })
+    }
+
+    /// Installs a catalogue in a database: the tables of PROV relations, the catalogue's SQL script (the one that the template
+    /// compiler wrote with the descriptor; a generated crate has it as `catalogue::SQL`), and the indexes of the unique variables.
+    /// All of it or nothing; installing again changes no data. To be done by the keeper of the database, before
+    /// [`Store::connect`], which only checks.
+    pub async fn install(config: &StoreConfig, catalogue: &Catalogue, catalogue_sql: &str) -> Result<()> {
+        for template in catalogue.templates.values() {
+            identifier("the template name", template.name())?;
+            if let Template::Simple(s) = template {
+                for v in &s.variables {
+                    identifier("the column", &v.sql)?;
+                }
+            }
+        }
+        let pool = Pool::new(config.postgres.clone(), 1);
+        let mut connection = pool.get().await?;
+        let installed = install::install(&mut connection, catalogue, catalogue_sql).await;
+        connection.discard = true;
+        installed
+    }
+
+    /// The hash that the store keeps for a record, and the hash of the record as its table holds it now: equal, unless the
+    /// record was changed behind the store. For the keeper of the store: no principal is asked. None if there is no such record.
+    pub async fn audit(&self, template: &str, id: i32) -> Result<Option<Audit>> {
+        let inner = &self.inner;
+        let mut connection = inner.pool.get().await?;
+        let (table, hashed) = match inner.catalogue.templates.get(template).ok_or_else(|| Error::UnknownTemplate(format!("no template {template} in this catalogue")))? {
+            Template::Simple(simple) => match inner.read_simple(&mut connection, simple, id).await? {
+                Some(values) => (&simple.name, line::hash_simple(id, &line::line(template, simple, &values).map_err(unsupported)?)),
+                None => return Ok(None),
+            },
+            Template::Composite(composite) => {
+                let element = inner.catalogue.elements_of(composite);
+                let read = inner.read_elements(&mut connection, composite, element, id).await?;
+                let lines = read.iter().map(|(_, values)| line::line(&composite.consists_of, element, values)).collect::<std::result::Result<Vec<_>, _>>().map_err(unsupported)?;
+                match line::hash_composite(id, template, &lines) {
+                    Some(hashed) => (&composite.name, hashed),
+                    None => return Ok(None),
+                }
+            }
+        };
+        let rows = connection.query("SELECT hash ->> 'SHA3-512' FROM record_index WHERE key = $1 AND table_name = $2 ORDER BY id", &[&id, table]).await?;
+        Ok(Some(Audit { kept: rows.first().and_then(|r| r.get(0)), computed: hashed.hash }))
     }
 
     pub fn catalogue(&self) -> &Catalogue {
@@ -266,67 +327,6 @@ impl From<Error> for Failure {
 }
 
 impl Inner {
-    /// The insert functions of the database are those of the descriptor: their parameters and their answers, by name, order and type.
-    async fn verify(&self, connection: &mut Pooled) -> Result<()> {
-        const SIGNATURE: &str = "SELECT a.n::text, a.m::text, format_type(a.t, NULL) \
-             FROM pg_proc p, unnest(p.proargnames, p.proargmodes, p.proallargtypes) WITH ORDINALITY AS a(n, m, t, o) \
-             WHERE p.proname = $1::text AND pg_function_is_visible(p.oid) ORDER BY p.oid, a.o";
-        let mut types: HashMap<String, String> = HashMap::new();
-        for (name, template) in &self.catalogue.templates {
-            let function = match template {
-                Template::Simple(s) => format!("insert_{}", s.name),
-                Template::Composite(c) => format!("insert_{}_and_linker", c.name),
-            };
-            let found: Vec<(String, String, String)> =
-                connection.query(SIGNATURE, &[&function]).await?.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect();
-            if found.is_empty() {
-                return Err(Error::Catalogue(format!("the database has no function {function}: the SQL of the catalogue of {name} is not installed in it")));
-            }
-            let mut expected: Vec<(String, String, String)> = Vec::new();
-            match template {
-                Template::Simple(s) => {
-                    let add = |name: String, mode: &str, sql_type: &str| -> (String, String, String) { (name, mode.to_string(), sql_type.to_string()) };
-                    let mut columns = Vec::new();
-                    for v in bean::parameters(s) {
-                        columns.push(add(format!("input_{}", v.sql.to_lowercase()), "i", &v.sql_type));
-                    }
-                    columns.push(add("id".into(), "t", "integer"));
-                    for v in s.variables.iter().filter(|v| v.output) {
-                        columns.push(add(v.sql.to_lowercase(), "t", &v.sql_type));
-                    }
-                    if !s.variables.iter().any(|v| v.output) {
-                        // the compiler gives a function without output one more column, so that it answers a table
-                        columns.push(add("__dummy_".into(), "t", "integer"));
-                    }
-                    for (name, mode, sql_type) in columns {
-                        let normal = match types.get(&sql_type) {
-                            Some(t) => t.clone(),
-                            None => {
-                                let rows = connection.query("SELECT format_type($1::text::regtype, NULL)", &[&sql_type]).await?;
-                                let t: String = rows[0].get(0);
-                                types.insert(sql_type.clone(), t.clone());
-                                t
-                            }
-                        };
-                        expected.push((name, mode, normal));
-                    }
-                    if found != expected {
-                        return Err(Error::Catalogue(format!(
-                            "the function {function} of the database is not the one of the descriptor of {name}: it has {found:?}, the descriptor says {expected:?}"
-                        )));
-                    }
-                }
-                Template::Composite(_) => {
-                    let has = |n: &str, m: &str| found.iter().any(|(name, mode, _)| name == n && mode == m);
-                    if !(has("_records", "i") && has("id", "t") && has("parent", "t")) {
-                        return Err(Error::Catalogue(format!("the function {function} of the database is not the one of the descriptor of {name}: it has {found:?}")));
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-
     /// Checks a bean against its template; nothing is sent to the database for a bean that fails here.
     fn prepare<'a>(&'a self, bean: &Json) -> Result<Prepared<'a>> {
         let object = bean.as_object().ok_or_else(|| Error::Invalid("a record is a JSON object".into()))?;
@@ -385,8 +385,8 @@ impl Inner {
                 let n = parameters.len();
                 let sql = format!(
                     "WITH r AS (SELECT * FROM insert_{name}({arguments})), \
-                     i AS (INSERT INTO record_index(key, table_name, principal, submission_key) SELECT id, '{name}', ${p}::text, ${k}::text FROM r) \
-                     SELECT id FROM r",
+                     i AS (INSERT INTO record_index(key, table_name, principal, submission_key) SELECT id, '{name}', ${p}::text, ${k}::text FROM r RETURNING id) \
+                     SELECT r.id, i.id FROM r, i",
                     name = simple.name,
                     arguments = arguments.join(", "),
                     p = n + 1,
@@ -396,10 +396,12 @@ impl Inner {
                 params.push(principal);
                 params.push(key);
                 let rows = connection.try_query(&sql, &params).await.map_err(key_used)?;
-                let id: i32 = one(&rows, template)?.get(0);
+                let row = one(&rows, template)?;
+                let (id, index): (i32, i32) = (row.get(0), row.get(1));
                 let values = self.read_simple(connection, simple, id).await?.ok_or_else(|| Error::Catalogue(format!("{template}: the record {id} just inserted is not in its table")))?;
                 let hashed = line::hash_simple(id, &line::line(template, simple, &values).map_err(unsupported)?);
-                self.keep_hash(connection, &simple.name, id, principal, &hashed).await?;
+                relations::write(connection, template, simple, &[(id, &values)]).await?;
+                self.keep_hash(connection, index, &hashed).await?;
                 Ok(Recorded { outputs: answer(template, simple, id, &values)?, id, hash: Some(hashed.hash), replayed: false, differs: false })
             }
             Prepared::Composite { template, composite, element, elements } => {
@@ -407,24 +409,39 @@ impl Inner {
                     "WITH r AS (SELECT * FROM insert_{c}_and_linker((\
                          SELECT array_agg(e.x ORDER BY e.o) \
                          FROM (SELECT jsonb_populate_record(null::{e}_type, t.j) AS x, t.o FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS t(j, o)) e))), \
-                     a AS (INSERT INTO record_index(key, table_name, principal) SELECT id, '{e}', $2::text FROM r), \
-                     b AS (INSERT INTO record_index(key, table_name, principal, submission_key) SELECT DISTINCT parent, '{c}', $2::text, $3::text FROM r) \
-                     SELECT DISTINCT parent, count(*) OVER () FROM r",
+                     a AS (INSERT INTO record_index(key, table_name, principal) SELECT id, '{e}', $2::text FROM r RETURNING id, key), \
+                     b AS (INSERT INTO record_index(key, table_name, principal, submission_key) SELECT DISTINCT parent, '{c}', $2::text, $3::text FROM r RETURNING id) \
+                     SELECT DISTINCT r.parent, count(*) OVER (), b.id, (SELECT array_agg(a.key) FROM a), (SELECT array_agg(a.id) FROM a) FROM r, b",
                     c = composite.name,
                     e = element.name
                 );
                 let sent = Json::Array(elements.clone());
                 let rows = connection.try_query(&sql, &[&sent, principal, key]).await.map_err(key_used)?;
                 let row = one(&rows, template)?;
-                let (id, inserted): (i32, i64) = (row.get(0), row.get(1));
+                let (id, inserted, index): (i32, i64, i32) = (row.get(0), row.get(1), row.get(2));
                 if inserted != elements.len() as i64 {
                     return Err(Error::Catalogue(format!("{template}: {} elements were sent, and {inserted} were inserted", elements.len())).into());
                 }
                 let read = self.read_elements(connection, composite, element, id).await?;
                 let lines = read.iter().map(|(_, values)| line::line(&composite.consists_of, element, values)).collect::<std::result::Result<Vec<_>, _>>().map_err(unsupported)?;
                 let hashed = line::hash_composite(id, template, &lines).expect("a composite has elements");
-                self.keep_hash(connection, &composite.name, id, principal, &hashed).await?;
-                Ok(Recorded { outputs: self.composite_answer(template, composite, element, id, &read)?, id, hash: Some(hashed.hash), replayed: false, differs: false })
+                // each element is a record of its template, with its own hash, in its own row of record_index
+                let (keys, rows): (Vec<i32>, Vec<i32>) = (row.get(3), row.get(4));
+                let index_of: HashMap<i32, i32> = keys.into_iter().zip(rows).collect();
+                let mut element_rows = Vec::with_capacity(read.len());
+                let mut element_hashes = Vec::with_capacity(read.len());
+                for ((element_id, _), line) in read.iter().zip(&lines) {
+                    element_rows.push(*index_of.get(element_id).ok_or_else(|| Error::Catalogue(format!("{template}: its element {element_id} has no row in record_index")))?);
+                    element_hashes.push(line::hash_simple(*element_id, line).record().to_string());
+                }
+                connection
+                    .execute("UPDATE record_index x SET hash = u.hash::jsonb FROM unnest($1::int[], $2::text[]) AS u(id, hash) WHERE x.id = u.id", &[&element_rows, &element_hashes])
+                    .await?;
+                // each element has its relations, as a record of its template has
+                let records: Vec<(i32, &[Value])> = read.iter().map(|(id, values)| (*id, values.as_slice())).collect();
+                relations::write(connection, &composite.consists_of, element, &records).await?;
+                self.keep_hash(connection, index, &hashed).await?;
+                Ok(Recorded { outputs: self.composite_answer(template, composite, element, id, &read, true)?, id, hash: Some(hashed.hash), replayed: false, differs: false })
             }
         }
     }
@@ -482,30 +499,37 @@ impl Inner {
                     );
                     one(&connection.query(&sql, &[&id, &Json::Array(elements.clone())]).await?, template)?.get(0)
                 };
-                (self.composite_answer(template, composite, element, id, &read)?, !same)
+                (self.composite_answer(template, composite, element, id, &read, false)?, !same)
             }
         };
         Ok(Recorded { outputs, id, hash, replayed: true, differs })
     }
 
-    fn composite_answer(&self, template: &str, composite: &Composite, element: &Simple, id: i32, read: &[(i32, Vec<Value>)]) -> Result<Json> {
+    /// The answer for a composite. The first time, it has what the row of the composite's table has (the number of its elements,
+    /// their template) and the class of the elements' answers; the answer to a key that is used again has the elements only: so
+    /// it is in the Java store, whose answers these are.
+    fn composite_answer(&self, template: &str, composite: &Composite, element: &Simple, id: i32, read: &[(i32, Vec<Value>)], first: bool) -> Result<Json> {
         let mut outputs = Map::new();
         outputs.insert(IS_A.into(), json!(template));
         outputs.insert(ID.into(), json!(id));
         let elements = read.iter().map(|(id, values)| answer(&composite.consists_of, element, *id, values)).collect::<Result<Vec<_>>>()?;
-        outputs.insert(ELEMENTS.into(), Json::Array(elements));
-        if let Some(class) = &element.outputs_class {
-            outputs.insert(CONSISTS_OF.into(), json!(class));
+        if first {
+            outputs.insert("count".into(), json!(elements.len()));
+            outputs.insert("type".into(), json!(composite.consists_of));
+            if let Some(class) = &element.outputs_class {
+                outputs.insert(CONSISTS_OF.into(), json!(class));
+            }
         }
+        outputs.insert(ELEMENTS.into(), Json::Array(elements));
         Ok(Json::Object(outputs))
     }
 
-    async fn keep_hash(&self, connection: &mut Pooled, table: &str, id: i32, principal: &str, hashed: &Hashed) -> Result<()> {
-        let updated = connection
-            .execute("UPDATE record_index SET hash = $1::text::jsonb WHERE key = $2 AND principal = $3::text AND table_name = $4::text", &[&hashed.record(), &id, &principal, &table])
-            .await?;
-        if updated == 0 {
-            return Err(Error::Catalogue(format!("the record {id} of {table} has no row in record_index to keep its hash")));
+    /// Keeps the hash of a record in the row of `record_index` that this submission made, and in no other: a unique value that is
+    /// registered again has a row for each registration, and two submissions that wrote each other's rows would wait for each other.
+    async fn keep_hash(&self, connection: &mut Pooled, index: i32, hashed: &Hashed) -> Result<()> {
+        let updated = connection.execute("UPDATE record_index SET hash = $1::text::jsonb WHERE id = $2", &[&hashed.record().to_string(), &index]).await?;
+        if updated != 1 {
+            return Err(Error::Catalogue(format!("the row {index} of record_index, just inserted, is not there")));
         }
         Ok(())
     }

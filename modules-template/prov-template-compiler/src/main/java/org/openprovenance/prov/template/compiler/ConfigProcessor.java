@@ -310,7 +310,7 @@ public class ConfigProcessor implements Constants {
             // RS3: the catalogue's descriptor, beside its SQL script; and in the Rust sources, with the link from each bean of inputs to its outputs
             if (configs.sqlFile!=null && catalogueDescriptor!=null && !catalogueDescriptor.isEmpty()) {
                 catalogueDescriptor.write(configs, cli_src_dir +"/../resources");
-                if (configs.rust_dir!=null) catalogueDescriptor.writeRust(configs, locations, configs.rust_dir);
+                if (configs.rust_dir!=null) catalogueDescriptor.writeRust(configs, locations, configs.rust_dir, java.nio.file.Path.of(cli_src_dir + "/../resources", configs.sqlFile));
             }
             generateDocumentationEnd(configs, cli_src_dir);
             generateTurtleEnd(configs, cli_src_dir);

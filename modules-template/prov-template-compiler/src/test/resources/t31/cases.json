@@ -759,6 +759,14 @@
       }
     },
     {
+      "id": "U1",
+      "base": "A0",
+      "title": "A0 with a unique order: an order is registered once, and registering it again answers with its first record",
+      "annotations": {"order": {"@unique": true}},
+      "composite": {"sharing": ["approving"]},
+      "expect": {"composite": {"stored": ["approver_name", "approver_ref", "order_note", "customer_hash"], "notStored": [], "noRegister": true}, "noClientCheck": true}
+    },
+    {
       "id": "C0",
       "base": "A0",
       "title": "A0 with a composite sharing the approval activity",

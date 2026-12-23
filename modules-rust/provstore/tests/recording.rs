@@ -27,6 +27,15 @@ fn bean(template: &str, simple: &Simple, n: i64) -> Json {
     for v in simple.variables.iter().filter(|v| v.input) {
         bean.insert(v.name.clone(), sample(v, n));
     }
+    // an end of a relation is an identifier: where the catalogue has it as a text, a text of digits
+    for positions in simple.relations.values().flat_map(|labels| labels.values()) {
+        for &p in positions.iter().filter(|&&p| p > 0) {
+            let v = &simple.variables[p as usize - 1];
+            if v.input && v.java_type == "String" {
+                bean.insert(v.name.clone(), json!((2000 + n).to_string()));
+            }
+        }
+    }
     Json::Object(bean)
 }
 
@@ -100,12 +109,14 @@ async fn every_template_of_the_library_is_recorded() {
                         assert_ne!(answered[0][shared], answered[1][shared]);
                         assert!(answered[0][shared].as_i64().unwrap() > 0);
                     }
-                    // one row of record_index for the composite, with the hash, and one for each element, without
+                    // one row of record_index for the composite, with its hash, and one for each element, with the element's own
                     let (principal, _, kept) = indexed(&client, &composite.name, recorded.id).await;
                     assert_eq!((principal.as_str(), &kept), ("joe", &recorded.hash));
                     for e in answered {
                         let (principal, _, kept) = indexed(&client, &element.name, e["ID"].as_i64().unwrap() as i32).await;
-                        assert_eq!((principal.as_str(), kept), ("joe", None));
+                        let audit = store.audit(&composite.consists_of, e["ID"].as_i64().unwrap() as i32).await.unwrap().unwrap();
+                        assert!(audit.intact());
+                        assert_eq!((principal.as_str(), kept), ("joe", audit.kept));
                     }
                     assert_eq!(common::count(&client, &composite.linker).await, 5);
                 }
@@ -210,7 +221,7 @@ async fn each_error() {
     // a text that must be there
     let mut wrong = transforming(1);
     wrong.as_object_mut().unwrap().remove("filename");
-    assert!(invalid(wrong).await.contains("filename is missing"));
+    assert_eq!(invalid(wrong).await, "The variable filename has no value, in a record of template plead_transforming");
     // a field the template does not have
     let mut wrong = transforming(1);
     wrong["colour"] = json!("red");
@@ -227,7 +238,7 @@ async fn each_error() {
     wrong["file"] = json!(true);
     assert!(invalid(composite(vec![shared(transforming(0), -1), shared(wrong, -2)])).await.contains("file"));
     // an element without a token for a variable that elements share: the SQL would leave it out, without a word
-    assert!(invalid(composite(vec![shared(transforming(0), -1), transforming(1)])).await.contains("token"));
+    assert_eq!(invalid(composite(vec![shared(transforming(0), -1), transforming(1)])).await, "The variable transformed_file has no value, in a record of template plead_transforming");
     assert_eq!(Error::Invalid(String::new()).http_status(), 400);
 
     // nothing of all that was recorded
@@ -236,7 +247,7 @@ async fn each_error() {
     assert_eq!(common::count(&client, "record_index").await, 0);
 
     // what is missing and may be: a missing text is an empty one, a missing number or date is null
-    let recorded = store.record_json(&json!({"isA": format!("{PLEAD}PleadTransforming"), "filename": "only"}), &by).await.unwrap();
+    let recorded = store.record_json(&json!({"isA": format!("{PLEAD}PleadTransforming"), "filename": "only", "file": 1}), &by).await.unwrap();
     let row = client.query_one("SELECT path, n_rows, time FROM plead_transforming WHERE id = $1", &[&recorded.id]).await.unwrap();
     assert_eq!(row.get::<_, Option<String>>(0).as_deref(), Some(""));
     assert_eq!(row.get::<_, Option<i32>>(1), None);
@@ -262,13 +273,14 @@ async fn a_database_of_another_catalogue_is_refused() {
     // the right functions, but not as the descriptor says: a parameter of another type
     let cluster = common::cluster().unwrap();
     cluster.create("changed_catalogue");
+    // installed by hand, as an administrator does with psql
     cluster.script("changed_catalogue", &common::utils_sql());
     cluster.script("changed_catalogue", &common::library("plead").unwrap().sql);
     let mut changed = plead;
     let Some(Template::Simple(training)) = changed.templates.get_mut(&format!("{PLEAD}PleadTraining")) else { panic!() };
     training.variables.iter_mut().find(|v| v.name == "path").unwrap().sql_type = "INT".into();
     match Store::connect(StoreConfig::new(&cluster.connection("changed_catalogue")).unwrap(), changed).await {
-        Err(Error::Catalogue(m)) => assert!(m.contains("insert_plead_training") && m.contains("is not the one of the descriptor"), "{m}"),
+        Err(Error::Catalogue(m)) => assert!(m.contains("insert_plead_training") && m.contains("is not the one of the descriptor") && !m.contains("not installed"), "{m}"),
         other => panic!("{:?}", other.err()),
     }
 }
@@ -379,13 +391,15 @@ async fn a_composite_of_ten_thousand_elements_is_answered_in_the_order_sent() {
     // sent again under its key: nothing more, and the same answer
     let again = store.record_json(&composite(elements.clone()), &Submission::by("joe").key("big")).await.unwrap();
     assert!(again.replayed && !again.differs);
-    assert_eq!((&again.outputs, again.id, &again.hash), (&recorded.outputs, recorded.id, &recorded.hash));
+    // (the answer to a key used again has the elements only, without their number, their template and their class: as in the Java store)
+    assert_eq!(again.outputs, json!({"isA": recorded.outputs["isA"], "ID": recorded.id, "__elements": recorded.outputs["__elements"]}));
+    assert_eq!((again.id, &again.hash), (recorded.id, &recorded.hash));
     // sent again with one value of one element changed: the first answer, and the store says so
     let mut changed = elements.clone();
     changed[7777]["path"] = json!("/elsewhere");
     let other = store.record_json(&composite(changed), &Submission::by("joe").key("big")).await.unwrap();
     assert!(other.replayed && other.differs);
-    assert_eq!(other.outputs, recorded.outputs);
+    assert_eq!(other.outputs, again.outputs);
     assert_eq!(common::count(&client, "plead_transforming").await, N);
     // sent again with another number of elements: refused
     match store.record_json(&composite(elements[..N as usize - 1].to_vec()), &Submission::by("joe").key("big")).await {
@@ -439,24 +453,37 @@ async fn a_transient_value_is_not_stored_and_a_pseudonym_is_checked() {
     let (Some(generated), Some(cluster)) = (common::privacy_case("C1"), common::cluster()) else { return };
     cluster.create("privacy");
     cluster.sql("privacy", "CREATE TABLE approving (ID SERIAL PRIMARY KEY)");
+    cluster.script("privacy", &common::utils_sql());
     cluster.script_as_far_as_it_goes("privacy", &generated.sql);
     let mut catalogue = Catalogue::from_json(&generated.descriptor).unwrap();
     catalogue.templates.remove("t31.ApprovalComposite").expect("the composite of the test catalogue");
     let store = Store::connect(StoreConfig::new(&cluster.connection("privacy")).unwrap(), catalogue).await.unwrap();
     let client = common::client("privacy").await;
-    let approval = json!({"isA": "t31.Approval", "approver": "agent-7", "approver_name": "Ada Lovelace", "approver_ref": "hr:e/1234", "order": "order-17",
+    let approval = json!({"isA": "t31.Approval", "approver": "7", "approver_name": "Ada Lovelace", "approver_ref": "hr:e/1234", "order": "17",
                           "order_note": "seen by \u{27e8}person hr:e/1234\u{27e9}, twice", "customer_hash": format!("crm:{}", "ab".repeat(32))});
     let recorded = store.record_json(&approval, &Submission::by("joe")).await.unwrap();
     let row = client.query_one("SELECT approver_name, approver_ref, _order, approving FROM approval WHERE id = $1", &[&recorded.id]).await.unwrap();
     assert_eq!(row.get::<_, Option<String>>(0), None, "the name is not stored");
-    assert_eq!((row.get::<_, String>(1).as_str(), row.get::<_, String>(2).as_str()), ("hr:e/1234", "order-17"));
+    assert_eq!((row.get::<_, String>(1).as_str(), row.get::<_, String>(2).as_str()), ("hr:e/1234", "17"));
     let approving: String = row.get(3);
     assert_eq!(recorded.outputs, json!({"isA": "t31.Approval", "ID": recorded.id, "approving": approving}));
     // the line has an empty field where the name would be, and the note, which has a comma, in quotes
-    let expected = format!("t31.Approval,{approving},agent-7,,hr:e/1234,order-17,\"seen by \u{27e8}person hr:e/1234\u{27e9}, twice\",crm:{}", "ab".repeat(32));
+    let expected = format!("t31.Approval,{approving},7,,hr:e/1234,17,\"seen by \u{27e8}person hr:e/1234\u{27e9}, twice\",crm:{}", "ab".repeat(32));
     assert_eq!(recorded.hash.unwrap(), line::hash_simple(recorded.id, &expected).hash);
     assert!(!format!("{:?}", client.query("SELECT to_jsonb(t)::text, hash::text FROM approval t, record_index", &[]).await.unwrap().iter().map(|r| (r.get::<_, String>(0), r.get::<_, Option<String>>(1))).collect::<Vec<_>>()).contains("Lovelace"));
 
+    // the approval used the order, and was associated with the approver: identifiers that this catalogue has as texts
+    let usage: (i32, i32, String) = {
+        let r = client.query_one("SELECT activity, entity, entity_rel FROM __prov_usage", &[]).await.unwrap();
+        (r.get(0), r.get(1), r.get(2))
+    };
+    assert_eq!(usage, (approving.parse().unwrap(), 17, "order_record".to_string()));
+    let mut named = approval.clone();
+    named["approver"] = json!("agent-7");
+    match store.record_json(&named, &Submission::by("joe")).await {
+        Err(Error::Invalid(m)) => assert_eq!(m, "The variable approver is an end of a relation, in a record of template approval: its value must be an integer, and is \"agent-7\""),
+        other => panic!("{other:?}"),
+    }
     // a value in clear where a pseudonym must be: the table refuses, and the store says the bean is invalid
     let mut clear = approval.clone();
     clear["approver_ref"] = json!("Ada Lovelace");

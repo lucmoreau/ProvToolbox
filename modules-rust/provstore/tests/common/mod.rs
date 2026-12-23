@@ -168,10 +168,21 @@ pub fn installed(database: &str, generated: Option<Generated>) -> Option<(StoreC
     let generated = generated?;
     let cluster = cluster()?;
     cluster.create(database);
-    cluster.script(database, &utils_sql());
-    cluster.script(database, &generated.sql);
     let catalogue = Catalogue::from_json(&generated.descriptor).expect("a descriptor");
-    Some((StoreConfig::new(&cluster.connection(database)).expect("a connection string"), catalogue))
+    let config = StoreConfig::new(&cluster.connection(database)).expect("a connection string");
+    install(&config, &catalogue, &std::fs::read_to_string(&generated.sql).expect("the SQL of the catalogue"));
+    Some((config, catalogue))
+}
+
+/// Installs a catalogue with the store's own `install`; from a test that is asynchronous or not.
+pub fn install(config: &StoreConfig, catalogue: &Catalogue, sql: &str) {
+    let (config, catalogue, sql) = (config.clone(), catalogue.clone(), sql.to_string());
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+        runtime.block_on(provstore::Store::install(&config, &catalogue, &sql)).expect("installing the catalogue");
+    })
+    .join()
+    .expect("the installation ends");
 }
 
 /// A connection of the test's own, to look at what the store wrote.

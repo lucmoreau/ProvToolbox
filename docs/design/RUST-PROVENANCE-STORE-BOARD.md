@@ -20,7 +20,7 @@ Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sect
 
 | | Stage | Needs | Size | Status |
 |---|---|---|---|---|
-| RS1 | The order of a composite's elements, in the generated SQL | – | S | ⬜ |
+| RS1 | The order of a composite's elements, in the generated SQL | – | S | 🟡 compiler changed; automated database tests come with RS5 and RS6 |
 | RS2 | Generated Rust that compiles, for any catalogue | – | M | ⬜ |
 | RS2b | The generated Rust traits report errors (Q5 as ruled) | RS2 | M | ⬜ |
 | RS3 | The catalogue descriptor and the generated trait | RS2 | L | ⬜ |
@@ -50,6 +50,10 @@ tests.
 library's catalogues; the time for 5,000 elements, before and after. Through the Java service: a composite is answered in order, and so is its repeat.
 
 **Done when**: no element is out of place, and existing composite tests pass.
+
+**Built 2026-12-23.** `_input_table` gives each element its position (`unnest` and `generate_subscripts`, which advance together), the rows are ordered by it before the insert, and the answer is ordered by it. `QueryBuilder` needed no change. Test: `CompositeElementOrderTest` (the SQL as text); `T31CasesTest`, `T26CompositeLogTest`, `IdempotentInsertFunctionTest` pass.
+Checked by hand on PostgreSQL 14, with the SQL regenerated for *plead*: 3 elements with tokens -7, -9, -8; 200; 5,000 shuffled: no answer and no linker row out of place (before: 5,000 of 5,000). 5,000 elements took 43 ms, against 69 ms before, one run each.
+**Not verified yet**: the automated test on PostgreSQL (it comes with the store's tests, RS5, which have a throwaway cluster); the other composites of the library; the Java service end to end (RS6). The linker's order follows the order in which the function returns its rows; it is measured, not stated by an `ORDER BY` of its own.
 
 ### RS2. Generated Rust that compiles, for any catalogue (§4.1)
 

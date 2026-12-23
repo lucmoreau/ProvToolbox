@@ -324,7 +324,9 @@ uses what the first made, the second sent again under its key, the seven reading
 those. `cargo doc`, no warning; `cargo clippy --workspace --tests`, no warning. The Maven build with the profile `rust`, of the compiler, the library, the
 service's core and this module: 448 Java tests, 57 Rust tests in 13 binaries, no failure (the comparisons with the Java store among them: they ran, by their times).
 The time to record (`the_time_to_record_in_the_two_stores`, run when asked): 2,000 records of one template, one after the other, on a cluster that does not
-synchronise its disk: 0.54 ms each by the Java store, 0.70 ms by the Rust store built for release. Measured once.
+synchronise its disk: 0.54 ms each by the Java store, 0.70 ms by the Rust store built for release. The time is that of the exchanges with PostgreSQL, one after
+the other: the Rust store sent the beginning and the end of the transaction of a single record each on its own. Sent with the savepoint and with its release
+(`Transaction::record_in`), two exchanges fewer: 0.51 ms. Each measured once.
 **Not verified**: the image was not built: Docker's disk on this machine was full when its build fetched the compiler's image, and nothing of Luc's was removed
 to make room; the `Dockerfile` is as written. `cargo audit` is not installed here: the dependencies were not checked against the advisories. The guide was
 followed in the worktree, not on a fresh checkout, and its Rust example is the test of `catalogue-tests` shortened, not compiled as printed. The Maven build
@@ -367,3 +369,4 @@ The recommendations of Q1–Q12. A different answer changes:
 | 2026-12-23 | RS7 built: the reading questions, equal answers from the two stores for who made a record, who has a grant, a reader and a stranger. Q21 added. |
 | 2026-12-23 | RS10 built: the server; over HTTP, submissions and questions equal to the Java store's. Q24 added. |
 | 2026-12-23 | RS11 built: the guide, followed on a new database; the install command; the Dockerfile (not built); T71 and T72 filed; the final build, 448 Java and 57 Rust tests. Every stage is built: the merge awaits Luc. |
+| 2026-12-23 | After RS11: a single record's transaction begins and ends in the messages of its savepoint: 0.70 ms a record down to 0.51 (the Java store: 0.54). |

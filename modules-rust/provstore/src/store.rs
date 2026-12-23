@@ -247,9 +247,12 @@ impl Store {
 
     /// Records a bean given as JSON, whose `isA` names its template, in a transaction of its own.
     pub async fn record_json(&self, bean: &Json, submission: &Submission) -> Result<Recorded<Json>> {
-        let mut transaction = self.begin().await?;
-        let recorded = transaction.record_json(bean, submission).await?;
-        transaction.commit().await?;
+        // the transaction's own statements go with the first and the last of the record's, not each on its own
+        let mut connection = self.inner.pool.get().await?;
+        connection.discard = true;
+        let mut transaction = Transaction { inner: self.inner.clone(), connection };
+        let recorded = transaction.record_in(bean, submission, "BEGIN; ", "; COMMIT").await?;
+        transaction.connection.discard = false;
         Ok(recorded)
     }
 
@@ -284,12 +287,18 @@ fn typed<I: TemplateInput>(recorded: Recorded<Json>) -> Result<Recorded<I::Outpu
 impl Transaction {
     /// Records a bean given as JSON. If it fails, what it did is undone, and the transaction can go on.
     pub async fn record_json(&mut self, bean: &Json, submission: &Submission) -> Result<Recorded<Json>> {
+        self.record_in(bean, submission, "", "").await
+    }
+
+    /// Records a bean; `open` is sent before the savepoint and `close` after its release, in the same messages: the beginning
+    /// and the end of a transaction of one record. A record that fails leaves the transaction open, undone to the savepoint.
+    async fn record_in(&mut self, bean: &Json, submission: &Submission, open: &str, close: &str) -> Result<Recorded<Json>> {
         let inner = self.inner.clone();
         let prepared = inner.prepare(bean)?;
-        self.connection.batch(&format!("SAVEPOINT {SAVEPOINT}")).await?;
+        self.connection.batch(&format!("{open}SAVEPOINT {SAVEPOINT}")).await?;
         match inner.insert(&mut self.connection, &prepared, submission).await {
             Ok(recorded) => {
-                self.connection.batch(&format!("RELEASE SAVEPOINT {SAVEPOINT}")).await?;
+                self.connection.batch(&format!("RELEASE SAVEPOINT {SAVEPOINT}{close}")).await?;
                 Ok(recorded)
             }
             Err(Failure::KeyUsed) => {
@@ -300,6 +309,9 @@ impl Transaction {
                     log::warn!("the submission key {key:?} had been used, for other values: nothing recorded, and the answer is that of record {} all the same", replayed.id);
                 } else {
                     log::info!("the submission key {key:?} had been used: nothing recorded, and the answer is that of record {} again", replayed.id);
+                }
+                if let Some(end) = close.strip_prefix("; ") {
+                    self.connection.batch(end).await?;
                 }
                 Ok(replayed)
             }

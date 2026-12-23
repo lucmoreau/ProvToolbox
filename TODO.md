@@ -590,6 +590,8 @@ JavaScript the compiler writes itself, through PAST (`past/emitter/JavaScript.ja
   `FileTransforming` 4 with a line break in a quoted text too (the old cut at the first line break refuses it); with the
   record requests failing, every row shows "not checked", and a sort checks them again; the menus of a forward search list
   inputs and outputs, marked, and the Navigator and the Slicer walk from `file_init_1`'s output `entity`.
+- *The same cut in `service-templates` (Luc agreed, 2026-12-23).* Its own `forms.html` and `form2.html` still hashed a record up to
+  its first line break; both now read it with `firstCsvRecord`. They do not have T28 or T56.
 
 - *Querier and Instantiater (Luc, 2026-12-23).* Tried in `form2.html` of the fs service (the archetype's page, line for line).
   Neither tab uses the generated classes, and their code is the same in `forms.html`. **Querier**: the service needs

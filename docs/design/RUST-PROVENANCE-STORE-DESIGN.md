@@ -62,6 +62,20 @@ A provenance store written in Rust that:
 | D8 | The server speaks the Java service's protocol for the endpoints it has. | §8 |
 | D9 | The traversal SQL has **one source**, read by both stores. | §7.3 |
 
+### Rulings (Luc, 2026-12-23)
+
+| | Ruling |
+|---|---|
+| D1 | Yes, absolutely. |
+| D2 | Yes: generic, like the Java one. |
+| D3 | Open: Luc asked for the options. |
+| D4 | Not ruled yet. |
+| D5 | Yes, if it is the same approach as Java. It is, for the Java service configured with a connection pool (`jdbc.pool.size`). |
+| D6 | Yes. |
+| D7 | Yes. |
+| D8 | Yes: entire compatibility for the endpoints that the two servers share. |
+| D9 | Yes. |
+
 ## 3. Storage: the compiler's PostgreSQL schema (D1)
 
 The compiler writes one SQL script per catalogue. It creates a table and an insert function for each template

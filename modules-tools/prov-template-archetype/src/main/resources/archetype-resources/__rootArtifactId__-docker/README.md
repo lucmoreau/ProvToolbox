@@ -75,8 +75,9 @@ only with the goals of `prov-toolbox-plugin` (`execute-ttf`, `compile-catalogue`
 `prepare-webjar`) has no such JavaScript, and `forms.html` stops with
 `org is not defined`. `<context>/form2.html` is the same page, which runs instead
 the JavaScript that the template compiler writes itself: `js/past-bundle.js`, with
-`js/TemplateManager.js`. For the catalogue to have it, its configuration names a
-folder, relative to the `outputBaseDir` of `compile-catalogue`:
+`js/TemplateManager.js`. The webjar of `prov-template-library` has it. For another
+catalogue to have it, its configuration names a folder, relative to the
+`outputBaseDir` of `compile-catalogue`:
 
     "javascript_dir": "target/<name>-js"
 

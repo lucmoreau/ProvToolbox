@@ -37,7 +37,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 | T56 | Forward, the navigator starts from an input variable of a record: from `file_init` 1, which has outputs only, it draws one box, while `forward_traversal_star` from the same output finds eight connections. | 🟡 MEDIUM | Service / Navigator | [T56 section](#-t56-the-navigator-cannot-go-forward-from-a-records-output) |
 | T55 | `SecurityConfigFactory.build` sets `javax.net.ssl.keyStore`, `trustStore` and their passwords to a file on one development machine, with its password in the source, for every service with a security configuration. | 🔴 HIGH | Service / Security | [T55 section](#-t55-securityconfigfactory-sets-the-jvms-key-store-and-trust-store-to-a-path-and-password-of-one-machine) |
 | T54 | `CompilerScript.generateScript` uses `script_dir` and `script` without checking them, so a catalogue configuration without them fails with a NullPointerException. | ⬜ BACKLOG | Template compiler | [T54 section](#-t54-the-catalogue-compiler-throws-a-nullpointerexception-when-script-or-script_dir-is-missing) |
-| T53 | `forms.html` of the archetype needs JavaScript made by JSweet, which a catalogue made with `compile-catalogue` and `prepare-webjar` does not have (`org is not defined`); `form2.html` and the compiler's own JavaScript, built on the branch `claude/t53-past-javascript-9595a1`, to be merged. | 🟡 MEDIUM | Archetype / Catalogue | [T53 section](#-t53-the-archetypes-page-needs-javascript-that-a-custom-catalogue-does-not-provide) |
+| T53 | `forms.html` of the archetype needs JavaScript made by JSweet, which a catalogue made with `compile-catalogue` and `prepare-webjar` does not have (`org is not defined`); `form2.html` (archetype and `service-templates`; works with prov-template-library and the book's fs catalogue) and the compiler's own JavaScript, built on the branch `claude/t53-past-javascript-9595a1`, to be merged. | 🟡 MEDIUM | Archetype / Catalogue | [T53 section](#-t53-the-archetypes-page-needs-javascript-that-a-custom-catalogue-does-not-provide) |
 | T52 | With a catalogue whose templates have no input-output connections (one template, for instance), the service writes `INSERT INTO backward_dispatch ... VALUES` with no rows, and fails at start with a syntax error. | 🟡 MEDIUM | Service / SQL | [T52 section](#-t52-the-service-fails-to-start-when-the-catalogue-has-no-dispatch-rows) |
 | T51 | `IndexedDocument.add` compares a new relation with every relation already indexed on the same entity, activity or agent, one by one with `equals`, so `provconvert -log2prov` takes 1.3 s for 1,000 runs and over 70 s for 10,000. | 🟡 MEDIUM | Core / prov-model | [T51 section](#-t51-indexeddocumentadd-takes-time-quadratic-in-the-number-of-relations-that-share-a-node) |
 | T49 | Structured values in the flow approach: `xsd:decimal`, `xsd:date` as a date, records declared once in the catalogue, and a record or a list of records as an in-JSON value, typed in the typed bean, the request and the reply. | 🟡 MEDIUM | Template compiler / Flow | [T49 section](#-t49-structured-values-decimals-dates-records-and-lists) |
@@ -111,15 +111,23 @@ name the user, bearer tokens, refusals.
 **Priority**: ⬜ BACKLOG (not yet ruled).  **Category**: Template compiler / JavaScript, Archetype.  **Filed 2026-12-22**, by T53.
 
 1. **JSweet is still used.** `forms.html` loads j4ts's `bundle.js` and the catalogue's `js/bundle.js` (JSweet); the template library
-   makes them in its own build, and its configurations (`tp_ptm.json`, `tp_plead.json`, `tp_pg.json`) set no `javascript_dir`.
-   `form2.html` runs on the compiler's own JavaScript instead. Once the library sets `javascript_dir` and puts `past-bundle.js` in
-   its webjar, `forms.html` can become `form2.html`, and JSweet (`jsweet`, `pom-jsweet.xml`, T34) can go.
+   still makes them in its own build. `form2.html` runs on the compiler's own JavaScript instead, which the library's webjar now
+   has too (T53: `javascript_dir`, `js/past-bundle.js`). Once `form2.html` has been used for a while, `forms.html` can become
+   `form2.html` (archetype and `service-templates`), and JSweet (`jsweet`, `pom-jsweet.xml`, T34) can go.
 2. **Floats.** A JavaScript number has no `.0`: for the library's `plead_validating`, Java writes `score_value` as `16.0` in the
    CSV and the SQL, the JavaScript as `16`. The service reads both; a hash of the CSV line (T60) would differ.
+   In JSON, the service does not read it: `[{"isA": "...PleadValidating", ..., "score_value": 16}]` posted to
+   `provapi/statements/` fails with a 500, `Integer cannot be cast to Double`, in `Plead_validatingIntegratorBuilder.toInputs`
+   (generated); `16.5` is stored. Both pages send the form's values as they are, so `forms.html` (JSweet) and `form2.html` failed
+   alike. **JSON part done by T53**: the generated `toInputs` reads a number that is not a text through `Number`
+   (`((Number) record[i]).doubleValue()`, `intValue()`, ...; JavaScript `Number(x)`, Python `float(x)`, `int(x)`;
+   `T53JavaScriptTest.testNumbers`). Left: the `.0` of the CSV; and the Python reads a number given as a text with
+   `float.valueOf(...)`, which Python has not (the emitter's `valueOf`, T50's area).
 3. **A test of the library's JavaScript.** T53 generated the library's three catalogues with `javascript_dir` (226 modules), loaded
    every module in node (with `require` and with `past-bundle.js`), and compared a page-like driver with the Java beans: the same
    output but for (2). That check is by hand, from the templates the library builds; `T53JavaScriptTest` covers the compiler's
-   test catalogues only.
+   test catalogues only. Note (T50 session): jest is no longer installed on this machine, and the library's build reports
+   success without it, so its JavaScript tests can be missed silently.
 
 **Fix (proposed).** (1) `javascript_dir` and a `<js>` directory in the library's build, then `forms.html` from `form2.html`, then
 JSweet removed. (2) The converters write a float through a helper that keeps `.0`, from the variable's type. (3) A test in
@@ -539,9 +547,51 @@ JavaScript the compiler writes itself, through PAST (`past/emitter/JavaScript.ja
   `form2.html` shows its menus, Composer makes the CSV and JSON of a record, submits both, and rebuilds the bean from the CSV the
   service returns; Documentation shows the template; Navigator draws a record. No JavaScript error.
 
-**Left.** The service's own faults seen on the way, T66 (relations not stored, Browser tab, black cells); JSweet, floats and a
-test of the library's JavaScript, T67. Not tried: the Slicer, Querier and Instantiater tabs past their menus (one template has
-no path to slice), and a composite in the browser (in node only).
+- *With the usual backend (Luc: "form2 to work with PAST js, with usual Java backend").* `prov-template-library` sets
+  `"javascript_dir": "target/past-js"` in `tp_ptm.json`, `tp_plead.json` and `tp_pg.json`, and puts that folder in its webjar under
+  `js/`, next to JSweet's `bundle.js`: `js/past-bundle.js` (226 modules), the runtime, `TemplateManager.js`. So `form2.html` works
+  for any service of the library, the archetype's as well, with no setting. `service-templates` has its own `form2.html`
+  (its `forms.html` without j4ts and `js/bundle.js`, the plead Logger by `pastRequire`; protected as `forms.html` in
+  `web-with-security.xml`), with two fixes its `forms.html` lacks and the archetype's page has: a record's CSV is fetched from
+  `${service.context}`, not `http://localhost:7072/ptl`, and the lines of a composite's CSV are sent with their new lines
+  (`text()` dropped the `<br>`: "has 0 element(s), and its header says 1").
+  Tried in a browser on `service-templates` built from the branch (Tomcat and PostgreSQL in a scratch compose, plead catalogue):
+  no JSweet loaded (`org` undefined); Composer: `PleadValidating` in CSV and JSON, `PleadTransformingComposite` in CSV and JSON
+  (records stored, ids back, the bean rebuilt from the answer in the CSV Logger); Browser lists the records; Navigator draws a
+  record, its cells readable; Documentation shows the template. Only fault: a whole-number float sent in JSON (T67, 2).
+  Not tried: Slicer, Querier, Instantiate, Activity.
+
+- *With the book's fs catalogue (Luc: "I would use the fs or transport templates").* `provenance-templates-library` (repository
+  `provenance-templates`) already sets `"javascript_dir": "target/generated-js"` in its three catalogues (fs, transport, ptm); its
+  `prepare-webjar` needs one more folder under `<js>` (tried in a scratch copy; then added to Luc's checkout at his request,
+  2026-12-22, not committed there):
+
+      <js><directory>${project.build.directory}/generated-js</directory></js>
+
+  Then its webjar has `js/past-bundle.js` (302 modules; the fs, transport and ptm builders load in node). Built against the
+  branch (`-Dprov.toolbox.version=2.6.1-SNAPSHOT`), the archetype's service as `run.book.fs` makes it (context `/book`), in a
+  scratch compose. In a browser, `form2.html` (no JSweet): Composer stores `FileInit` (CSV and JSON), `FileTransforming` on
+  that file (answer in CSV, the bean rebuilt from it), `FileMerging` of two files, `FileTransformingComposite` (CSV and JSON),
+  and the relations are in the database (generation, usage, derivation, association, specialization); Browser lists the
+  records, their hashes checked; Navigator walks from `file_transforming_1` back to `file_init_1` (menus of templates and
+  properties from the builders); Slicer draws the path between them. No JavaScript error, none in the service's log (but the
+  lexicon, not configured there). Not tried: transport, Querier, Instantiater, Documentation of fs.
+
+- *Then (Luc: "Fix float cast", "Slicing, I don't see icons").* A whole-number float in JSON is read (T67, 2). The Slicer
+  had its icons, but only when its Icons switch was on before Slice: the switch is read when a graph is drawn, and is off
+  when the page opens. The Icons switch of the Navigator and of the Slicer now redraws the graph they show (archetype's
+  `forms.html` and `form2.html`); tried on the fs service: 0 icons, 2 once switched on, 0 again.
+- *Brought up to `forms.html` (asked by the T50 session, which merged T53 into `development2_0` as 4b845eefa).* `form2.html`
+  had been copied before T28 (the Browser tab checks the hashes of the rows drawn, a `failed` verdict tried again), T60 (the
+  record read up to the first line break outside quotes, `firstCsvRecord`) and T56 (a forward search from an output in the
+  Navigator and the Slicer); the T50 session's patch, from a three-way merge, applied. With `past-bundle.js` the builders'
+  `getOutputs()` and `getInputs()` are JavaScript arrays, as with JSweet. Tried on the fs service: every hash reproduced,
+  `FileTransforming` 4 with a line break in a quoted text too (the old cut at the first line break refuses it); with the
+  record requests failing, every row shows "not checked", and a sort checks them again; the menus of a forward search list
+  inputs and outputs, marked, and the Navigator and the Slicer walk from `file_init_1`'s output `entity`.
+
+**Left.** The plugin-only catalogue's service faults, T66 (relations not stored, Browser tab, black cells); JSweet, the `.0` of
+floats and a test of the library's JavaScript, T67. Not tried: the Querier and Instantiater tabs past their menus.
 
 ---
 

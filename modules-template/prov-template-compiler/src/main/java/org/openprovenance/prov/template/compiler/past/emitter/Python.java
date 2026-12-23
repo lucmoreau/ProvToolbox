@@ -1284,6 +1284,17 @@ public class Python implements Emitter<StringBuilder> {
             }
             case OBJECT_METHOD_CALL -> {
                 assert mc.object!=null;
+                // T53: ((Number) x).doubleValue(), intValue(), ...: a number of a record, whatever its kind (16 for a float)
+                if (mc.object instanceof CastExpression && (mc.arguments == null || mc.arguments.isEmpty())
+                        && ((CastExpression) mc.object).targetType instanceof ClassName
+                        && "Number".equals(((ClassName) ((CastExpression) mc.object).targetType).simpleName)) {
+                    String number = convert(((CastExpression) mc.object).expression);
+                    switch (mc.methodName) {
+                        case "doubleValue", "floatValue" -> { return "float(" + number + ")"; }
+                        case "intValue", "longValue" -> { return "int(" + number + ")"; }
+                        default -> { }
+                    }
+                }
                 String convertedObject = convert(mc.object);
                 String callMethodName = updateMethodNameIfOverloaded(mc, convertedObject, sanitizeName(mc.methodName));
 

@@ -1,0 +1,45 @@
+{
+  "var": {
+    "measuring": [
+      {
+        "@id": "ex:run/*",
+        "@type": "xsd:string",
+        "@documentation": "The run",
+        "@input": "compulsory"
+      }
+    ],
+    "score": [
+      [
+        {
+          "@value": "*",
+          "@type": "xsd:double",
+          "@documentation": "A score, a double: 16 in JSON is an Integer",
+          "@input": "optional",
+          "@sql.type": "double precision"
+        }
+      ]
+    ],
+    "count": [
+      [
+        {
+          "@value": "*",
+          "@type": "xsd:int",
+          "@documentation": "A count, an int",
+          "@input": "optional"
+        }
+      ]
+    ],
+    "result": [
+      {
+        "@id": "ex:result/*",
+        "@type": "xsd:int",
+        "@documentation": "The result",
+        "@output": "true"
+      }
+    ]
+  },
+  "context": {
+    "ex": "http://example.org/"
+  },
+  "template": "https://example.org/templates/t53/measuring.provn"
+}

@@ -1,6 +1,7 @@
 # A provenance store in Rust: design
 
-Status: **approved by Luc 2026-12-23, with the rulings of §2 and §13.** Implementation follows the board. The questions for Luc are numbered Q1–Q12 in §13, each with
+Status: **approved by Luc 2026-12-23, with the rulings of §2 and §13; built, stage by stage, to the board (2026-12-23): the "as built" parts of §4 to §10 say what
+was made and compared. Q14–Q24 of §13, met on the way, await a ruling.** The guide is `modules-rust/README.md`. The questions for Luc are numbered Q1–Q12 in §13, each with
 a recommendation; the design below is written as if every recommendation were accepted.
 Companion: [RUST-PROVENANCE-STORE-BOARD.md](RUST-PROVENANCE-STORE-BOARD.md), the stages, their tests and the branch rule.
 Grounded in `development2_0` at 11b50b501. §12 says what was tried and what was not.

@@ -519,3 +519,32 @@ async fn a_traversal_has_the_same_connections_and_the_same_cut() {
         );
     }
 }
+
+/// The time to record, in the two stores, on this machine: not a test of either, and not run unless asked
+/// (`cargo test --release -p provstore --test conformance the_time -- --ignored --nocapture`). The Java store is timed by the
+/// difference between a long script and a short one, which takes away the time the JVM takes to start.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn the_time_to_record_in_the_two_stores() {
+    let Some((config, catalogue)) = common::installed("time_rust", common::library("plead")) else { return };
+    let Some((_, _)) = common::installed("time_java", common::library("plead")) else { return };
+    let (fqn, simple) = catalogue.templates.iter().find_map(|(fqn, t)| if let Template::Simple(s) = t { Some((fqn.clone(), s)) } else { None }).unwrap();
+    let steps = |from: i64, count: i64| json!((from..from + count).map(|n| json!({"op": "submit", "principal": "joe", "key": null, "body": [common::driver::bean(&fqn, simple, n, false)]})).collect::<Vec<_>>());
+    let (short, long) = (200, 2200);
+    let started = std::time::Instant::now();
+    let Some(_) = java("time_java", "plead", &steps(0, short)) else { return };
+    let java_short = started.elapsed();
+    let started = std::time::Instant::now();
+    java("time_java", "plead", &steps(10_000, long)).unwrap();
+    let java_long = started.elapsed();
+    let java_each = (java_long.saturating_sub(java_short)).as_secs_f64() * 1000.0 / (long - short) as f64;
+
+    let store = Store::connect(config, catalogue.clone()).await.unwrap();
+    let submissions = steps(0, long - short);
+    let started = std::time::Instant::now();
+    for step in submissions.as_array().unwrap() {
+        store.record_json(&step["body"][0], &Submission::by("joe")).await.unwrap();
+    }
+    let rust_each = started.elapsed().as_secs_f64() * 1000.0 / (long - short) as f64;
+    eprintln!("[provstore tests] a record of {}, one after the other, on one connection: the Java store {java_each:.2} ms, the Rust store {rust_each:.2} ms ({} records each)", simple.name, long - short);
+}

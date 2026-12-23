@@ -1,6 +1,7 @@
 # A provenance store in Rust: implementation board
 
-Status: **approved by Luc 2026-12-23; implementation started the same day.**
+Status: **every stage built (2026-12-23); the merge into `development2_0` awaits Luc's approval**, with the rulings on Q14–Q24 of the design
+and on what each stage lists as not verified (summed up under RS11).
 Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sections are cited as §, questions as Q).
 
 ## Rules
@@ -31,7 +32,7 @@ Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sect
 | RS8 | Named queries | RS5 | M | ✅ 2026-12-23 |
 | RS9 | Traversals | RS6 | L | ✅ 2026-12-23 |
 | RS10 | The server | RS7, RS8, RS9 | L | ✅ |
-| RS11 | Documentation, packaging, final check | all | M | ⬜ |
+| RS11 | Documentation, packaging, final check | all | M | ✅ |
 
 Sizes compare the stages with each other (S, M, L); they are not durations. After RS6 the first aim is met: templates compiled to Rust can be recorded. After RS9 the second is met, as a
 library; RS10 offers both over HTTP.
@@ -314,6 +315,27 @@ machine.
 
 **Done when**: these pass, every "not verified" of the board is resolved or accepted by Luc, and Luc approves the merge into `development2_0`.
 
+**Built 2026-12-23.** The guide, `modules-rust/README.md`: from a catalogue to a first record, the readings, a first traversal, named queries, who asks, the
+configuration, the container, the library in a Rust program, the tests. The program has one more command, `provstore-server install catalogue.sql [configuration]`,
+so that the guide needs no code. `modules-rust/Dockerfile` (the program alone, in an empty image). `TODO.md`: T71 (the Java service's traversals, Q23) and T72 (what
+is left of this store). The design says what was built in §4 to §10, stage by stage; its §9 names the dependencies as they are.
+Checks: the guide followed command by command on a new cluster of PostgreSQL 14, with the program built for release: installed, two records of which the second
+uses what the first made, the second sent again under its key, the seven readings, a traversal backward and one forward: the answers printed in the guide are
+those. `cargo doc`, no warning; `cargo clippy --workspace --tests`, no warning. The Maven build with the profile `rust`, of the compiler, the library, the
+service's core and this module: 448 Java tests, 57 Rust tests in 13 binaries, no failure (the comparisons with the Java store among them: they ran, by their times).
+The time to record (`the_time_to_record_in_the_two_stores`, run when asked): 2,000 records of one template, one after the other, on a cluster that does not
+synchronise its disk: 0.54 ms each by the Java store, 0.70 ms by the Rust store built for release. Measured once.
+**Not verified**: the image was not built: Docker's disk on this machine was full when its build fetched the compiler's image, and nothing of Luc's was removed
+to make room; the `Dockerfile` is as written. `cargo audit` is not installed here: the dependencies were not checked against the advisories. The guide was
+followed in the worktree, not on a fresh checkout, and its Rust example is the test of `catalogue-tests` shortened, not compiled as printed. The Maven build
+without `cargo`: the module is in the build only under the profile `rust`, which was not run on a machine without `cargo`. No entry in `DONE.md`: no task of
+`TODO.md` is retired by this work.
+
+**What is not verified, in all** (each is in its stage above): the Java service's web layer was never run beside the Rust server: every comparison is with its
+store and the code of its endpoints, through the driver; *pg* (its SQL does not install, and its dispatcher cannot be built); *ptm* in traversals (not a catalogue
+for them); semantic types and long names of indexes in traversals; a JVM before 19 (the text of a double); times outside the years 1583 to 9999; many requests at
+once; the container image; the advisories.
+
 ---
 
 ## Decisions that the board assumes
@@ -344,3 +366,4 @@ The recommendations of Q1–Q12. A different answer changes:
 | 2026-12-23 | RS8 built: named queries, their answers equal to the Java service's character for character. Q22 added. |
 | 2026-12-23 | RS7 built: the reading questions, equal answers from the two stores for who made a record, who has a grant, a reader and a stranger. Q21 added. |
 | 2026-12-23 | RS10 built: the server; over HTTP, submissions and questions equal to the Java store's. Q24 added. |
+| 2026-12-23 | RS11 built: the guide, followed on a new database; the install command; the Dockerfile (not built); T71 and T72 filed; the final build, 448 Java and 57 Rust tests. Every stage is built: the merge awaits Luc. |

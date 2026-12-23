@@ -86,15 +86,27 @@ impl Config {
         serde_json::from_value(Json::Object(json)).map_err(|e| format!("the configuration: {e}"))
     }
 
-    /// Opens the store that this configuration describes.
-    pub async fn open(&self) -> Result<Store, String> {
+    fn parts(&self) -> Result<(StoreConfig, Catalogue), String> {
         let descriptor = std::fs::read_to_string(&self.descriptor).map_err(|e| format!("the descriptor {}: {e}", self.descriptor))?;
         let catalogue = Catalogue::from_json(&descriptor).map_err(|e| format!("the descriptor {}: {e}", self.descriptor))?;
         let mut config = StoreConfig::new(&self.database).map_err(|e| e.to_string())?.connections(self.connections).readers(self.readers.clone());
         if let Some(queries) = &self.queries {
             config = config.queries(queries.clone());
         }
+        Ok((config, catalogue))
+    }
+
+    /// Opens the store that this configuration describes.
+    pub async fn open(&self) -> Result<Store, String> {
+        let (config, catalogue) = self.parts()?;
         Store::connect(config, catalogue).await.map_err(|e| e.to_string())
+    }
+
+    /// Installs the catalogue in the database, from the SQL script that the template compiler wrote beside the descriptor: all
+    /// of it or nothing, and again without harm. For the keeper of the database, once, before the server is started.
+    pub async fn install(&self, catalogue_sql: &str) -> Result<(), String> {
+        let (config, catalogue) = self.parts()?;
+        Store::install(&config, &catalogue, catalogue_sql).await.map_err(|e| e.to_string())
     }
 }
 

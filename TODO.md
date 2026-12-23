@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T70** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T71) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T72** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T73) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,8 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T72 | The provenance store in Rust (`modules-rust`): built to its board, on its branch; what is left before and after its merge. | ⬜ BACKLOG | Store / Rust | [T72 section](#-t72-the-provenance-store-in-rust-what-is-left) |
+| T71 | The service's traversals (`recursiveTraversal`, `sliceTraversal`) answer every connection to every principal: the condition of access is in the `ON` of a `LEFT JOIN`, where it filters nothing. | 🔴 HIGH | Service / Security | [T71 section](#-t71-the-services-traversals-are-not-filtered-by-access) |
 | T70 | The page tests of the archetype (T53) cover only string, int, double, boolean and dateTime: test, and where needed support, the other types the compiler declares (long, float, decimal, date, json). | ⬜ BACKLOG | Template compiler / Archetype / Tests | [T70 section](#-t70-the-other-data-types-in-the-page-tests) |
 | T67 | What T53 left: `forms.html` and the template library still run JavaScript made by JSweet; the compiler's own JavaScript writes a float as `16`, not `16.0`; the library's JavaScript is checked by hand, not by a test. | ⬜ BACKLOG | Template compiler / JavaScript, Archetype | [T67 section](#-t67-what-t53-left-jsweet-numbers-and-a-test-of-the-librarys-javascript) |
 | T66 | The service for a one-template catalogue made with the plugin's goals stores a record but none of its relations (text identifiers written without quotes in SQL), and its Browser tab calls `search_records_for_<relation>`, which the catalogue's SQL does not define. | 🟡 MEDIUM | Service / SQL | [T66 section](#-t66-a-one-template-catalogues-service-stores-no-relations-and-its-browser-tab-fails) |
@@ -104,6 +106,47 @@ and is not on Maven Central yet.
 name the user, bearer tokens, refusals.
 
 **Not done.** GitHub itself (it needs an account).
+
+---
+
+### 🔴 T71: The service's traversals are not filtered by access
+
+**Priority**: 🔴 HIGH (proposed, not yet ruled).  **Category**: Service / Security.  **Filed 2026-12-23**, found while building the traversals of the Rust store (its design, Q23).
+
+`TemplateQuery.recursiveTraversal` and `sliceTraversal` join `record_index` and `access_control` to the connections that the
+traversal functions answer, and add the condition of access (`andAccessControl`) after the last join: it lands in the `ON`
+clause of a `LEFT JOIN`, where it decides which rows of `access_control` are joined and removes no connection. A principal who
+made no record and has no grant is answered every connection of a traversal, with the templates and identifiers of the records
+at both ends; the records themselves stay refused by `/template/...`. Seen with the conformance driver on *plead*: for a
+stranger, the same connections as for a reader.
+
+**Fix (proposed).** The condition in a `WHERE`, for both ends of a connection: a connection is answered only to who may read
+the two records, as the Rust store does (`provstore/src/traversal.rs`), or the record that may not be read is answered without
+its identifier, if a walk must not be broken by it. To rule: which of the two.
+
+**DoD.** A test with two principals: a traversal by one who may not read a record does not answer its connections; the reader's
+answer is unchanged.
+
+---
+
+### ⬜ T72: The provenance store in Rust: what is left
+
+**Priority**: ⬜ BACKLOG (not yet ruled).  **Category**: Store / Rust.  **Filed 2026-12-23**.
+
+`modules-rust` (branch `claude/rust-provenance-store`; guide: `modules-rust/README.md`; design and board:
+`docs/design/RUST-PROVENANCE-STORE-DESIGN.md`, `RUST-PROVENANCE-STORE-BOARD.md`) is a store for the records of compiled
+templates on the Java service's own database, as a library and as a server, compared with the Java store answer by answer.
+Stages RS1 to RS11 of the board are built.
+
+**Left.**
+- The rulings asked in the design's §13: Q14 to Q24. Two are faults of the Java service: Q17 (text identifiers unquoted in the
+  SQL of relations: the cause of T66's first fault) and Q23 (T71).
+- What was ruled "later": CSV submissions (Q9), signed receipts (Q10), authentication (Q12), the export of a record as PROV (Q8, ruled no).
+- `GET /live/{relation}/{id}` and `GET /catalogue/backward-dispatch`, which the server does not offer.
+- What the board lists as not verified: the Java service's web layer was not run beside the server; the container image was
+  written and not built; no measure under many requests at once; *pg* (its catalogue's SQL does not install).
+
+**DoD.** Each line above ruled, and built or dropped.
 
 ---
 

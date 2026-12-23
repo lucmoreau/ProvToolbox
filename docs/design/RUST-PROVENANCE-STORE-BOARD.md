@@ -1,6 +1,6 @@
 # A provenance store in Rust: implementation board
 
-Status: **proposed 2026-12-23. No stage may start before Luc approves the design and this board.**
+Status: **approved by Luc 2026-12-23; implementation started the same day.**
 Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sections are cited as §, questions as Q).
 
 ## Rules
@@ -22,6 +22,7 @@ Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sect
 |---|---|---|---|---|
 | RS1 | The order of a composite's elements, in the generated SQL | – | S | ⬜ |
 | RS2 | Generated Rust that compiles, for any catalogue | – | M | ⬜ |
+| RS2b | The generated Rust traits report errors (Q5 as ruled) | RS2 | M | ⬜ |
 | RS3 | The catalogue descriptor and the generated trait | RS2 | L | ⬜ |
 | RS4 | The workspace, values, CSV line and hash | RS3 | M | ⬜ |
 | RS5 | Recording: simple and composite, submission keys | RS1, RS4 | L | ⬜ |
@@ -61,6 +62,16 @@ the generator does not run `cargo` unless asked.
 beans and written back unchanged, for every template of these catalogues.
 
 **Done when**: each of these catalogues compiles without a manual change.
+
+### RS2b. The generated Rust traits report errors (Q5 as ruled)
+
+**What**: `InputOutputProcessor` and `TemplateInvoker` return `Result`; their generated implementations and callers follow; Java and JavaScript output is unchanged.
+
+**Touches**: the Rust emitter (`past/emitter`), the resources under `/rs`.
+
+**Tests**: the generated Java and JavaScript of the test catalogues are byte-identical before and after; `cargo test` of the catalogues of RS2 and of the T36 flow fixture; the transport example builds and runs.
+
+**Done when**: these pass.
 
 ### RS3. The catalogue descriptor and the generated trait (§4.2, §4.3)
 
@@ -172,3 +183,4 @@ The recommendations of Q1–Q12. A different answer changes:
 | Date | |
 |---|---|
 | 2026-12-23 | Design and board written. Prototype: §12 of the design. |
+| 2026-12-23 | Approved by Luc. Q5 ruled differently from the recommendation: stage RS2b added. Q9 (CSV) later; Q12 (authentication) to be explored later. |

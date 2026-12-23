@@ -1,6 +1,6 @@
 # A provenance store in Rust: design
 
-Status: **proposed 2026-12-23, awaiting approval.** Nothing is built. The questions for Luc are numbered Q1–Q12 in §13, each with
+Status: **approved by Luc 2026-12-23, with the rulings of §2 and §13.** Implementation follows the board. The questions for Luc are numbered Q1–Q12 in §13, each with
 a recommendation; the design below is written as if every recommendation were accepted.
 Companion: [RUST-PROVENANCE-STORE-BOARD.md](RUST-PROVENANCE-STORE-BOARD.md), the stages, their tests and the branch rule.
 Grounded in `development2_0` at 11b50b501. §12 says what was tried and what was not.
@@ -69,7 +69,7 @@ A provenance store written in Rust that:
 | D1 | Yes, absolutely. |
 | D2 | Yes: generic, like the Java one. |
 | D3 | The generic typed trait (§4.3), with the JSON call underneath and the adapter to the existing generated traits. The options not taken: JSON only; the existing traits alone, which cannot report an error; generated code per template. |
-| D4 | Not ruled yet. |
+| D4 | Yes. |
 | D5 | Yes, if it is the same approach as Java. It is, for the Java service configured with a connection pool (`jdbc.pool.size`). |
 | D6 | Yes. |
 | D7 | Yes. |
@@ -409,6 +409,10 @@ integers; concurrent submissions with the same key; other versions of PostgreSQL
 `plead_transforming_composite`, or through the Java service.
 
 ## 13. Questions for Luc
+
+**Ruled 2026-12-23**: the recommendations stand, except: **Q5**, the generated traits are changed to report errors ("a change is cleaner"), see below; **Q8**, no; **Q9**, CSV later; **Q12**, to be explored later, so the server is built as recommended and its authentication stays an open subject.
+
+**Q5 as ruled.** The generated Rust traits `InputOutputProcessor` and `TemplateInvoker` return `Result<Outputs, E>`. They are written by the compiler's shared emitter, so the change is a rule of the Rust emitter for these interfaces, their generated implementations (`BeanLocalEnactor2`, `BeanLocalEnactor3`, `BeanHistory`, `LocalEnactor`) and their generated callers; Java and JavaScript are unchanged. Hand-written Rust that calls them must handle the result: in this repository, the transport example. It is stage RS2b of the board. The store then implements the traits directly, and the adapter of §5 that could only panic is not needed.
 
 Each has a recommendation, which the board assumes.
 

@@ -577,7 +577,8 @@ JavaScript the compiler writes itself, through PAST (`past/emitter/JavaScript.ja
   properties from the builders); Slicer draws the path between them. No JavaScript error, none in the service's log (but the
   lexicon, not configured there). Not tried: transport, Querier, Instantiater, Documentation of fs.
 
-- *Then (Luc: "Fix float cast", "Slicing, I don't see icons").* A whole-number float in JSON is read (T67, 2). The Slicer
+- *Then (Luc: "Fix float cast", "Slicing, I don't see icons").* A whole-number float in JSON is read (T67, 2). Tried on `service-templates` (plead catalogue), war rebuilt: `score_value` `16`, which gave the 500, is now
+  stored as 16, like `16.5`, `"16"` and `"16.5"`. The Slicer
   had its icons, but only when its Icons switch was on before Slice: the switch is read when a graph is drawn, and is off
   when the page opens. The Icons switch of the Navigator and of the Slicer now redraws the graph they show (archetype's
   `forms.html` and `form2.html`); tried on the fs service: 0 icons, 2 once switched on, 0 again.

@@ -212,6 +212,8 @@ async fn a_unique_value_is_registered_once() {
     let rows = client.query("SELECT count(*), count(DISTINCT hash ->> 'SHA3-512'), count(hash) FROM record_index WHERE table_name = 'approval' GROUP BY key ORDER BY key", &[]).await.unwrap();
     let counts: Vec<(i64, i64, i64)> = rows.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect();
     assert_eq!(counts, [(2, 1, 2), (1, 1, 1), (20, 1, 20)]);
-    // each registration wrote its relations: as in the Java store, where the relations follow every answer of the insert function
-    assert_eq!(common::count(&client, "__prov_usage").await, 23);
+    // the relations of a record are written once, however many times its value is registered: one row for each of the three records
+    assert_eq!(common::count(&client, "__prov_usage").await, 3);
+    let copies: i64 = client.query_one("SELECT count(*) FROM __prov_usage WHERE template_id = $1", &[&first.id]).await.unwrap().get(0);
+    assert_eq!(copies, 1);
 }

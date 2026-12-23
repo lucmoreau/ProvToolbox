@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T73** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T74) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T74** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T75) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T74 | The Rust server refuses a named reading that makes a temporary table, with a 500: its readings run in a read-only transaction, where PostgreSQL refuses `CREATE TEMP TABLE`. The Java service answers it. To rule: keep the rule and say so, or let a reading declare that it needs one. | 🟠 MEDIUM | Store / Rust | [T74 section](#-t74-a-reading-that-makes-a-temporary-table-is-refused-by-the-rust-server) |
 | T73 | A `@unique` value registered again without a submission key: the service kept one more row of `record_index` each time and a hash that was not the record's. Now one row for each principal, the hash of the one record, the relations once. Changed in the service; its test with a unique template is still to write. | 🟠 MEDIUM | Service / Store | [T73 section](#-t73-a-unique-value-registered-again-one-row-of-record_index-for-each-principal) |
 | T72 | The provenance store in Rust (`modules-rust`): built to its board, on its branch; what is left before and after its merge. | ⬜ BACKLOG | Store / Rust | [T72 section](#-t72-the-provenance-store-in-rust-what-is-left) |
 | T71 | The service's traversals (`recursiveTraversal`, `sliceTraversal`) answer every connection to every principal: the condition of access is in the `ON` of a `LEFT JOIN`, where it filters nothing. | 🔴 HIGH | Service / Security | [T71 section](#-t71-the-services-traversals-are-not-filtered-by-access) |
@@ -107,6 +108,36 @@ and is not on Maven Central yet.
 name the user, bearer tokens, refusals.
 
 **Not done.** GitHub itself (it needs an account).
+
+---
+
+### 🟠 T74: A reading that makes a temporary table is refused by the Rust server
+
+**Priority**: 🟠 MEDIUM (proposed, not yet ruled).  **Category**: Store / Rust.  **Filed 2026-12-23**, reported by a user of the
+Rust server; not reproduced here.
+
+**The defect.** The Rust store runs every named reading in a read-only transaction (`BEGIN READ ONLY`,
+`modules-rust/provstore/src/named.rs`), so that a reading cannot change the store. PostgreSQL refuses there not only
+`DROP TABLE` but `CREATE TEMP TABLE` itself, with or without `ON COMMIT DROP`, and `CREATE TABLE AS` (reported on PostgreSQL
+14.6, SQLSTATE 25006). A reading that calls a plpgsql function building its result through temporary tables is answered by the
+Java service (200) and refused by the Rust server with a 500, `{"error":"database","message":"the database refused (25006): …"}`.
+Reported for eight readings of one catalogue, all through one function. The two stores are to answer alike on the endpoints
+they share (design of the Rust store, D8), and here they do not.
+
+**To reproduce.** A reading `SELECT * FROM f()` where `f` does
+`CREATE TEMP TABLE t ON COMMIT DROP AS SELECT 1 AS i; RETURN QUERY SELECT i FROM t;`, posted to `/query/<name>/post` on each.
+
+**To rule.**
+- (a) Keep the rule, and document that a reading may not make temporary tables. The Java service then allows what the Rust
+  server refuses, unless it is made to refuse it too.
+- (b) A declaration in the reading's head that it needs temporary tables; that reading alone runs in a transaction that may
+  write. PostgreSQL has no mode that allows temporary tables only, so this lifts the protection for that reading.
+- (c) Both: the rule by default, the declaration for the readings that need it.
+
+**In any case.** The refusal must not be a 500, which a client takes for an outage and sends again: an answer that names the
+reading and says that it tried to write (400, or 501), on the SQLSTATE 25006.
+
+**DoD.** A test with the reading above on both stores: the answers as ruled; the refusal, where there is one, is not a 500.
 
 ---
 

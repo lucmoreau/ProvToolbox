@@ -1,6 +1,6 @@
 # Review of the Rust code generation
 
-**Date**: 2026-12-23 · **Status**: the review is §1–§11, written before any change; a first round of changes to the emitter followed on the branch `claude/rust-generation-idiom` and is reported in §12.
+**Date**: 2026-12-23 · **Status**: the review is §1–§11, written before any change; two rounds of changes to the emitter followed on the branch `claude/rust-generation-idiom`, reported in §12 and §13.
 
 **Reviewed**: the Rust emitter ([Rust.java](../../modules-template/prov-template-compiler/src/main/java/org/openprovenance/prov/template/compiler/past/emitter/Rust.java), 4,914 lines, with its registry and its notes `RUST_*.md`), the PAST builders that feed it (the `Compiler*` classes), and the Rust it generates for three catalogues: `plead` (4,170 lines in 72 files), `datatypes` (2,400 lines) and the `t36` flow fixture (4,561 lines).
 
@@ -334,3 +334,53 @@ No change was made to how PAST is built, apart from the two `.ANNOTATION(new Abs
 - **R10, `id` for `i_d`.** A template may have a variable named `id`; the rename needs a rule for the clash first.
 - **`&[T]` for `&Vec<T>`**, `let` without `mut`, `as usize`: left.
 - **Everything of §6 and §8 that changes how PAST is built** (`Iterator`, `ZIP`, "get or insert", `@Owned`, `@Required`, `@Constant`, `@OneOf`, `@Functions`), and the layout of the crate.
+
+---
+
+## 13. Second round of changes (2026-12-23, same branch)
+
+Luc asked for the next round, with one condition: the other PAST targets are not affected. This round deals with C3 and C4, the refusals that were panics.
+
+### What changed
+
+All of it is in [Rust.java](../../modules-template/prov-template-compiler/src/main/java/org/openprovenance/prov/template/compiler/past/emitter/Rust.java), except one new annotation and the line that attaches it. No PAST construction changed.
+
+| Item | Change |
+|---|---|
+| C4 | A method that refuses returns `Result<T, Box<dyn std::error::Error + Send + Sync>>`, the error type the recording methods already had. `throw new X(message)` in it is `return Err(message.into())`; its returns are `Ok(...)`. |
+| C4 | What the Rust runtime refuses (`JsonText::read`, `get_string`…: a text that is no JSON, a value of another kind) is passed on with `?` in such a method, where it was `.unwrap()`. |
+| C3 | New annotation [`rust:@Fallible`](../../modules-template/prov-template-compiler/src/main/java/org/openprovenance/prov/template/compiler/past/annotations/Fallible.java), attached in `CompilerBeanLocalEnactor2` to the method that gives a composite's element its identifiers. An element that lacks a shared value is `Err("PleadTransformingInputs1 has no transforming")`; the composite's `process`, already a `Result`, passes it on. |
+| R7 | `else { if c { } }` is written `else if c { }`. |
+
+**Which methods refuse.** The emitter finds them; nothing is declared in the PAST beyond the one annotation. A method refuses when it gives a value (not `void`), belongs to no trait (not an interface's or an abstract class's method, not an `@Override`), and its body, outside closures, throws, or calls a function of the runtime that returns a `Result`, or calls a method that refuses. The last is followed to a fixed point over the classes of the catalogue. A call is resolved by the class of its receiver, the name and the number of arguments, and by the classes of the arguments when two methods share those.
+
+**What still panics.** A `void` method that throws; a throw inside a closure; a method of a trait. A trait's declaration and all its implementations must agree on the return type, and the emitter does not yet decide that for a whole trait. Where a method that cannot refuse calls one that does, the call ends in `.unwrap_or_else(|e| panic!("{}", e))`: the message is the one the panic had. No such call is generated in the four catalogues of the library or in the `t36` tests.
+
+### One difference from Java (C3)
+
+In Java, an element without the shared value does not stop anything: `map.get(field).containsKey(null)` is false, a new identifier is issued and stored under the key `null`, and every later element without the value gets that same identifier. Rust refuses the composite instead. Before this round Rust panicked there, so no working Rust program changes; but the two languages now answer differently to such a composite. Whether Java should refuse too is a question for all languages, as C1 is.
+
+### What it breaks for code written against the generated Rust
+
+- **Subtypes**: `to_general()` and `from_general(general)` of a typed bean return a `Result`, and so do the dispatcher's `Subtypes::from_general_<template>`.
+- **Flows**: `record…` returns a `Result`; so does any other step that calls the runtime (in the tests, `answer` of the composite flow).
+- **`BeanLocalEnactor2::process_<element>_map`** returns a `Result`.
+
+The JSON and the SQL are unchanged. The Rust test programs of the compiler (`src/test/resources/t36/rust-bean/*.rs`) were changed to read a refusal from the `Err` instead of catching a panic; the messages they check are the same.
+
+### The other targets
+
+Before the change, every generated file that is not Rust was copied from `prov-template-library/target` and `prov-template-compiler/target` (the output of the compiler's tests); after it, the 18,426 of them that are not JSON were compared, ignoring lines that hold a source line number or a time. No Java, Python, JavaScript, TypeScript or SQL file differs. Six `.provn` documents written by a test run differ by a random bundle identifier. Of the JSON files, 124 differ in the order of keys or elements only, as they do between two runs of the same code.
+
+### Checks
+
+- `mvn -o test` of `prov-template-compiler`: 333 tests, 0 failures. Two tests were added to `RustEmitterTest` (a method that refuses, `rust:@Fallible`); two assertions on signatures were updated (`T36SubtypeTest`, `T36FlowTest`).
+- `cargo clippy` on `plead`, `datatypes`, `ptm`, `pg` with the feature `store`: no error; warnings 19, 15, 4, 3.
+- `modules-rust`: `cargo test --workspace --locked` (with the conformance tests against the Java store) and the 4 typed tests of `catalogue-tests` pass against the regenerated crates.
+
+### Still not done
+
+- **C1**, one decision for all languages.
+- **Refusals in traits and `void` methods**, as above.
+- **R4** (an element cloned to be read), **R5** (plain fields where a value is never absent), **R10** (`id` for `i_d`).
+- The warnings left: `&bean` to a generic parameter, `as usize` on a `usize`, `&Vec<T>` parameters, `vec![v]` for a captured counter.

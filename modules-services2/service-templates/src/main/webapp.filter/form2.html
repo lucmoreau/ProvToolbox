@@ -712,7 +712,6 @@
     }
 
     function getRecordAsCsv(sig, id, template) {
-        // not http://localhost:7072/ptl, as in forms.html: the service's own context, as in the archetype's page
         let url = "${service.context}/provapi/template/" + template + "/" + id + ".csv"
         // perform an XMLHttpRequest() to get the csv record, calculate its hash and compare it with the signature
         const xhr = new XMLHttpRequest();

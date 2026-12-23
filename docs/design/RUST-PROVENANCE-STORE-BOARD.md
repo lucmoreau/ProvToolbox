@@ -25,7 +25,7 @@ Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sect
 | RS2b | The generated Rust traits report errors (Q5 as ruled) | RS2 | M | ✅ 2026-12-23 |
 | RS3 | The catalogue descriptor and the generated trait | RS2 | L | ✅ 2026-12-23 |
 | RS4 | The workspace, values, CSV line and hash | RS3 | M | ✅ 2026-12-23 |
-| RS5 | Recording: simple and composite, submission keys | RS1, RS4 | L | ⬜ |
+| RS5 | Recording: simple and composite, submission keys | RS1, RS4 | L | ✅ 2026-12-23 |
 | RS6 | Relations, installation, conformance with the Java service | RS5 | L | ⬜ |
 | RS7 | Record queries and access | RS6 | M | ⬜ |
 | RS8 | Named queries | RS5 | M | ⬜ |
@@ -152,6 +152,31 @@ once makes one record and 20 equal answers; a composite of 10,000 elements; a re
 
 **Done when**: these pass.
 
+**Built 2026-12-23.** In `provstore`: `Store::connect` (a small pool of connections, each with its prepared statements; it checks the insert functions of the database
+against the descriptor and refuses a database of another catalogue), `record` and `record_json`, `begin` / `Transaction` (several submissions, all or none; a submission
+that fails is undone alone, by a savepoint), the errors of the design's §5 with two more (`Unsupported`, `Catalogue`), `blocking::Store` for a program that is not
+asynchronous. One submission is one transaction: the insert function and the rows of `record_index` in one statement, the record read back, its hash computed (RS4) and kept.
+No value is in the text of a statement: a simple record's values are parameters, a composite's elements one JSON parameter. A repeated key answers as the first time
+(`replayed`), and `differs` says, and the store logs, when the values sent are not those of the record (Q6); a composite of another size, or a record of another template,
+is refused. The generated crate has, under its feature `store`, `catalogue::store::StoreProcessor`, which makes any `provstore_api::Recorder` (the blocking store, for a
+principal) the catalogue's own `InputOutputProcessor`. The descriptor gained `outputs_class`.
+Tests, on a PostgreSQL cluster that the tests make and remove (`initdb` in cargo's directory for tests; they say so and pass when PostgreSQL or the Maven-built catalogues
+are missing): `provstore/tests/recording.rs`, 11 tests: every template of *plead*, *ptm*, *pg* and *datatypes*, simple and composite, as JSON; ten hostile texts in
+every text field, the principal and the key; each error, and nothing recorded by a bean that is refused; a failure after the insert (a time the store refuses to hash)
+leaves nothing, alone and in a composite, and frees its key; transactions; the same key from 20 connections at once, five times: one record and 20 equal answers each
+time; a composite of 10,000 elements with shuffled, repeated tokens, answered in the order sent (this is also the automated test that RS1 left), repeated, repeated with
+one value changed, with another size, and its key on a simple record; the privacy catalogue of T31 (C1): the transient value is not stored and not in the line, a value
+in clear where a pseudonym must be is `Invalid`; the blocking store, from several threads. `catalogue-tests/` (a package beside the workspace, because it needs the
+generated crates): 4 tests with the generated beans of *plead* and *datatypes*: typed in, typed out, simple and composite, the key again, a double stored to the bit, the
+hash of a record with every type against the line written by hand, the catalogue's own trait through the store, whose failure is the method's error.
+`mvn -Prust test -pl modules-rust` runs both. Measured here: 500 records, each in its transaction, 0.35 s one after the other and 0.06 s on 8 connections; the composite
+of 10,000 elements, 1.1 s.
+**Not verified**: `@unique` registered twice: no test catalogue has a unique variable with SQL, and the unique indexes are created by the Java service when it starts,
+not by the catalogue's SQL; moved to RS6, with installation. The composite of the privacy catalogue, whose SQL does not install (as in the compiler's own test); so
+identifiers that are texts were recorded in a simple record only. A catalogue with `long`, `float`, `date`, `decimal` or `json` variables: the first two are written,
+the others refused, and neither was run for want of a catalogue (T70). The answer's JSON against the Java service's, byte for byte: RS6. TLS to the database: the
+store connects without it; noted for RS11. Step 4 of the design's §6.2, the PROV relations: RS6, in the same transaction.
+
 ### RS6. Relations, installation, conformance (§3, §6.2, §10)
 
 **What**: the rows of the `__PROV_*` tables; `install` and the check made on opening; the conformance tests.
@@ -231,3 +256,4 @@ The recommendations of Q1–Q12. A different answer changes:
 | 2026-12-23 | Design and board written. Prototype: §12 of the design. |
 | 2026-12-23 | Approved by Luc. Q5 ruled differently from the recommendation: stage RS2b added. Q9 (CSV) later; Q12 (authentication) to be explored later. |
 | 2026-12-23 | RS1, RS2, RS2b and RS3 built; see each stage. |
+| 2026-12-23 | RS4 and RS5 built. Questions Q14, Q15, Q16 added to the design. |

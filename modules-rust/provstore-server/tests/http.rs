@@ -97,6 +97,7 @@ async fn the_same_questions_over_http_have_equal_answers_for_each_principal_() {
         let made = records(&steps, &first);
         let queries = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("queries-{name}"));
         std::fs::create_dir_all(&queries).unwrap();
+        std::fs::write(queries.join("writing.sql"), "CREATE TEMP TABLE made ON COMMIT DROP AS SELECT 1 AS i").unwrap();
         std::fs::write(queries.join("indexed.sql"), "SELECT table_name, count(*) AS records FROM record_index WHERE key >= :from GROUP BY table_name ORDER BY table_name").unwrap();
         let settings = Config { principal_header: Some(PRINCIPAL.into()), readers: vec!["rita".into()], ..support::config() };
         let mut running = support::start(config.clone().queries([queries.clone()]), &catalogue, settings).await;
@@ -192,7 +193,11 @@ async fn the_same_questions_over_http_have_equal_answers_for_each_principal_() {
         assert!(answered["joe"].1 > 0 && answered["ann"].1 > 0 && answered["bob"].1 > 0 && answered["rita"].1 > answered["bob"].1, "{name}: {answered:?}");
 
         // named queries, and traversals: the store's answers, which are compared with the Java service's in the store's own tests
-        assert_eq!(get(&address, "/query/list-of-queries", "joe").await.body, "[\"indexed\"]");
+        assert_eq!(get(&address, "/query/list-of-queries", "joe").await.body, "[\"indexed\",\"writing\"]");
+        // a query that writes, a temporary table too, is refused as what this server does not do: not as an outage (T74)
+        let refused = post(&address, "/query/writing/post", "joe", &json!({})).await;
+        assert_eq!((refused.status, &refused.json()["error"]), (501, &json!("unsupported")), "{}", refused.body);
+        assert!(refused.json()["message"].as_str().unwrap().starts_with("the query writing tried to write ("), "{}", refused.body);
         let table = post(&address, "/query/indexed/post", "joe", &json!({"from": 1})).await;
         assert_eq!((table.status, table.body.as_str()), (200, store.query("indexed", json!({"from": 1}).as_object().unwrap()).await.unwrap().body().as_str()));
         assert!(table.json().as_array().is_some_and(|rows| !rows.is_empty()));

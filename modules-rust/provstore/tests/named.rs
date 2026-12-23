@@ -36,6 +36,9 @@ async fn the_queries_of_a_path() {
             ("who.sql", "select principal, count(*) n from record_index where principal = :who group by principal"),
             ("writes.sql", "insert into access_control(record, authorized) values (1, :who) returning id"),
             ("array.sql", "select array[1, 2] a"),
+            ("temporary.sql", "-- Through a function that makes a temporary table\n-- @temporary-tables\nselect * from through_a_temporary_table(:n)"),
+            ("undeclared.sql", "select * from through_a_temporary_table(:n)"),
+            ("declared_writes.sql", "-- @temporary-tables\ninsert into access_control(record, authorized) values (1, :who) returning record"),
             ("times.sql", "select timestamp '2024-03-01 10:20:30.5' a, date '2024-03-01' b, date '1969-12-31' c"),
             ("notes.txt", "not a query"),
             (".hidden.sql", "select 1"),
@@ -44,7 +47,7 @@ async fn the_queries_of_a_path() {
     let second = directory("queries_second", &[("rows.sql", "select 'the second' a"), ("only_second.sql", "select :x::int * 2 twice")]);
     std::fs::create_dir_all(first.join("directory.sql")).unwrap();
     let store = Store::connect(config.queries([first.clone(), PathBuf::from("/nowhere/at/all"), second]), catalogue).await.unwrap();
-    assert_eq!(store.queries(), ["array", "only_second", "rows", "times", "who", "writes"]);
+    assert_eq!(store.queries(), ["array", "declared_writes", "only_second", "rows", "temporary", "times", "undeclared", "who", "writes"]);
     for n in 0..5 {
         store.record_json(&json!({"isA": "org.openprovenance.prov.template.library.plead.PleadTransforming", "filename": "f.csv", "file": 11, "method": 12, "engineer": 14, "path": "/data", "n_rows": n * 10}), &Submission::by(if n == 0 { "ann" } else { "joe" })).await.unwrap();
     }
@@ -96,10 +99,36 @@ async fn the_queries_of_a_path() {
     let client = common::client("named").await;
     let before = common::count(&client, "access_control").await;
     match store.query("writes", &parameters([("who", json!("zoe"))])).await {
-        Err(Error::Database { sqlstate: Some(s), message }) => assert_eq!((s.as_str(), message.starts_with("in the query writes: ")), ("25006", true), "{message}"),
+        Err(e @ Error::Unsupported(_)) => {
+            let message = e.to_string();
+            assert!(message.starts_with("the query writes tried to write (") && message.contains("read only") && message.contains("-- @temporary-tables"), "{message}");
+            assert_eq!(e.http_status(), 501, "not an outage, which a client would meet again by sending again");
+        }
         other => panic!("{other:?}"),
     }
     assert_eq!(common::count(&client, "access_control").await, before);
+    // A query through a function that makes a temporary table (T74): PostgreSQL takes it for a write. Declared, the query is
+    // answered; not declared, it is refused, and the refusal says how to declare it.
+    client
+        .batch_execute(
+            "CREATE FUNCTION through_a_temporary_table(n int) RETURNS TABLE(i int) LANGUAGE plpgsql AS $$ BEGIN \
+             CREATE TEMP TABLE made ON COMMIT DROP AS SELECT g AS i FROM generate_series(1, n) g; RETURN QUERY SELECT made.i FROM made ORDER BY 1; END $$",
+        )
+        .await
+        .unwrap();
+    for _ in 0..3 {
+        // (again: the table of one asking is not in the way of the next, on the same connection or on another)
+        assert_eq!(store.query("temporary", &parameters([("n", json!(2))])).await.unwrap().body(), "[[\"i\"],[1],[2]]");
+    }
+    match store.query("undeclared", &parameters([("n", json!(2))])).await {
+        Err(e @ Error::Unsupported(_)) => assert!(e.to_string().starts_with("the query undeclared tried to write (") && e.to_string().contains("-- @temporary-tables"), "{e}"),
+        other => panic!("{other:?}"),
+    }
+    // a query that declares temporary tables may write: what it wrote is answered, and does not stay
+    let written = store.query("declared_writes", &parameters([("who", json!("zoe"))])).await.unwrap();
+    assert_eq!(written.rows, [[Cell::Int(1)]]);
+    assert_eq!(common::count(&client, "access_control").await, before);
+    assert_eq!(store.query("rows", &parameters([("least", json!(10))])).await.unwrap().rows.len(), 2, "the connections are as they were");
     // a type that neither store answers
     match store.query("array", &Map::new()).await {
         Err(Error::Unsupported(m)) => assert_eq!(m, "the column a is of type _int4, which this store does not answer: convert it in the query, to text for instance"),

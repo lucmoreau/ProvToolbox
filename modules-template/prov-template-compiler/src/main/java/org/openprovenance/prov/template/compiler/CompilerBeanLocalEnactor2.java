@@ -205,6 +205,7 @@ public class CompilerBeanLocalEnactor2 {
                         .PARAMETER(MAP_STRING_MAP_INTEGER_INTEGER, MAP_VAR)
                         .RETURNS(outputClassName2)
                         .ANNOTATIONS(RegisterMethod.NAME, StatefulProcessor.NAME);
+                mspec2.ANNOTATION(new org.openprovenance.prov.template.compiler.past.annotations.Fallible());   // Rust only: an element that lacks a shared value is refused
 
 
 

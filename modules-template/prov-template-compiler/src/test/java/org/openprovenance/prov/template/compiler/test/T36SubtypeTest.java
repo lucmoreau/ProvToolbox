@@ -524,8 +524,8 @@ public class T36SubtypeTest extends T36Fixture {
         assertEquals(rs.toString(), 1, rs.size());
         String rust = Files.readString(rs.get(0));
         for (String f : List.of("pub is_a", "pub approver", "pub price_before: Option<f64>", "pub unit_code: Option<String>", "pub level: Option<i32>",
-                "pub customer_hash_other: Object", "#[serde(with = \"crate::json_text_serde\")]", "pub fn to_general(&self) -> ApprovalInputs",
-                "pub fn from_general(general: ApprovalInputs) -> ApprovalBigInputs", "pub const REFINES: &str = \"t31.Approval\";")) {
+                "pub customer_hash_other: Object", "#[serde(with = \"crate::json_text_serde\")]", "pub fn to_general(&self) -> Result<ApprovalInputs, Box<dyn std::error::Error + Send + Sync>>",
+                "pub fn from_general(general: ApprovalInputs) -> Result<ApprovalBigInputs, Box<dyn std::error::Error + Send + Sync>>", "pub const REFINES: &str = \"t31.Approval\";")) {
             assertTrue(f + " in " + rust, rust.contains(f));
         }
         assertTrue("it derives, as the other beans do: " + rust, rust.contains("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]"));

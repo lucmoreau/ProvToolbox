@@ -78,7 +78,7 @@ fn ask(r: RepriceRequest, rules: &Rules, s: &Stood) -> RepriceInputs {
     RepriceFlow::ask(r, rules.clone(), s.document_made.clone())
 }
 
-fn record(asked: RepriceInputs, rules: &Rules, s: &Stood) -> LineChangeInputs {
+fn record(asked: RepriceInputs, rules: &Rules, s: &Stood) -> Result<LineChangeInputs, Box<dyn std::error::Error + Send + Sync>> {
     RepriceFlow::record(asked, s.document.clone(), s.document_made.clone(), s.line.clone(), s.line_made.clone(), rules.clone())
 }
 
@@ -89,10 +89,10 @@ fn fields_of(b: &LineChangeInputs) -> BTreeMap<String, serde_json::Value> {
     }
 }
 
-fn panic_message<R>(f: impl FnOnce() -> R + std::panic::UnwindSafe) -> String {
-    match std::panic::catch_unwind(f) {
-        Ok(_) => panic!("it did not panic"),
-        Err(e) => e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default(),
+fn refusal<T>(r: Result<T, Box<dyn std::error::Error + Send + Sync>>) -> String {
+    match r {
+        Ok(_) => panic!("it was not refused"),
+        Err(e) => e.to_string(),
     }
 }
 
@@ -112,7 +112,7 @@ fn the_flow_runs_and_fills_every_value_from_its_origin() {
     assert_eq!(asked.outcome, None, "the reply's values are not given yet");
 
     // 2. record: every value of the backend's bean has its origin
-    let recorded = record(asked.clone(), &rules, &s);
+    let recorded = record(asked.clone(), &rules, &s).unwrap();
     let mut expected: BTreeMap<&str, &str> = BTreeMap::new();
     for (k, v) in [
         ("agent", "agent-7"), ("time", "2026-11-16T10:00:00Z"),                                  // AS ASKED
@@ -158,13 +158,13 @@ fn the_flow_runs_and_fills_every_value_from_its_origin() {
 fn a_changed_request_value_changes_exactly_the_values_that_came_from_it() {
     let rules = Rules::default();
     let s = stood("3", Some("D1"));
-    let at12 = fields_of(&record(ask(request(3, 12.5), &rules, &s), &rules, &s));
-    let at13 = fields_of(&record(ask(request(3, 13.5), &rules, &s), &rules, &s));
+    let at12 = fields_of(&record(ask(request(3, 12.5), &rules, &s), &rules, &s).unwrap());
+    let at13 = fields_of(&record(ask(request(3, 13.5), &rules, &s), &rules, &s).unwrap());
     let differ: Vec<&String> = at12.keys().filter(|k| at12[*k] != at13[*k]).collect();
     assert_eq!(differ, vec!["partPriceUnit", "priceUnit"]);
     // the known limit of a double: 2.50 is the double 2.5 and is recorded as 2.5; 5.0 is 5
-    assert_eq!(fields_of(&record(ask(request(3, 2.50), &rules, &s), &rules, &s))["priceUnit"], "2.5");
-    assert_eq!(fields_of(&record(ask(request(3, 5.0), &rules, &s), &rules, &s))["priceUnit"], "5");
+    assert_eq!(fields_of(&record(ask(request(3, 2.50), &rules, &s), &rules, &s).unwrap())["priceUnit"], "2.5");
+    assert_eq!(fields_of(&record(ask(request(3, 5.0), &rules, &s), &rules, &s).unwrap())["priceUnit"], "5");
 }
 
 #[test]
@@ -175,14 +175,14 @@ fn each_guard_refuses_a_mismatch_before_anything_is_built() {
     let wrong_line = stood("4", Some("D1"));
     let asked = ask(request(3, 12.5), &rules, &wrong_line);
     let (r, s) = (rules.clone(), wrong_line.clone());
-    let m = panic_message(move || record(asked, &r, &s));
+    let m = refusal(record(asked, &r, &s));
     assert!(m.contains("the previous record of the line is of another partLine than the request's line"), "{}", m);
 
     // the request addresses document D1, the previous record made D2
     let addresses_d1 = ask(request(3, 12.5), &rules, &stood("3", Some("D1")));
     let made_d2 = stood("3", Some("D2"));
     let r = rules.clone();
-    let m = panic_message(move || record(addresses_d1, &r, &made_d2));
+    let m = refusal(record(addresses_d1, &r, &made_d2));
     assert!(m.contains("addresses another document than the one the previous record made"), "{}", m);
 
     // the document has no record that made it: nothing to address
@@ -190,7 +190,7 @@ fn each_guard_refuses_a_mismatch_before_anything_is_built() {
     let addresses_nothing = ask(request(3, 12.5), &rules, &none);
     assert_eq!(addresses_nothing.subject0, None);
     let r = rules.clone();
-    let m = panic_message(move || record(addresses_nothing, &r, &none));
+    let m = refusal(record(addresses_nothing, &r, &none));
     assert!(m.contains("addresses no document"), "{}", m);
 }
 
@@ -199,7 +199,7 @@ fn the_reply_says_what_the_store_made_or_why_not() {
     let rules = Rules::default();
     let s = stood("3", Some("D1"));
     let asked = ask(request(3, 12.5), &rules, &s);
-    let recorded = record(asked.clone(), &rules, &s);
+    let recorded = record(asked.clone(), &rules, &s).unwrap();
 
     let mut made = ChangingOutputs::new();
     made.document1 = Some("D2".to_string());

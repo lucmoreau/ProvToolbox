@@ -154,6 +154,8 @@ public class Rust implements Emitter<StringBuilder> {
     private TypeName currentMethodReturnType = null;         // Declared return type of the current method (for convertWithType in RETURN handler)
     /** True while emitting a method that can fail in Rust (RS2b): it returns a Result, its returns are wrapped in Ok(...), and the fallible calls it makes are followed by ?. */
     private boolean currentMethodFallible = false;
+    /** The names of the parameters of the method being written. */
+    private Set<String> currentMethodParamNames = new HashSet<>();
 
     /** RS2b: the error of a method that records a bean. Any error can be boxed into it, and it can cross threads. */
     public static final String FALLIBLE_ERROR = "Box<dyn std::error::Error + Send + Sync>";
@@ -187,7 +189,183 @@ public class Rust implements Emitter<StringBuilder> {
     }
 
     private String fallibleReturn(Method method, String rustType) {
-        return isFallible(method) ? "Result<" + rustType + ", " + FALLIBLE_ERROR + ">" : rustType;
+        return fallible(method) ? "Result<" + rustType + ", " + FALLIBLE_ERROR + ">" : rustType;
+    }
+
+    // ---- the methods that refuse (review C3, C4) --------------------------------------------------------------------
+
+    /** What a method's body holds outside its closures: whether it throws, and the calls it makes. Kept by method, since a class is emitted by an emitter of its own. */
+    private static final Map<Method, Object[]> BODY_FACTS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    private static Object[] bodyFacts(Method method) {
+        Object[] facts = BODY_FACTS.get(method);
+        if (facts == null) {
+            boolean[] throwsOutside = {false};
+            List<MethodCall> calls = new ArrayList<>();
+            collectFacts(method.body, throwsOutside, calls);
+            facts = new Object[]{throwsOutside[0], calls};
+            BODY_FACTS.put(method, facts);
+        }
+        return facts;
+    }
+
+    private static void collectFacts(Object node, boolean[] throwsOutside, List<MethodCall> calls) {
+        if (node == null || node instanceof LambdaExpression || node instanceof Class) return;   // a closure's refusals are its own
+        if (node instanceof Collection) {
+            for (Object o : (Collection<?>) node) collectFacts(o, throwsOutside, calls);
+            return;
+        }
+        if (!(node instanceof Statement)) return;
+        if (node instanceof ThrowStatement) throwsOutside[0] = true;
+        if (node instanceof MethodCall) calls.add((MethodCall) node);
+        for (java.lang.Class<?> c = node.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                if (f.getName().equals("inferredType") || f.getName().equals("annotation")) continue;
+                try {
+                    f.setAccessible(true);
+                    Object value = f.get(node);
+                    if (value instanceof Statement || value instanceof Collection) collectFacts(value, throwsOutside, calls);
+                } catch (IllegalAccessException | RuntimeException e) {
+                    // a node that cannot be read holds nothing this emitter writes
+                }
+            }
+        }
+    }
+
+    private Set<Method> refusingMethods;
+    private final Map<String, List<Method>> refusalCandidates = new HashMap<>();   // "Class.method/arity" and "method/arity"
+    private int refusingRegistrySize = -1;
+    private Class refusingFor;
+
+    private static boolean annotatedFallible(Method method) {
+        return method.annotation != null && method.annotation.stream().anyMatch(a -> a instanceof org.openprovenance.prov.template.compiler.past.annotations.Fallible);
+    }
+
+    /** A method that may be made to return a Result because its body refuses: it gives a value, and belongs to no trait (a trait's declaration and its implementations must agree). */
+    private boolean mayRefuse(Class clazz, Method method) {
+        return method.returnType != null && !isVoidType(method.returnType) && method.body != null
+                && !clazz.isInterface && !clazz.modifiers.contains(Modifier.ABSTRACT)
+                && !method.modifiers.contains(Modifier.ABSTRACT)
+                && !isInterfaceImplementation(method) && !hasPhantomTypeVariable(method);
+    }
+
+    /**
+     * The methods that refuse, of the classes this emitter knows and of the class it is writing: those annotated
+     * {@code rust:@Fallible}, those of a plain class whose body throws outside a closure, and those of a plain class that
+     * call one of them.
+     */
+    private Set<Method> refusingMethods() {
+        if (refusingMethods != null && refusingRegistrySize == classRegistry.size() && refusingFor == currentClass) return refusingMethods;
+        List<Class> classes = new ArrayList<>(classRegistry.values());
+        if (currentClass != null && classes.stream().noneMatch(c -> c == currentClass)) classes.add(currentClass);
+        Set<Method> refusing = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        refusalCandidates.clear();
+        for (Class c : classes) {
+            for (Method m : c.methods) {
+                int arity = m.parameters == null ? 0 : m.parameters.size();
+                refusalCandidates.computeIfAbsent(toPascalCase(c.name) + "." + m.name + "/" + arity, k -> new ArrayList<>()).add(m);
+                refusalCandidates.computeIfAbsent(m.name + "/" + arity, k -> new ArrayList<>()).add(m);
+                if (m.returnType != null && !isVoidType(m.returnType) && (annotatedFallible(m) || (mayRefuse(c, m) && ((Boolean) bodyFacts(m)[0] || callsRefusingRuntime(m))))) refusing.add(m);
+            }
+        }
+        refusingMethods = refusing;
+        refusingRegistrySize = classRegistry.size();
+        refusingFor = currentClass;
+        boolean changed = !refusing.isEmpty();
+        while (changed) {
+            changed = false;
+            for (Class c : classes) {
+                for (Method m : c.methods) {
+                    if (refusing.contains(m) || !mayRefuse(c, m)) continue;
+                    @SuppressWarnings("unchecked") List<MethodCall> calls = (List<MethodCall>) bodyFacts(m)[1];
+                    for (MethodCall call : calls) {
+                        if (refuses(call, c)) {
+                            refusing.add(m);
+                            changed = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return refusing;
+    }
+
+    /** True when the body calls, outside a closure, a function of the Rust runtime that returns a Result. */
+    private static boolean callsRefusingRuntime(Method m) {
+        @SuppressWarnings("unchecked") List<MethodCall> calls = (List<MethodCall>) bodyFacts(m)[1];
+        for (MethodCall call : calls) {
+            if (call.operatorKind == MethodCall.MethodCallKind.STATIC_METHOD_CALL && call.className instanceof ClassName && call.methodName != null) {
+                RustRuntimeCalls.Spec runtime = RustRuntimeCalls.lookup(((ClassName) call.className).simpleName, call.methodName);
+                if (runtime != null && runtime.unwrap()) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when every method this call can mean, seen from a method of {@code owner}, refuses. */
+    private boolean refuses(MethodCall mc, Class owner) {
+        if (mc.operatorKind == MethodCall.MethodCallKind.CONSTRUCTOR_CALL || mc.operatorKind == MethodCall.MethodCallKind.OBJECT_ACCESSOR
+                || mc.operatorKind == MethodCall.MethodCallKind.FUNCTIONAL_INTERFACE_CALL || mc.methodName == null) return false;
+        if (refusingMethods == null || refusingMethods.isEmpty()) return false;
+        int arity = mc.arguments == null ? 0 : mc.arguments.size();
+        String className = null;
+        boolean known = true;
+        if (mc.operatorKind == MethodCall.MethodCallKind.STATIC_METHOD_CALL) {
+            className = mc.className instanceof ClassName ? ((ClassName) mc.className).simpleName : null;
+        } else if (mc.operatorKind == MethodCall.MethodCallKind.SUPER_METHOD_CALL) {
+            className = owner != null && owner.superclass instanceof ClassName ? ((ClassName) owner.superclass).simpleName : null;
+        } else if (mc.object == null || (mc.object instanceof Variable && ("this".equals(((Variable) mc.object).name) || "self".equals(((Variable) mc.object).name)))) {
+            className = owner == null ? null : owner.name;
+        } else if (mc.object.inferredType instanceof ClassName) {
+            className = ((ClassName) mc.object.inferredType).simpleName;
+        } else {
+            known = false;
+        }
+        List<Method> candidates = null;
+        if (className != null) {
+            Class c = classRegistry.get(toPascalCase(className));
+            if (c == null && owner != null && toPascalCase(owner.name).equals(toPascalCase(className))) c = owner;
+            if (c == null) known = false;
+            for (int depth = 0; c != null && depth < 20 && candidates == null; depth++) {
+                candidates = refusalCandidates.get(toPascalCase(c.name) + "." + mc.methodName + "/" + arity);
+                c = c.superclass instanceof ClassName ? classRegistry.get(toPascalCase(((ClassName) c.superclass).simpleName)) : null;
+            }
+            if (candidates == null && known) return false;
+        }
+        if (candidates == null) candidates = refusalCandidates.get(mc.methodName + "/" + arity);   // the receiver's class is not known: by name
+        if (candidates == null || candidates.isEmpty()) return false;
+        boolean any = false;
+        for (Method m : candidates) {
+            if (!sameArgumentClasses(m, mc)) continue;
+            if (!refusingMethods.contains(m)) return false;
+            any = true;
+        }
+        return any;
+    }
+
+    /** False when an argument of the call is known to be of another class than the method's parameter: another overload is meant. */
+    private static boolean sameArgumentClasses(Method m, MethodCall mc) {
+        if (mc.arguments == null || m.parameters == null) return true;
+        for (int i = 0; i < mc.arguments.size() && i < m.parameters.size(); i++) {
+            TypeName a = mc.arguments.get(i).inferredType;
+            TypeName p = m.parameters.get(i).type;
+            if (a instanceof ClassName && p instanceof ClassName && ((ClassName) a).simpleName != null
+                    && !((ClassName) a).simpleName.equals(((ClassName) p).simpleName)) return false;
+        }
+        return true;
+    }
+
+    /** True when this method returns a Result in Rust: one that records a bean ({@link #isFallible}), or one that refuses. */
+    private boolean fallible(Method method) {
+        return isFallible(method) || (method.returnType != null && refusingMethods().contains(method));
+    }
+
+    /** True when this call, made in the class being written, is of a method that refuses. */
+    private boolean refusingCall(MethodCall mc) {
+        refusingMethods();
+        return refuses(mc, currentClass);
     }
     /**
      * "TraitName.methodName" pairs for all methods carrying MutableFirstParam — shared across
@@ -932,7 +1110,9 @@ public class Rust implements Emitter<StringBuilder> {
             sb.append(" {\n");
             currentMethodIsMutable = modifiesSelf(method) || consumesSelf(method) || implementsStatefulTrait(method);
             currentEmittingTraitDefaultBody = true;
-            currentMethodFallible = isFallible(method);
+            currentMethodFallible = fallible(method);
+            currentMethodParamNames = new HashSet<>();
+            if (method.parameters != null) for (Parameter p : method.parameters) currentMethodParamNames.add(p.name);
             for (int i = 0; i < method.body.size(); i++) {
                 Statement stmt = method.body.get(i);
                 boolean isLast = (i == method.body.size() - 1);
@@ -1766,12 +1946,14 @@ public class Rust implements Emitter<StringBuilder> {
         currentMethodConsumesSelf = consumesSelf(method);
         currentMethodReturnType = method.returnType;
         currentMethodReturnsNullable = returnsNull(method);
-        currentMethodFallible = isFallible(method);
+        currentMethodFallible = fallible(method);
         currentMethodReturnsSelfOptionValue = false;
         currentMethodFirstParamName = null;
         currentMethodRefParamNames = new HashSet<>();
         currentMethodBorrowedParams = new HashSet<>();
         currentMethodOwnedNames = new HashSet<>();
+        currentMethodParamNames = new HashSet<>();
+        if (method.parameters != null) for (Parameter p : method.parameters) currentMethodParamNames.add(p.name);
         currentMethodAbsentText = absentText(method);
         if (!method.modifiers.contains(Modifier.STATIC)) {
             sb.append("&");
@@ -1901,11 +2083,11 @@ public class Rust implements Emitter<StringBuilder> {
                     sb.append(" -> Box<dyn std::any::Any>");
                 } else if (rustReturnType(method) != null) {
                     imports.addAll(rustReturnType(method).imports);
-                    sb.append(" -> ").append(rustReturnType(method).rustType);
+                    sb.append(" -> ").append(fallibleReturn(method, rustReturnType(method).rustType));
                 } else if (currentMethodReturnsSelfOptionValue) {
                     sb.append(" -> Option<").append(convertTypeToRust(method.returnType)).append(">");
                 } else if (currentMethodReturnsNullable) {
-                    sb.append(" -> Option<").append(convertTypeToRust(method.returnType)).append(">");
+                    sb.append(" -> ").append(fallibleReturn(method, "Option<" + convertTypeToRust(method.returnType) + ">"));
                 } else {
                     sb.append(" -> ").append(fallibleReturn(method, convertTypeToRust(method.returnType)));
                 }
@@ -2621,7 +2803,7 @@ public class Rust implements Emitter<StringBuilder> {
                 }
                 if (currentMethodFallible) {   // RS2b
                     // a fallible call returned as it is: its Result is the method's (the error type is the same), not Ok(x?)
-                    retExpr = retExpr.endsWith("?") && ret.expression instanceof MethodCall && isFallibleCall((MethodCall) ret.expression)
+                    retExpr = retExpr.endsWith("?") && ret.expression instanceof MethodCall && (isFallibleCall((MethodCall) ret.expression) || refusingCall((MethodCall) ret.expression))
                             ? retExpr.substring(0, retExpr.length() - 1) : "Ok(" + retExpr + ")";
                 }
                 // MutableFirstParam: return &'a mut T directly — no clone needed.
@@ -2675,7 +2857,18 @@ public class Rust implements Emitter<StringBuilder> {
                         emitStatement(thenStmt, indent + INDENT, sb);
                     }
                 }
-                if (!ifs.elseBlock.isEmpty()) {
+                if (ifs.elseBlock.size() == 1 && ifs.elseBlock.get(0) instanceof IfStatement) {
+                    // else { if c { } }: written else if c { }
+                    StringBuilder nested = new StringBuilder();
+                    emitStatement(ifs.elseBlock.get(0), indent, nested);
+                    String text = nested.toString();
+                    if (text.startsWith(indent + "if ")) {
+                        sb.append(indent).append("} else ").append(text.substring(indent.length()));
+                        break;
+                    }
+                    sb.append(indent).append("} else {\n");
+                    emitStatement(ifs.elseBlock.get(0), indent + INDENT, sb);
+                } else if (!ifs.elseBlock.isEmpty()) {
                     sb.append(indent)
                             .append("} else {\n");
                     for (Statement elseStmt : ifs.elseBlock) {
@@ -2783,6 +2976,16 @@ public class Rust implements Emitter<StringBuilder> {
                         && ((MethodCall) throwStmt.expression).arguments.size() == 1) {
                     // throw new X(message): a panic with the message (T46; the exception is unchecked in Java, so a panic here)
                     Expression message = ((MethodCall) throwStmt.expression).arguments.get(0);
+                    if (currentMethodFallible) {
+                        // in a method that refuses (review C4), the refusal is its answer: the caller decides what to do with it
+                        String text = message instanceof Constant && ((Constant) message).constantType == Constant.ConstantType.STRING
+                                ? "\"" + ((Constant) message).value.toString().replace("\\", "\\\\").replace("\"", "\\\"") + "\".into()"
+                                : "format!(\"{}\", " + convert(message) + ").into()";
+                        sb.append(indent).append(isLastStatement ? "Err(" + text + ")\n" : "return Err(" + text + ");\n");
+                        ClassName thrown = (ClassName) throwStmt.expression.inferredType;
+                        if (thrown != null) imports.remove(buildModulePath(thrown.packge, thrown.simpleName));
+                        break;
+                    }
                     sb.append(indent).append("panic!(");
                     if (message instanceof Constant && ((Constant) message).constantType == Constant.ConstantType.STRING) {
                         sb.append("\"").append(((Constant) message).value.toString().replace("\\", "\\\\").replace("\"", "\\\"")
@@ -3476,7 +3679,12 @@ public class Rust implements Emitter<StringBuilder> {
     private String convertMethodCall(MethodCall mc) {
         String call = convertMethodCall0(mc);
         // RS2b: in a method that can fail, the failure of a call that can fail is this method's
-        return currentMethodFallible && isFallibleCall(mc) ? call + "?" : call;
+        if (currentMethodFallible && isFallibleCall(mc)) return call + "?";
+        if (refusingCall(mc)) {
+            // where the caller cannot refuse (a closure, a trait's method), the refusal stops it, with its message, as before
+            return currentMethodFallible ? call + "?" : call + ".unwrap_or_else(|e| panic!(\"{}\", e))";
+        }
+        return call;
     }
 
     private String convertMethodCall0(MethodCall mc) {
@@ -3933,7 +4141,8 @@ public class Rust implements Emitter<StringBuilder> {
                         result.append(runtime.borrowed(i) ? "&" : "").append(convert(mc.arguments.get(i)));
                     }
                     result.append(")");
-                    if (runtime.unwrap()) result.append(".unwrap()");
+                    // in a method that refuses, what the runtime refuses (a text that is no JSON, a value of another kind) is the method's refusal
+                    if (runtime.unwrap()) result.append(currentMethodFallible ? "?" : ".unwrap()");
                     return result.toString();
                 }
                 result.append(className).append("::").append(sanitizeName(toSnakeCase(mc.methodName))).append("(");
@@ -4417,6 +4626,13 @@ public class Rust implements Emitter<StringBuilder> {
      */
     private String convertOptionArg(Expression arg) {
         if (isLocalFieldAccessProducingOption(arg)) {
+            MethodCall access = (MethodCall) arg;
+            if (currentMethodFallible && currentMethodParamNames.contains(((Variable) access.object).name)) {
+                // review C3: a value the caller did not give is a refusal, not the end of the program
+                TypeName of = access.object.inferredType;
+                String what = of instanceof ClassName && ((ClassName) of).simpleName != null ? toPascalCase(((ClassName) of).simpleName) : ((Variable) access.object).name;
+                return convert(arg) + ".ok_or(\"" + what + " has no " + access.methodName + "\")?";
+            }
             return convert(arg) + ".unwrap()";
         }
         // an Option field of self, which is borrowed: passed as a copy (T46)

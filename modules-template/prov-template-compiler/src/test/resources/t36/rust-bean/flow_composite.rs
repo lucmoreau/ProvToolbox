@@ -71,14 +71,14 @@ fn a_composite_record_is_built_in_parts_and_the_application_loops() {
 
     // what the store made of the composite: one outputs bean for each element; the shared output is read from the first (G8)
     let mut made = ExchangingCompositeOutputs::new();
-    let reply = BundleFlow::answer(asked.clone(), bundle.clone(), made.clone());
+    let reply = BundleFlow::answer(asked.clone(), bundle.clone(), made.clone()).unwrap();
     assert_eq!(serde_json::to_value(&reply).unwrap()["outcome"], "failed", "no element made: failed");
     for _ in 0..2 {
         let mut o = ExchangingOutputs::new();
         o.receipt = Some(5);
         made.elements.push(o);
     }
-    let reply = BundleFlow::answer(asked, bundle, made);
+    let reply = BundleFlow::answer(asked, bundle, made).unwrap();
     let reply = serde_json::to_value(&reply).unwrap();
     assert_eq!(reply["outcome"], "accepted");
     assert_eq!(reply["result"], "2");

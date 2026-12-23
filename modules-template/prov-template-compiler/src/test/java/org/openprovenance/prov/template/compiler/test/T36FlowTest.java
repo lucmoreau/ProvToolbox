@@ -361,7 +361,7 @@ public class T36FlowTest extends T36FlowFixture {
         generate("rs_spread", List.of(LINE_CHANGE, REPRICE, FLOW_SPREAD), c -> c.put("rust_dir", OUT + "rs_spread/libs/rust"));
         Path rustDir = Path.of(OUT + "rs_spread/libs/rust");
         String flow = Files.readString(rustDir.resolve("org/example/t36flow/flows/reprice_flow.rs"));
-        assertTrue(flow, flow.contains("recorded.attributes_other = JsonText::read(&asked.reason).unwrap();"));
+        assertTrue(flow, flow.contains("recorded.attributes_other = JsonText::read(&asked.reason)?;"));
         String[] r = T36Fixture.cargoTestGenerated(rustDir, "t36-rust-spread", "src/test/resources/t36/rust-bean/flow_spread.rs");
         if (r == null) {
             System.out.println("[T36] cargo is not installed: the Rust spread is not compiled and run");

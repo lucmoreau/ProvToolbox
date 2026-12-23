@@ -77,7 +77,7 @@ fn ask(r: RepriceRequest, rules: &Rules, s: &Stood) -> RepriceInputs {
     RepriceFlow::ask(r, rules.clone(), s.document_made.clone())
 }
 
-fn record(asked: RepriceInputs, rules: &Rules, s: &Stood) -> LineChangeInputs {
+fn record(asked: RepriceInputs, rules: &Rules, s: &Stood) -> Result<LineChangeInputs, Box<dyn std::error::Error + Send + Sync>> {
     RepriceFlow::record(asked, s.document.clone(), s.document_made.clone(), s.line.clone(), s.line_made.clone(), rules.clone())
 }
 
@@ -88,15 +88,15 @@ fn fields_of(b: &LineChangeInputs) -> BTreeMap<String, serde_json::Value> {
     }
 }
 
-fn panic_message<R>(f: impl FnOnce() -> R + std::panic::UnwindSafe) -> String {
-    match std::panic::catch_unwind(f) {
-        Ok(_) => panic!("it did not panic"),
-        Err(e) => e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default(),
+fn refusal<T>(r: Result<T, Box<dyn std::error::Error + Send + Sync>>) -> String {
+    match r {
+        Ok(_) => panic!("it was not refused"),
+        Err(e) => e.to_string(),
     }
 }
 
 
-fn run(reason: Option<&str>) -> LineChangeInputs {
+fn run(reason: Option<&str>) -> Result<LineChangeInputs, Box<dyn std::error::Error + Send + Sync>> {
     let rules = Rules::default();
     let s = stood("3", Some("D1"));
     let mut asked = ask(request(3, 12.5), &rules, &s);
@@ -106,7 +106,7 @@ fn run(reason: Option<&str>) -> LineChangeInputs {
 
 #[test]
 fn a_spread_gives_the_members_of_a_json_text_as_the_other_keys() {
-    let recorded = run(Some(r#"{"colour":"red","n":2,"nested":{"a":[1]}}"#));
+    let recorded = run(Some(r#"{"colour":"red","n":2,"nested":{"a":[1]}}"#)).unwrap();
     let other = &recorded.attributes_other;
     assert_eq!(other.len(), 3);
     assert_eq!(other.get("colour"), Some(&Value::Str("red".to_string())));
@@ -116,15 +116,12 @@ fn a_spread_gives_the_members_of_a_json_text_as_the_other_keys() {
 
 #[test]
 fn an_absent_or_blank_text_is_no_other_key() {
-    assert!(run(None).attributes_other.is_empty());
-    assert!(run(Some("  ")).attributes_other.is_empty());
+    assert!(run(None).unwrap().attributes_other.is_empty());
+    assert!(run(Some("  ")).unwrap().attributes_other.is_empty());
 }
 
 #[test]
 fn a_text_that_is_no_object_is_refused() {
-    let m = match std::panic::catch_unwind(|| run(Some("[1,2]"))) {
-        Ok(_) => panic!("an array is no object"),
-        Err(e) => e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default(),
-    };
+    let m = refusal(run(Some("[1,2]")));
     assert!(m.contains("JSON text is not an object"), "{}", m);
 }

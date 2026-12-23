@@ -171,21 +171,34 @@ public class CatalogueDescriptor {
         sb.append("/// The descriptor of this catalogue, in JSON: what a store must know of each template to record its beans and answer queries about them.\n");
         sb.append("pub const DESCRIPTOR: &str = include_str!(\"").append(RUST_JSON).append("\");\n");
         if (configs.integrator) {
-            sb.append("\n/// Each bean of inputs names its template and its bean of outputs: a store takes the one and answers the other.\n");
-            sb.append("#[cfg(feature = \"").append(STORE_FEATURE).append("\")]\nmod store {\n    use provstore_api::TemplateInput;\n");
+            org.openprovenance.prov.template.compiler.common.BeanDirection in = org.openprovenance.prov.template.compiler.common.BeanDirection.INPUTS,
+                    out = org.openprovenance.prov.template.compiler.common.BeanDirection.OUTPUTS;
+            String processor = org.openprovenance.prov.template.compiler.past.emitter.Rust.rustPath(
+                    locations.getFilePackage(configs.name, org.openprovenance.prov.template.compiler.common.Constants.INPUT_OUTPUT_PROCESSOR),
+                    org.openprovenance.prov.template.compiler.common.Constants.INPUT_OUTPUT_PROCESSOR);
+            StringBuilder impls = new StringBuilder(), methods = new StringBuilder();
             for (Map.Entry<String, Map<String, Object>> e : templates.entrySet()) {
                 String name = (String) e.getValue().get("name");
-                String inputs = org.openprovenance.prov.template.compiler.past.emitter.Rust.rustPath(
-                        locations.getBeansPackage(e.getKey(), org.openprovenance.prov.template.compiler.common.BeanDirection.INPUTS),
-                        compilerUtil.beanNameClass(name, org.openprovenance.prov.template.compiler.common.BeanDirection.INPUTS));
-                String outputs = org.openprovenance.prov.template.compiler.past.emitter.Rust.rustPath(
-                        locations.getBeansPackage(e.getKey(), org.openprovenance.prov.template.compiler.common.BeanDirection.OUTPUTS),
-                        compilerUtil.beanNameClass(name, org.openprovenance.prov.template.compiler.common.BeanDirection.OUTPUTS));
-                sb.append("\n    impl TemplateInput for ").append(inputs).append(" {\n")
-                  .append("        type Outputs = ").append(outputs).append(";\n")
-                  .append("        const TEMPLATE: &'static str = \"").append(e.getKey()).append("\";\n    }\n");
+                String inputsClass = compilerUtil.beanNameClass(name, in);
+                String inputs = org.openprovenance.prov.template.compiler.past.emitter.Rust.rustPath(locations.getBeansPackage(e.getKey(), in), inputsClass);
+                String outputs = org.openprovenance.prov.template.compiler.past.emitter.Rust.rustPath(locations.getBeansPackage(e.getKey(), out), compilerUtil.beanNameClass(name, out));
+                impls.append("\n    impl TemplateInput for ").append(inputs).append(" {\n")
+                     .append("        type Outputs = ").append(outputs).append(";\n")
+                     .append("        const TEMPLATE: &'static str = \"").append(e.getKey()).append("\";\n    }\n");
+                methods.append("\n        fn ").append(org.openprovenance.prov.template.compiler.past.emitter.Rust.processMethodName(inputsClass))
+                       .append("(&mut self, bean: &").append(inputs).append(") -> Result<").append(outputs).append(", BoxError> {\n")
+                       .append("            provstore_api::record(&mut self.0, bean)\n        }\n");
             }
-            sb.append("}\n");
+            sb.append("\n/// The link from this catalogue's beans to a store, under the cargo feature `").append(STORE_FEATURE).append("`.\n");
+            sb.append("#[cfg(feature = \"").append(STORE_FEATURE).append("\")]\npub mod store {\n    use provstore_api::{BoxError, Recorder, TemplateInput};\n");
+            sb.append("\n    // Each bean of inputs names its template and its bean of outputs: a store takes the one and answers the other.\n");
+            sb.append(impls);
+            sb.append("\n    /// A store, as this catalogue's `InputOutputProcessor`: each bean is recorded, and its outputs answered.\n");
+            sb.append("    /// For the code written against that trait; a failure of the store is the method's error.\n");
+            sb.append("    pub struct StoreProcessor<R: Recorder>(pub R);\n");
+            sb.append("\n    impl<R: Recorder> ").append(processor).append(" for StoreProcessor<R> {");
+            sb.append(methods);
+            sb.append("    }\n}\n");
         }
         try {
             Path dir = Files.createDirectories(Path.of(rustDir));

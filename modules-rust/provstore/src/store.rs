@@ -1,0 +1,574 @@
+//! The store: recording a bean, in one transaction, and answering its outputs.
+
+use crate::bean;
+use crate::error::{Error, Result};
+use crate::line::{self, Hashed, SHA3_512};
+use crate::pool::{Pool, Pooled};
+use crate::value::Value;
+use provstore_api::descriptor::{Catalogue, Composite, Simple, Template};
+use provstore_api::TemplateInput;
+use serde_json::{json, Map, Value as Json};
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio_postgres::types::{FromSql, ToSql, Type};
+use tokio_postgres::Row;
+
+const IS_A: &str = "isA";
+const ID: &str = "ID";
+const ELEMENTS: &str = "__elements";
+const CONSISTS_OF: &str = "consistsOf";
+/// The unique index that a repeated submission key violates.
+const SUBMISSION_KEY_INDEX: &str = "record_index_submission_key";
+const SAVEPOINT: &str = "provstore_record";
+
+/// Where the database is, and how many connections the store keeps to it.
+#[derive(Debug, Clone)]
+pub struct StoreConfig {
+    pub postgres: tokio_postgres::Config,
+    pub connections: usize,
+}
+
+impl StoreConfig {
+    /// From a PostgreSQL connection string: `host=localhost port=5432 user=... dbname=...`, or a `postgresql://` URL.
+    pub fn new(connection: &str) -> Result<StoreConfig> {
+        let postgres = connection.parse().map_err(|e| Error::Invalid(format!("the connection string is not one: {e}")))?;
+        Ok(StoreConfig { postgres, connections: 8 })
+    }
+
+    pub fn connections(mut self, connections: usize) -> StoreConfig {
+        self.connections = connections;
+        self
+    }
+}
+
+/// Who submits a record, and under which key, if any.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Submission {
+    pub principal: String,
+    pub key: Option<String>,
+}
+
+impl Submission {
+    /// A submission by a principal, without a key.
+    pub fn by(principal: impl Into<String>) -> Submission {
+        Submission { principal: principal.into(), key: None }
+    }
+
+    /// The same, under a key: a second submission under the key records nothing, and is answered as the first was.
+    pub fn key(mut self, key: impl Into<String>) -> Submission {
+        self.key = Some(key.into());
+        self
+    }
+}
+
+/// The answer to a submission.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Recorded<T> {
+    /// The bean of outputs: the record's identifier, and those the store allocated for its outputs.
+    pub outputs: T,
+    /// The record's identifier.
+    pub id: i32,
+    /// The SHA3-512 of the record, as stored with it.
+    pub hash: Option<String>,
+    /// True if the key had been used: nothing was recorded, and this is the first answer again.
+    pub replayed: bool,
+}
+
+struct Inner {
+    catalogue: Catalogue,
+    /// A template's table to its fully qualified name.
+    by_table: HashMap<String, String>,
+    pool: Arc<Pool>,
+}
+
+/// A provenance store, for one catalogue, on one database. Cheap to clone; to be shared.
+#[derive(Clone)]
+pub struct Store {
+    inner: Arc<Inner>,
+}
+
+/// Several submissions in one transaction: all are recorded when it is committed, none if it is dropped before.
+pub struct Transaction {
+    inner: Arc<Inner>,
+    connection: Pooled,
+}
+
+/// A `timestamptz` as PostgreSQL sends it: microseconds since 2000-01-01T00:00:00Z.
+struct Micros(i64);
+
+impl<'a> FromSql<'a> for Micros {
+    fn from_sql(_: &Type, raw: &'a [u8]) -> std::result::Result<Micros, Box<dyn std::error::Error + Sync + Send>> {
+        Ok(Micros(i64::from_be_bytes(raw.try_into()?)))
+    }
+    fn accepts(ty: &Type) -> bool {
+        *ty == Type::TIMESTAMPTZ
+    }
+}
+
+/// From 1970 to 2000, in microseconds.
+const EPOCH_2000: i64 = 946_684_800_000_000;
+
+fn identifier(what: &str, name: &str) -> Result<()> {
+    let ok = !name.is_empty() && name.len() <= 63 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !name.starts_with(|c: char| c.is_ascii_digit());
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::Catalogue(format!("{what} {name:?} of the descriptor is not a name this store puts in a statement")))
+    }
+}
+
+fn type_name(variable: &str, name: &str) -> Result<()> {
+    if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ' ') {
+        Ok(())
+    } else {
+        Err(Error::Catalogue(format!("the type {name:?} of {variable} in the descriptor is not a name this store puts in a statement")))
+    }
+}
+
+impl Store {
+    /// Opens the store on a database in which the catalogue's SQL is installed, and checks that the insert functions there are those
+    /// that the descriptor describes: a store never writes with another catalogue's idea of the tables.
+    pub async fn connect(config: StoreConfig, catalogue: Catalogue) -> Result<Store> {
+        let mut by_table = HashMap::new();
+        for (name, template) in &catalogue.templates {
+            identifier("the template name", template.name())?;
+            by_table.insert(template.name().to_string(), name.clone());
+            match template {
+                Template::Simple(s) => {
+                    for v in &s.variables {
+                        identifier("the column", &v.sql)?;
+                        type_name(&v.name, &v.sql_type)?;
+                    }
+                }
+                Template::Composite(c) => identifier("the linker table", &c.linker)?,
+            }
+        }
+        let inner = Arc::new(Inner { catalogue, by_table, pool: Pool::new(config.postgres, config.connections) });
+        let mut connection = inner.pool.get().await?;
+        inner.verify(&mut connection).await?;
+        drop(connection);
+        Ok(Store { inner })
+    }
+
+    pub fn catalogue(&self) -> &Catalogue {
+        &self.inner.catalogue
+    }
+
+    /// Records a bean given as JSON, whose `isA` names its template, in a transaction of its own.
+    pub async fn record_json(&self, bean: &Json, submission: &Submission) -> Result<Recorded<Json>> {
+        let mut transaction = self.begin().await?;
+        let recorded = transaction.record_json(bean, submission).await?;
+        transaction.commit().await?;
+        Ok(recorded)
+    }
+
+    /// Records a bean of inputs, and answers its bean of outputs.
+    pub async fn record<I: TemplateInput>(&self, inputs: &I, submission: &Submission) -> Result<Recorded<I::Outputs>> {
+        typed::<I>(self.record_json(&to_json(inputs)?, submission).await?)
+    }
+
+    /// Begins a transaction, for several submissions that are recorded together or not at all.
+    pub async fn begin(&self) -> Result<Transaction> {
+        let mut connection = self.inner.pool.get().await?;
+        connection.batch("BEGIN").await?;
+        connection.discard = true;
+        Ok(Transaction { inner: self.inner.clone(), connection })
+    }
+}
+
+fn to_json<I: TemplateInput>(inputs: &I) -> Result<Json> {
+    let bean = serde_json::to_value(inputs).map_err(|e| Error::Invalid(format!("{}: the bean is not JSON: {e}", I::TEMPLATE)))?;
+    match bean.get(IS_A).and_then(Json::as_str) {
+        Some(is_a) if is_a == I::TEMPLATE => Ok(bean),
+        other => Err(Error::Invalid(format!("a bean of {} says it is a {}", I::TEMPLATE, other.unwrap_or("record of no template")))),
+    }
+}
+
+fn typed<I: TemplateInput>(recorded: Recorded<Json>) -> Result<Recorded<I::Outputs>> {
+    let outputs = serde_json::from_value(recorded.outputs)
+        .map_err(|e| Error::Catalogue(format!("{}: the answer is not the bean of outputs of this template: {e}", I::TEMPLATE)))?;
+    Ok(Recorded { outputs, id: recorded.id, hash: recorded.hash, replayed: recorded.replayed })
+}
+
+impl Transaction {
+    /// Records a bean given as JSON. If it fails, what it did is undone, and the transaction can go on.
+    pub async fn record_json(&mut self, bean: &Json, submission: &Submission) -> Result<Recorded<Json>> {
+        let inner = self.inner.clone();
+        let prepared = inner.prepare(bean)?;
+        self.connection.batch(&format!("SAVEPOINT {SAVEPOINT}")).await?;
+        match inner.insert(&mut self.connection, &prepared, submission).await {
+            Ok(recorded) => {
+                self.connection.batch(&format!("RELEASE SAVEPOINT {SAVEPOINT}")).await?;
+                Ok(recorded)
+            }
+            Err(Failure::KeyUsed) => {
+                self.connection.batch(&format!("ROLLBACK TO SAVEPOINT {SAVEPOINT}")).await?;
+                let key = submission.key.as_deref().expect("a key was violated, so there is one");
+                let replayed = inner.replay(&mut self.connection, &prepared, key).await?;
+                log::info!("the submission key {key:?} had been used: nothing recorded, and the answer is that of record {} again", replayed.id);
+                Ok(replayed)
+            }
+            Err(Failure::Other(e)) => {
+                self.connection.batch(&format!("ROLLBACK TO SAVEPOINT {SAVEPOINT}")).await?;
+                Err(e)
+            }
+        }
+    }
+
+    pub async fn record<I: TemplateInput>(&mut self, inputs: &I, submission: &Submission) -> Result<Recorded<I::Outputs>> {
+        typed::<I>(self.record_json(&to_json(inputs)?, submission).await?)
+    }
+
+    pub async fn commit(mut self) -> Result<()> {
+        self.connection.batch("COMMIT").await?;
+        self.connection.discard = false;
+        Ok(())
+    }
+
+    pub async fn rollback(mut self) -> Result<()> {
+        self.connection.batch("ROLLBACK").await?;
+        self.connection.discard = false;
+        Ok(())
+    }
+}
+
+/// A bean that has been checked, ready to be inserted.
+enum Prepared<'a> {
+    Simple { template: &'a str, simple: &'a Simple, parameters: Vec<Option<String>> },
+    Composite { template: &'a str, composite: &'a Composite, element: &'a Simple, elements: Vec<Json> },
+}
+
+impl Prepared<'_> {
+    fn template(&self) -> &str {
+        match self {
+            Prepared::Simple { template, .. } | Prepared::Composite { template, .. } => template,
+        }
+    }
+}
+
+enum Failure {
+    /// The submission key is that of an earlier submission.
+    KeyUsed,
+    Other(Error),
+}
+
+impl From<Error> for Failure {
+    fn from(e: Error) -> Failure {
+        Failure::Other(e)
+    }
+}
+
+impl Inner {
+    /// The insert functions of the database are those of the descriptor: their parameters and their answers, by name, order and type.
+    async fn verify(&self, connection: &mut Pooled) -> Result<()> {
+        const SIGNATURE: &str = "SELECT a.n::text, a.m::text, format_type(a.t, NULL) \
+             FROM pg_proc p, unnest(p.proargnames, p.proargmodes, p.proallargtypes) WITH ORDINALITY AS a(n, m, t, o) \
+             WHERE p.proname = $1::text AND pg_function_is_visible(p.oid) ORDER BY p.oid, a.o";
+        let mut types: HashMap<String, String> = HashMap::new();
+        for (name, template) in &self.catalogue.templates {
+            let function = match template {
+                Template::Simple(s) => format!("insert_{}", s.name),
+                Template::Composite(c) => format!("insert_{}_and_linker", c.name),
+            };
+            let found: Vec<(String, String, String)> =
+                connection.query(SIGNATURE, &[&function]).await?.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect();
+            if found.is_empty() {
+                return Err(Error::Catalogue(format!("the database has no function {function}: the SQL of the catalogue of {name} is not installed in it")));
+            }
+            let mut expected: Vec<(String, String, String)> = Vec::new();
+            match template {
+                Template::Simple(s) => {
+                    let add = |name: String, mode: &str, sql_type: &str| -> (String, String, String) { (name, mode.to_string(), sql_type.to_string()) };
+                    let mut columns = Vec::new();
+                    for v in bean::parameters(s) {
+                        columns.push(add(format!("input_{}", v.sql.to_lowercase()), "i", &v.sql_type));
+                    }
+                    columns.push(add("id".into(), "t", "integer"));
+                    for v in s.variables.iter().filter(|v| v.output) {
+                        columns.push(add(v.sql.to_lowercase(), "t", &v.sql_type));
+                    }
+                    if !s.variables.iter().any(|v| v.output) {
+                        // the compiler gives a function without output one more column, so that it answers a table
+                        columns.push(add("__dummy_".into(), "t", "integer"));
+                    }
+                    for (name, mode, sql_type) in columns {
+                        let normal = match types.get(&sql_type) {
+                            Some(t) => t.clone(),
+                            None => {
+                                let rows = connection.query("SELECT format_type($1::text::regtype, NULL)", &[&sql_type]).await?;
+                                let t: String = rows[0].get(0);
+                                types.insert(sql_type.clone(), t.clone());
+                                t
+                            }
+                        };
+                        expected.push((name, mode, normal));
+                    }
+                    if found != expected {
+                        return Err(Error::Catalogue(format!(
+                            "the function {function} of the database is not the one of the descriptor of {name}: it has {found:?}, the descriptor says {expected:?}"
+                        )));
+                    }
+                }
+                Template::Composite(_) => {
+                    let has = |n: &str, m: &str| found.iter().any(|(name, mode, _)| name == n && mode == m);
+                    if !(has("_records", "i") && has("id", "t") && has("parent", "t")) {
+                        return Err(Error::Catalogue(format!("the function {function} of the database is not the one of the descriptor of {name}: it has {found:?}")));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks a bean against its template; nothing is sent to the database for a bean that fails here.
+    fn prepare<'a>(&'a self, bean: &Json) -> Result<Prepared<'a>> {
+        let object = bean.as_object().ok_or_else(|| Error::Invalid("a record is a JSON object".into()))?;
+        let is_a = object.get(IS_A).and_then(Json::as_str).ok_or_else(|| Error::UnknownTemplate(format!("a record without {IS_A}")))?;
+        let (template, found) = self
+            .catalogue
+            .templates
+            .get_key_value(is_a)
+            .ok_or_else(|| Error::UnknownTemplate(format!("no template {is_a} in this catalogue (the {IS_A} of a record)")))?;
+        match found {
+            Template::Simple(simple) => {
+                bean::supported(template, simple)?;
+                Ok(Prepared::Simple { template, simple, parameters: bean::simple_parameters(template, simple, object)? })
+            }
+            Template::Composite(composite) => {
+                let element = self.catalogue.elements_of(composite);
+                bean::supported(&composite.consists_of, element)?;
+                let sent = object.get(ELEMENTS).and_then(Json::as_array).ok_or_else(|| Error::Invalid(format!("{template}: a composite record without {ELEMENTS}")))?;
+                if sent.is_empty() {
+                    return Err(Error::Invalid(format!("{template}: a composite record without elements")));
+                }
+                let mut elements = Vec::with_capacity(sent.len());
+                for e in sent {
+                    let e = e.as_object().ok_or_else(|| Error::Invalid(format!("{template}: an element is a JSON object")))?;
+                    match e.get(IS_A).and_then(Json::as_str) {
+                        Some(is) if is == composite.consists_of => {}
+                        Some(is) if !self.catalogue.templates.contains_key(is) => {
+                            return Err(Error::UnknownTemplate(format!("no template {is} in this catalogue (the {IS_A} of an element of a {template})")));
+                        }
+                        other => {
+                            return Err(Error::Invalid(format!(
+                                "{template}: an element is a {}, and must be a {}",
+                                other.unwrap_or("record of no template"),
+                                composite.consists_of
+                            )));
+                        }
+                    }
+                    elements.push(bean::element(&composite.consists_of, element, &composite.sharing, e)?);
+                }
+                Ok(Prepared::Composite { template, composite, element, elements })
+            }
+        }
+    }
+
+    /// Inserts the record and its rows of `record_index` in one statement, then reads it back, hashes it, and keeps the hash.
+    async fn insert(&self, connection: &mut Pooled, prepared: &Prepared<'_>, submission: &Submission) -> std::result::Result<Recorded<Json>, Failure> {
+        let (principal, key) = (&submission.principal, &submission.key);
+        let key_used = |e: tokio_postgres::Error| match Error::violated(&e) {
+            Some(("23505", Some(SUBMISSION_KEY_INDEX))) if key.is_some() => Failure::KeyUsed,
+            _ => Failure::Other(e.into()),
+        };
+        match prepared {
+            Prepared::Simple { template, simple, parameters } => {
+                let arguments: Vec<String> =
+                    bean::parameters(simple).enumerate().map(|(i, v)| format!("input_{} => ${}::text::{}", v.sql.to_lowercase(), i + 1, v.sql_type)).collect();
+                let n = parameters.len();
+                let sql = format!(
+                    "WITH r AS (SELECT * FROM insert_{name}({arguments})), \
+                     i AS (INSERT INTO record_index(key, table_name, principal, submission_key) SELECT id, '{name}', ${p}::text, ${k}::text FROM r) \
+                     SELECT id FROM r",
+                    name = simple.name,
+                    arguments = arguments.join(", "),
+                    p = n + 1,
+                    k = n + 2
+                );
+                let mut params: Vec<&(dyn ToSql + Sync)> = parameters.iter().map(|p| p as &(dyn ToSql + Sync)).collect();
+                params.push(principal);
+                params.push(key);
+                let rows = connection.try_query(&sql, &params).await.map_err(key_used)?;
+                let id: i32 = one(&rows, template)?.get(0);
+                let values = self.read_simple(connection, simple, id).await?.ok_or_else(|| Error::Catalogue(format!("{template}: the record {id} just inserted is not in its table")))?;
+                let hashed = line::hash_simple(id, &line::line(template, simple, &values).map_err(unsupported)?);
+                self.keep_hash(connection, &simple.name, id, principal, &hashed).await?;
+                Ok(Recorded { outputs: answer(template, simple, id, &values)?, id, hash: Some(hashed.hash), replayed: false })
+            }
+            Prepared::Composite { template, composite, element, elements } => {
+                let sql = format!(
+                    "WITH r AS (SELECT * FROM insert_{c}_and_linker((\
+                         SELECT array_agg(e.x ORDER BY e.o) \
+                         FROM (SELECT jsonb_populate_record(null::{e}_type, t.j) AS x, t.o FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS t(j, o)) e))), \
+                     a AS (INSERT INTO record_index(key, table_name, principal) SELECT id, '{e}', $2::text FROM r), \
+                     b AS (INSERT INTO record_index(key, table_name, principal, submission_key) SELECT DISTINCT parent, '{c}', $2::text, $3::text FROM r) \
+                     SELECT DISTINCT parent, count(*) OVER () FROM r",
+                    c = composite.name,
+                    e = element.name
+                );
+                let sent = Json::Array(elements.clone());
+                let rows = connection.try_query(&sql, &[&sent, principal, key]).await.map_err(key_used)?;
+                let row = one(&rows, template)?;
+                let (id, inserted): (i32, i64) = (row.get(0), row.get(1));
+                if inserted != elements.len() as i64 {
+                    return Err(Error::Catalogue(format!("{template}: {} elements were sent, and {inserted} were inserted", elements.len())).into());
+                }
+                let read = self.read_elements(connection, composite, element, id).await?;
+                let lines = read.iter().map(|(_, values)| line::line(&composite.consists_of, element, values)).collect::<std::result::Result<Vec<_>, _>>().map_err(unsupported)?;
+                let hashed = line::hash_composite(id, template, &lines).expect("a composite has elements");
+                self.keep_hash(connection, &composite.name, id, principal, &hashed).await?;
+                Ok(Recorded { outputs: self.composite_answer(template, composite, element, id, &read)?, id, hash: Some(hashed.hash), replayed: false })
+            }
+        }
+    }
+
+    /// The answer to a submission whose key had been used: that of the record that has the key.
+    async fn replay(&self, connection: &mut Pooled, prepared: &Prepared<'_>, key: &str) -> Result<Recorded<Json>> {
+        let rows = connection.query("SELECT key, table_name, hash::text FROM record_index WHERE submission_key = $1::text", &[&key]).await?;
+        let row = rows.first().ok_or_else(|| Error::Catalogue(format!("the submission key {key:?} is refused as used, and no record has it")))?;
+        let (id, table, hash): (i32, String, Option<String>) = (row.get(0), row.get(1), row.get(2));
+        let hash = hash.and_then(|h| serde_json::from_str::<Json>(&h).ok()).and_then(|h| h.get(SHA3_512).and_then(Json::as_str).map(String::from));
+        let held = self.by_table.get(&table).map(String::as_str);
+        if held != Some(prepared.template()) {
+            return Err(Error::ReshapedResend(format!(
+                "the submission key {key:?} names a record of {}; this resend is a {}: a re-shaped resend is refused, never answered with the first response",
+                held.unwrap_or(&table),
+                prepared.template()
+            )));
+        }
+        let outputs = match prepared {
+            Prepared::Simple { template, simple, .. } => {
+                let values = self.read_simple(connection, simple, id).await?.ok_or_else(|| Error::Catalogue(format!("the record {id} of {template}, which has the key {key:?}, is gone")))?;
+                answer(template, simple, id, &values)?
+            }
+            Prepared::Composite { template, composite, element, elements } => {
+                let read = self.read_elements(connection, composite, element, id).await?;
+                if read.len() != elements.len() {
+                    return Err(Error::ReshapedResend(format!(
+                        "submission key '{key}' names a composite of {} element(s); this resend carries {} — a re-shaped resend is refused, never answered with the first response",
+                        read.len(),
+                        elements.len()
+                    )));
+                }
+                self.composite_answer(template, composite, element, id, &read)?
+            }
+        };
+        Ok(Recorded { outputs, id, hash, replayed: true })
+    }
+
+    fn composite_answer(&self, template: &str, composite: &Composite, element: &Simple, id: i32, read: &[(i32, Vec<Value>)]) -> Result<Json> {
+        let mut outputs = Map::new();
+        outputs.insert(IS_A.into(), json!(template));
+        outputs.insert(ID.into(), json!(id));
+        let elements = read.iter().map(|(id, values)| answer(&composite.consists_of, element, *id, values)).collect::<Result<Vec<_>>>()?;
+        outputs.insert(ELEMENTS.into(), Json::Array(elements));
+        if let Some(class) = &element.outputs_class {
+            outputs.insert(CONSISTS_OF.into(), json!(class));
+        }
+        Ok(Json::Object(outputs))
+    }
+
+    async fn keep_hash(&self, connection: &mut Pooled, table: &str, id: i32, principal: &str, hashed: &Hashed) -> Result<()> {
+        let updated = connection
+            .execute("UPDATE record_index SET hash = $1::text::jsonb WHERE key = $2 AND principal = $3::text AND table_name = $4::text", &[&hashed.record(), &id, &principal, &table])
+            .await?;
+        if updated == 0 {
+            return Err(Error::Catalogue(format!("the record {id} of {table} has no row in record_index to keep its hash")));
+        }
+        Ok(())
+    }
+
+    fn columns(simple: &Simple, alias: &str) -> String {
+        simple.variables.iter().filter(|v| v.stored).map(|v| format!("{alias}.{}", v.sql.to_lowercase())).collect::<Vec<_>>().join(", ")
+    }
+
+    /// The values of a record, in the order of its template's variables; none if there is no such record.
+    pub(crate) async fn read_simple(&self, connection: &mut Pooled, simple: &Simple, id: i32) -> Result<Option<Vec<Value>>> {
+        let sql = format!("SELECT {} FROM {} t WHERE t.id = $1", Self::columns(simple, "t"), simple.name);
+        let rows = connection.query(&sql, &[&id]).await?;
+        rows.first().map(|row| values(row, simple, 0)).transpose()
+    }
+
+    /// The elements of a composite, in the order they were sent: their identifiers and their values.
+    pub(crate) async fn read_elements(&self, connection: &mut Pooled, composite: &Composite, element: &Simple, id: i32) -> Result<Vec<(i32, Vec<Value>)>> {
+        let sql = format!(
+            "SELECT t.id, {} FROM {} t JOIN {} l ON l.simple = t.id WHERE l.composite = $1 ORDER BY l.id",
+            Self::columns(element, "t"),
+            element.name,
+            composite.linker
+        );
+        connection.query(&sql, &[&id]).await?.iter().map(|row| Ok((row.get::<_, i32>(0), values(row, element, 1)?))).collect()
+    }
+}
+
+fn one<'a>(rows: &'a [Row], template: &str) -> Result<&'a Row> {
+    match rows {
+        [row] => Ok(row),
+        _ => Err(Error::Catalogue(format!("{template}: the insert function answered {} rows, and must answer one", rows.len()))),
+    }
+}
+
+fn unsupported(e: crate::value::ValueError) -> Error {
+    Error::Unsupported(e.to_string())
+}
+
+/// The values of a row, in the order of the template's variables; a variable that is not stored has none.
+fn values(row: &Row, simple: &Simple, first: usize) -> Result<Vec<Value>> {
+    let mut column = first;
+    let mut values = Vec::with_capacity(simple.variables.len());
+    for v in &simple.variables {
+        if !v.stored {
+            values.push(Value::Null);
+            continue;
+        }
+        let ty = row.columns()[column].type_().clone();
+        let read = |e: tokio_postgres::Error| Error::Catalogue(format!("the column {} of {} cannot be read: {e}", v.sql, simple.name));
+        let value = if ty == Type::INT4 {
+            row.try_get::<_, Option<i32>>(column).map_err(read)?.map(Value::Int)
+        } else if ty == Type::INT8 {
+            row.try_get::<_, Option<i64>>(column).map_err(read)?.map(Value::Long)
+        } else if ty == Type::FLOAT8 {
+            row.try_get::<_, Option<f64>>(column).map_err(read)?.map(Value::Double)
+        } else if ty == Type::FLOAT4 {
+            row.try_get::<_, Option<f32>>(column).map_err(read)?.map(Value::Float)
+        } else if ty == Type::BOOL {
+            row.try_get::<_, Option<bool>>(column).map_err(read)?.map(Value::Bool)
+        } else if ty == Type::TEXT || ty == Type::VARCHAR {
+            row.try_get::<_, Option<String>>(column).map_err(read)?.map(Value::Text)
+        } else if ty == Type::TIMESTAMPTZ {
+            match row.try_get::<_, Option<Micros>>(column).map_err(read)? {
+                Some(Micros(m)) if m == i64::MAX || m == i64::MIN => {
+                    return Err(Error::Unsupported(format!("the column {} of {} holds an infinite time, which this store does not hash", v.sql, simple.name)));
+                }
+                Some(Micros(m)) => Some(Value::Timestamp(m.checked_add(EPOCH_2000).ok_or_else(|| Error::Unsupported(format!("the time in {} is out of range", v.sql)))?)),
+                None => None,
+            }
+        } else {
+            return Err(Error::Unsupported(format!("the column {} of {} is a {ty}, which this store does not hash", v.sql, simple.name)));
+        };
+        values.push(value.unwrap_or(Value::Null));
+        column += 1;
+    }
+    Ok(values)
+}
+
+/// The bean of outputs of a record: its template, its identifier, and each output that has a value.
+fn answer(template: &str, simple: &Simple, id: i32, values: &[Value]) -> Result<Json> {
+    let mut outputs = Map::new();
+    outputs.insert(IS_A.into(), json!(template));
+    outputs.insert(ID.into(), json!(id));
+    for (v, value) in simple.variables.iter().zip(values).filter(|(v, _)| v.output) {
+        let json = match value {
+            Value::Null => continue,
+            Value::Int(i) => json!(i),
+            Value::Long(l) => json!(l),
+            Value::Double(d) => json!(d),
+            Value::Float(f) => json!(f),
+            Value::Bool(b) => json!(b),
+            Value::Text(t) => json!(t),
+            Value::Timestamp(_) => json!(value.text().map_err(unsupported)?),
+        };
+        outputs.insert(v.name.clone(), json);
+    }
+    Ok(Json::Object(outputs))
+}

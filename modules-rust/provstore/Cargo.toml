@@ -11,3 +11,9 @@ publish.workspace = true
 provstore-api = { path = "../provstore-api" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+tokio = { workspace = true }
+tokio-postgres = { workspace = true }
+log = { workspace = true }
+
+[dev-dependencies]
+libc = "0.2"

@@ -3,9 +3,16 @@
 //! The store is generic: it knows a catalogue by its [descriptor](provstore_api::descriptor), which the template compiler writes,
 //! and by the SQL that the compiler generates for it. See `docs/design/RUST-PROVENANCE-STORE-DESIGN.md`.
 
+mod bean;
+pub mod error;
 pub mod line;
+mod pool;
 pub mod sha3;
+pub mod store;
 pub mod value;
 
 pub use provstore_api::descriptor;
 pub use provstore_api::TemplateInput;
+
+pub use error::{Error, Result};
+pub use store::{Recorded, Store, StoreConfig, Submission, Transaction};

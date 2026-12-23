@@ -1216,6 +1216,11 @@ public class Rust implements Emitter<StringBuilder> {
      * The original name is used to derive both the file name (snake_case) and the Rust type name (PascalCase),
      * preserving underscores before digits (e.g., Inputs_1 -> inputs_1 for file, Inputs1 for type).
      */
+    /** RS5: the name in Rust of the method {@code process} that takes a bean of the given class: Rust has no overloading. */
+    public static String processMethodName(String beanClassName) {
+        return "process_" + toSnakeCase(beanClassName);
+    }
+
     /** RS3: the Rust path of the type generated for a class of a package: {@code crate::<package>::<file>::<Type>}. */
     public static String rustPath(String packageName, String className) {
         return "crate::" + packageName.replace(".", "::") + "::" + toSnakeCase(className) + "::" + toPascalCase(className);

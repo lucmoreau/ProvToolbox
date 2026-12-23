@@ -1,0 +1,22 @@
+# The store with the crates that the template compiler generates for the catalogues of prov-template-library: typed beans in,
+# typed beans out. Not a member of the workspace beside it: it needs the Maven build of prov-template-library, which writes
+# those crates (modules-template/prov-template-library/target/rust).
+[package]
+name = "catalogue-tests"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+
+[dev-dependencies]
+provstore = { path = "../provstore" }
+provstore-api = { path = "../provstore-api" }
+plead_catalogue = { path = "../../modules-template/prov-template-library/target/rust/plead", features = ["store"] }
+datatypes_catalogue = { path = "../../modules-template/prov-template-library/target/rust/datatypes", features = ["store"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tokio-postgres = "0.7"
+libc = "0.2"

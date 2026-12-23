@@ -72,6 +72,9 @@ pub struct Recorded<T> {
     pub hash: Option<String>,
     /// True if the key had been used: nothing was recorded, and this is the first answer again.
     pub replayed: bool,
+    /// True if, moreover, the values sent this time are not those of the record: the key is trusted, as in the Java store, and
+    /// the first answer is given all the same; the store logs it.
+    pub differs: bool,
 }
 
 struct Inner {
@@ -187,7 +190,7 @@ fn to_json<I: TemplateInput>(inputs: &I) -> Result<Json> {
 fn typed<I: TemplateInput>(recorded: Recorded<Json>) -> Result<Recorded<I::Outputs>> {
     let outputs = serde_json::from_value(recorded.outputs)
         .map_err(|e| Error::Catalogue(format!("{}: the answer is not the bean of outputs of this template: {e}", I::TEMPLATE)))?;
-    Ok(Recorded { outputs, id: recorded.id, hash: recorded.hash, replayed: recorded.replayed })
+    Ok(Recorded { outputs, id: recorded.id, hash: recorded.hash, replayed: recorded.replayed, differs: recorded.differs })
 }
 
 impl Transaction {
@@ -205,7 +208,11 @@ impl Transaction {
                 self.connection.batch(&format!("ROLLBACK TO SAVEPOINT {SAVEPOINT}")).await?;
                 let key = submission.key.as_deref().expect("a key was violated, so there is one");
                 let replayed = inner.replay(&mut self.connection, &prepared, key).await?;
-                log::info!("the submission key {key:?} had been used: nothing recorded, and the answer is that of record {} again", replayed.id);
+                if replayed.differs {
+                    log::warn!("the submission key {key:?} had been used, for other values: nothing recorded, and the answer is that of record {} all the same", replayed.id);
+                } else {
+                    log::info!("the submission key {key:?} had been used: nothing recorded, and the answer is that of record {} again", replayed.id);
+                }
                 Ok(replayed)
             }
             Err(Failure::Other(e)) => {
@@ -393,7 +400,7 @@ impl Inner {
                 let values = self.read_simple(connection, simple, id).await?.ok_or_else(|| Error::Catalogue(format!("{template}: the record {id} just inserted is not in its table")))?;
                 let hashed = line::hash_simple(id, &line::line(template, simple, &values).map_err(unsupported)?);
                 self.keep_hash(connection, &simple.name, id, principal, &hashed).await?;
-                Ok(Recorded { outputs: answer(template, simple, id, &values)?, id, hash: Some(hashed.hash), replayed: false })
+                Ok(Recorded { outputs: answer(template, simple, id, &values)?, id, hash: Some(hashed.hash), replayed: false, differs: false })
             }
             Prepared::Composite { template, composite, element, elements } => {
                 let sql = format!(
@@ -417,7 +424,7 @@ impl Inner {
                 let lines = read.iter().map(|(_, values)| line::line(&composite.consists_of, element, values)).collect::<std::result::Result<Vec<_>, _>>().map_err(unsupported)?;
                 let hashed = line::hash_composite(id, template, &lines).expect("a composite has elements");
                 self.keep_hash(connection, &composite.name, id, principal, &hashed).await?;
-                Ok(Recorded { outputs: self.composite_answer(template, composite, element, id, &read)?, id, hash: Some(hashed.hash), replayed: false })
+                Ok(Recorded { outputs: self.composite_answer(template, composite, element, id, &read)?, id, hash: Some(hashed.hash), replayed: false, differs: false })
             }
         }
     }
@@ -436,10 +443,19 @@ impl Inner {
                 prepared.template()
             )));
         }
-        let outputs = match prepared {
-            Prepared::Simple { template, simple, .. } => {
+        let (outputs, differs) = match prepared {
+            Prepared::Simple { template, simple, parameters } => {
                 let values = self.read_simple(connection, simple, id).await?.ok_or_else(|| Error::Catalogue(format!("the record {id} of {template}, which has the key {key:?}, is gone")))?;
-                answer(template, simple, id, &values)?
+                // are the values sent now those of the record? PostgreSQL compares, each as its column's type
+                let same: Vec<String> = bean::parameters(simple)
+                    .enumerate()
+                    .map(|(i, v)| format!("t.{} IS NOT DISTINCT FROM ${}::text::{}", v.sql.to_lowercase(), i + 2, v.sql_type))
+                    .collect();
+                let sql = format!("SELECT {} FROM {} t WHERE t.id = $1", if same.is_empty() { "true".to_string() } else { same.join(" AND ") }, simple.name);
+                let mut params: Vec<&(dyn ToSql + Sync)> = vec![&id];
+                params.extend(parameters.iter().map(|p| p as &(dyn ToSql + Sync)));
+                let same: bool = one(&connection.query(&sql, &params).await?, template)?.get(0);
+                (answer(template, simple, id, &values)?, !same)
             }
             Prepared::Composite { template, composite, element, elements } => {
                 let read = self.read_elements(connection, composite, element, id).await?;
@@ -450,10 +466,26 @@ impl Inner {
                         elements.len()
                     )));
                 }
-                self.composite_answer(template, composite, element, id, &read)?
+                // the inputs of each element, against those of the element recorded at its place
+                let inputs: Vec<String> = bean::parameters(element).map(|v| v.sql.to_lowercase()).collect();
+                let same = if inputs.is_empty() {
+                    true
+                } else {
+                    let sql = format!(
+                        "SELECT coalesce(bool_and(ROW({held}) IS NOT DISTINCT FROM ROW({sent})), false) \
+                         FROM (SELECT jsonb_populate_record(null::{e}_type, t.j) AS x, t.o FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS t(j, o)) s \
+                         JOIN (SELECT t.*, row_number() OVER (ORDER BY l.id) AS o FROM {e} t JOIN {linker} l ON l.simple = t.id WHERE l.composite = $1) h ON h.o = s.o",
+                        held = inputs.iter().map(|c| format!("h.{c}")).collect::<Vec<_>>().join(", "),
+                        sent = inputs.iter().map(|c| format!("(s.x).{c}")).collect::<Vec<_>>().join(", "),
+                        e = element.name,
+                        linker = composite.linker
+                    );
+                    one(&connection.query(&sql, &[&id, &Json::Array(elements.clone())]).await?, template)?.get(0)
+                };
+                (self.composite_answer(template, composite, element, id, &read)?, !same)
             }
         };
-        Ok(Recorded { outputs, id, hash, replayed: true })
+        Ok(Recorded { outputs, id, hash, replayed: true, differs })
     }
 
     fn composite_answer(&self, template: &str, composite: &Composite, element: &Simple, id: i32, read: &[(i32, Vec<Value>)]) -> Result<Json> {

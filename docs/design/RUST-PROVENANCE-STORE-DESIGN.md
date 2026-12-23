@@ -235,9 +235,18 @@ Errors are one enum, whose cases a caller can act on:
 |---|---|---|
 | `UnknownTemplate` | `isA` names no template of the catalogue | 400 |
 | `Invalid` | a value of the wrong type, a missing text that is declared `nonNullableTEXT`, an unknown field | 400 |
-| `ReshapedResend` | the key names a composite with another number of elements | 409 |
+| `ReshapedResend` | the key names a composite with another number of elements, or a record of another template | 409 |
 | `NotFound` | no such record, or not visible to this principal (not distinguished, so as not to reveal it) | 404 |
+| `Unsupported` | the template has a value that the store cannot hash as the Java store does (§6.5): nothing is recorded | 501 |
+| `Catalogue` | the descriptor and the database do not agree: another catalogue's functions, or none | 500 |
 | `Database` | PostgreSQL refused or is unreachable; carries the SQLSTATE | 500 / 503 |
+
+*(As built in RS5.)* `Invalid` also covers what PostgreSQL itself refuses as a value: a date that is not one, a NOT NULL or CHECK
+constraint, such as the form of a pseudonym. The store is stricter than the Java service on the bean: a field that is no variable
+of the template, a text where a number is declared, and an element of a composite without a token for a variable that its elements
+share (the SQL would leave such an element out, silently) are `Invalid`; the Java service ignores the first and converts the second.
+`Store::connect` checks the insert functions of the database against the descriptor (`pg_proc`: names, order, types), and refuses to
+open on a difference.
 
 ## 6. Recording
 
@@ -453,5 +462,6 @@ Each has a recommendation, which the board assumes.
 | **Q11** | An array of records: one transaction each? | **Each its own**, as Java, with an option for all in one. | All in one by default: safer, but different from Java. |
 | **Q12** | Authentication in the server? | **None of its own**; loopback by default, principal from a trusted proxy. | Verify JSON Web Tokens in the server. |
 | **Q13** | (added 2026-12-23, RS2) Without `rust_crate`, the compiler still writes its former Rust project in `target/generated-rust`, and runs cargo on it at every compilation of a catalogue with `rust_dir`, in tests too. Retire it? | **Not in this work**: its example belongs to a catalogue outside this repository. Retire it when that catalogue has `rust_crate`. | Retire it now. |
-| **Q14** | (added 2026-12-23, RS4) The Java store hashes a composite from its elements as the database returns them, by a query without `ORDER BY` (`TemplateQuery.queryComposite`). Since RS1 the elements are inserted in the order sent, so the database returns them so in practice, but nothing says it must. The Rust store reads them in the order of their identifiers, which is the order sent. Say so in Java too? | **Yes, later, as a change of its own**: `ORDER BY linker.simple` in `queryComposite`. It changes no hash that is right today. Not done in this work: it is the Java store's behaviour. | Leave it. |
+| **Q14** | (added 2026-12-23, RS4) The Java store hashes a composite from its elements as the database returns them, by a query without `ORDER BY` (`TemplateQuery.queryComposite`). Since RS1 the elements are inserted in the order sent, so the database returns them so in practice, but nothing says it must. The Rust store reads them in the order of the linker's rows (`ORDER BY l.id`), as the Java store does when it answers a repeated key; that is the order sent. Say so in Java too? | **Yes, later, as a change of its own**: `ORDER BY linker.id` in `queryComposite`. It changes no hash that is right today. Not done in this work: it is the Java store's behaviour. | Leave it. |
 | **Q15** | (added 2026-12-23, RS4) Two limits of "the same hash as Java" (D7), found when reproducing it. (a) A double is written by `Double.toString`, which changed in Java 19: the Rust store writes what Java 19 and later write. A Java store on an older JVM would hash some doubles differently, from the Java store on a newer JVM too. (b) A time before 1583 reaches the Java store through JDBC in another calendar, and one after 9999 is written with a sign: the Rust store refuses to hash such a time rather than risk another hash. | **Accept both**: the build needs Java 21, and such times are not provenance of this era. The refusal is an error on recording, with the reason. | Reproduce the old JVM's doubles as an option; investigate the old times. |
+| **Q16** | (added 2026-12-23, RS5) A submission key is looked up whoever uses it: in the Java store, a principal who repeats another principal's key is answered with that principal's record (its identifiers), and so it is in the Rust store, for D8. Also, the Java store answers a key that names a record of another template with that record; the Rust store refuses it (409), because its typed answer could not hold it. | **Keys per principal, in both stores, later**: answer 409 when the key belongs to another principal. It is a change of the Java service's behaviour, so it is not made here. Keep the refusal for another template. | Leave as it is. |

@@ -56,7 +56,7 @@ async fn every_template_of_the_library_is_recorded() {
             match template {
                 Template::Simple(simple) => {
                     let sent = bean(fqn, simple, n);
-                    let Recorded { outputs, id, hash, replayed } = store.record_json(&sent, &by).await.unwrap_or_else(|e| panic!("{fqn}: {e}"));
+                    let Recorded { outputs, id, hash, replayed, .. } = store.record_json(&sent, &by).await.unwrap_or_else(|e| panic!("{fqn}: {e}"));
                     assert!(!replayed);
                     assert_eq!(outputs["isA"], json!(fqn));
                     assert_eq!(outputs["ID"], json!(id));
@@ -378,8 +378,14 @@ async fn a_composite_of_ten_thousand_elements_is_answered_in_the_order_sent() {
 
     // sent again under its key: nothing more, and the same answer
     let again = store.record_json(&composite(elements.clone()), &Submission::by("joe").key("big")).await.unwrap();
-    assert!(again.replayed);
-    assert_eq!((again.outputs, again.id, again.hash), (recorded.outputs, recorded.id, recorded.hash));
+    assert!(again.replayed && !again.differs);
+    assert_eq!((&again.outputs, again.id, &again.hash), (&recorded.outputs, recorded.id, &recorded.hash));
+    // sent again with one value of one element changed: the first answer, and the store says so
+    let mut changed = elements.clone();
+    changed[7777]["path"] = json!("/elsewhere");
+    let other = store.record_json(&composite(changed), &Submission::by("joe").key("big")).await.unwrap();
+    assert!(other.replayed && other.differs);
+    assert_eq!(other.outputs, recorded.outputs);
     assert_eq!(common::count(&client, "plead_transforming").await, N);
     // sent again with another number of elements: refused
     match store.record_json(&composite(elements[..N as usize - 1].to_vec()), &Submission::by("joe").key("big")).await {
@@ -402,6 +408,12 @@ async fn a_key_answers_as_the_first_time_and_a_keyless_submission_records_again(
     // the same key with other values: the first answer, as the Java store
     let second = store.record_json(&transforming(2), &Submission::by("joe").key("k")).await.unwrap();
     assert!(second.replayed && !first.replayed);
+    assert!(second.differs, "the store says that the values are not those of the record");
+    // the same key with the same values, the time written with another offset: nothing differs
+    let mut same = transforming(1);
+    same["time"] = json!("2024-03-01T11:20:30+01:00");
+    let third = store.record_json(&same, &Submission::by("joe").key("k")).await.unwrap();
+    assert!(third.replayed && !third.differs);
     assert_eq!((&second.outputs, &second.hash), (&first.outputs, &first.hash));
     assert_eq!(common::count(&client, "plead_transforming").await, 1);
     // without a key, each submission is a record
@@ -416,4 +428,88 @@ async fn a_key_answers_as_the_first_time_and_a_keyless_submission_records_again(
     transaction.commit().await.unwrap();
     assert!(y.replayed && x.id == y.id);
     assert_eq!(common::count(&client, "plead_transforming").await, 4);
+}
+
+/// The privacy test catalogue of the compiler (T31, case C1): a transient variable, which is neither stored nor in the line, and
+/// pseudonyms, whose form the table checks. Its identifiers are texts.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_transient_value_is_not_stored_and_a_pseudonym_is_checked() {
+    // The test catalogue declares no table for its activity, so its SQL is not whole: the compiler's own test creates the table, and
+    // uses the simple template only, whose SQL runs. Here too: the composite is left out of the catalogue.
+    let (Some(generated), Some(cluster)) = (common::privacy_case("C1"), common::cluster()) else { return };
+    cluster.create("privacy");
+    cluster.sql("privacy", "CREATE TABLE approving (ID SERIAL PRIMARY KEY)");
+    cluster.script_as_far_as_it_goes("privacy", &generated.sql);
+    let mut catalogue = Catalogue::from_json(&generated.descriptor).unwrap();
+    catalogue.templates.remove("t31.ApprovalComposite").expect("the composite of the test catalogue");
+    let store = Store::connect(StoreConfig::new(&cluster.connection("privacy")).unwrap(), catalogue).await.unwrap();
+    let client = common::client("privacy").await;
+    let approval = json!({"isA": "t31.Approval", "approver": "agent-7", "approver_name": "Ada Lovelace", "approver_ref": "hr:e/1234", "order": "order-17",
+                          "order_note": "seen by \u{27e8}person hr:e/1234\u{27e9}, twice", "customer_hash": format!("crm:{}", "ab".repeat(32))});
+    let recorded = store.record_json(&approval, &Submission::by("joe")).await.unwrap();
+    let row = client.query_one("SELECT approver_name, approver_ref, _order, approving FROM approval WHERE id = $1", &[&recorded.id]).await.unwrap();
+    assert_eq!(row.get::<_, Option<String>>(0), None, "the name is not stored");
+    assert_eq!((row.get::<_, String>(1).as_str(), row.get::<_, String>(2).as_str()), ("hr:e/1234", "order-17"));
+    let approving: String = row.get(3);
+    assert_eq!(recorded.outputs, json!({"isA": "t31.Approval", "ID": recorded.id, "approving": approving}));
+    // the line has an empty field where the name would be, and the note, which has a comma, in quotes
+    let expected = format!("t31.Approval,{approving},agent-7,,hr:e/1234,order-17,\"seen by \u{27e8}person hr:e/1234\u{27e9}, twice\",crm:{}", "ab".repeat(32));
+    assert_eq!(recorded.hash.unwrap(), line::hash_simple(recorded.id, &expected).hash);
+    assert!(!format!("{:?}", client.query("SELECT to_jsonb(t)::text, hash::text FROM approval t, record_index", &[]).await.unwrap().iter().map(|r| (r.get::<_, String>(0), r.get::<_, Option<String>>(1))).collect::<Vec<_>>()).contains("Lovelace"));
+
+    // a value in clear where a pseudonym must be: the table refuses, and the store says the bean is invalid
+    let mut clear = approval.clone();
+    clear["approver_ref"] = json!("Ada Lovelace");
+    match store.record_json(&clear, &Submission::by("joe")).await {
+        Err(Error::Invalid(m)) => assert!(m.contains("approver_ref"), "{m}"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(common::count(&client, "approval").await, 1);
+    let names: i64 = client.query_one("SELECT count(*) FROM approval WHERE approver_name IS NOT NULL", &[]).await.unwrap().get(0);
+    assert_eq!(names, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn five_hundred_records() {
+    let Some((store, _)) = open("five_hundred", "plead").await else { return };
+    let started = std::time::Instant::now();
+    for n in 0..500 {
+        store.record_json(&transforming(n), &Submission::by("joe")).await.unwrap();
+    }
+    let one_by_one = started.elapsed();
+    let started = std::time::Instant::now();
+    let tasks: Vec<_> = (0..500)
+        .map(|n| {
+            let store = store.clone();
+            tokio::spawn(async move { store.record_json(&transforming(n), &Submission::by("joe")).await.map(|r| r.id) })
+        })
+        .collect();
+    let mut ids = std::collections::HashSet::new();
+    for task in tasks {
+        ids.insert(task.await.unwrap().unwrap());
+    }
+    assert_eq!(ids.len(), 500);
+    eprintln!("[provstore tests] 500 records, each in its transaction: one after the other {one_by_one:?}, on 8 connections {:?}", started.elapsed());
+}
+
+#[test]
+fn a_program_that_is_not_asynchronous_records() {
+    let Some((config, catalogue)) = common::installed("blocking", common::library("plead")) else { return };
+    let store = provstore::blocking::Store::connect(config, catalogue).unwrap();
+    let recorded = store.record_json(&transforming(1), &Submission::by("joe")).unwrap();
+    assert!(recorded.id > 0 && !recorded.replayed);
+    // from several threads
+    let threads: Vec<_> = (0..4).map(|n| { let store = store.clone(); std::thread::spawn(move || store.record_json(&transforming(n), &Submission::by("joe")).unwrap().id) }).collect();
+    let ids: std::collections::HashSet<i32> = threads.into_iter().map(|t| t.join().unwrap()).collect();
+    assert_eq!(ids.len(), 4);
+    // several beans, all or none
+    let mut wrong = transforming(3);
+    wrong["n_rows"] = json!("many");
+    assert!(store.record_all_json(&[transforming(2), wrong], &Submission::by("joe")).is_err());
+    assert_eq!(store.record_all_json(&[transforming(2), transforming(3)], &Submission::by("joe")).unwrap().len(), 2);
+    // as a Recorder, which a catalogue's StoreProcessor takes
+    let mut recorder = store.recorder("ann");
+    let outputs = provstore_api::Recorder::record_json(&mut recorder, transforming(4)).unwrap();
+    assert!(outputs["ID"].as_i64().unwrap() > recorded.id as i64);
+    assert!(provstore_api::Recorder::record_json(&mut recorder, json!({"isA": "nothing"})).unwrap_err().to_string().contains("no template nothing"));
 }

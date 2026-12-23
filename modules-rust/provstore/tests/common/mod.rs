@@ -113,6 +113,14 @@ impl Cluster {
         assert!(run(self.psql(database).arg("-f").arg(script)), "running {} in {database}", script.display());
     }
 
+    /// Runs a script and goes on after a statement that fails: for a test catalogue whose SQL is not whole.
+    pub fn script_as_far_as_it_goes(&self, database: &str, script: &Path) {
+        let mut command = self.psql(database);
+        command.args(["-v", "ON_ERROR_STOP=0", "-f"]).arg(script);
+        let output = command.output().expect("psql runs");
+        assert!(output.status.success(), "running {} in {database}", script.display());
+    }
+
     pub fn sql(&self, database: &str, sql: &str) {
         assert!(run(self.psql(database).args(["-c", sql])), "running {sql} in {database}");
     }

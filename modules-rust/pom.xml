@@ -43,6 +43,21 @@
                             </arguments>
                         </configuration>
                     </execution>
+                    <execution>
+                        <!-- the store with the crates generated for the library's catalogues: typed beans -->
+                        <id>cargo-test-catalogues</id>
+                        <phase>test</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <skip>${skipTests}</skip>
+                            <executable>cargo</executable>
+                            <workingDirectory>${project.basedir}/catalogue-tests</workingDirectory>
+                            <arguments>
+                                <argument>test</argument>
+                                <argument>--locked</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
         </plugins>

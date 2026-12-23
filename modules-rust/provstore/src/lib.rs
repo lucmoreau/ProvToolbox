@@ -4,6 +4,7 @@
 //! and by the SQL that the compiler generates for it. See `docs/design/RUST-PROVENANCE-STORE-DESIGN.md`.
 
 mod bean;
+pub mod blocking;
 pub mod error;
 pub mod line;
 mod pool;

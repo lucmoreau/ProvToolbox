@@ -605,3 +605,18 @@ async fn a_named_query_has_the_same_answer_character_for_character() {
         assert!(store.query_sql(sql, parameters.as_object().unwrap()).await.is_err(), "{sql}");
     }
 }
+
+/// What a database holds of functions, of the two tables of traversal, and of indexes: to compare two installations.
+async fn installation(database: &str) -> Json {
+    let client = common::client(database).await;
+    let text = |sql: &'static str| {
+        let client = &client;
+        async move { client.query(sql, &[]).await.unwrap().iter().map(|r| r.get::<_, String>(0)).collect::<Vec<_>>() }
+    };
+    json!({
+        "functions": text("SELECT pg_get_functiondef(p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.prokind = 'f' ORDER BY 1").await,
+        "indexes": text("SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY 1").await,
+        "predecessor_table": text("SELECT row_to_json(t)::text FROM predecessor_table t ORDER BY 1").await,
+        "backward_dispatch": text("SELECT row_to_json(t)::text FROM backward_dispatch t ORDER BY 1").await,
+    })
+}

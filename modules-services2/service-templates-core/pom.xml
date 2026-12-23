@@ -204,6 +204,17 @@
             <resource>
                 <directory>src/main/sql</directory>
                 <filtering>true</filtering>
+                <excludes>
+                    <exclude>traversal/**</exclude>
+                </excludes>
+            </resource>
+            <!-- the traversal functions, as they are: PL/pgSQL text is not to be filtered -->
+            <resource>
+                <directory>src/main/sql</directory>
+                <filtering>false</filtering>
+                <includes>
+                    <include>traversal/**</include>
+                </includes>
             </resource>
             <resource>
                 <directory>src/main/config</directory>

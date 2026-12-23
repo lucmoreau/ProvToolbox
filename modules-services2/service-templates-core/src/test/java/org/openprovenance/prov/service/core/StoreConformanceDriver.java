@@ -122,6 +122,17 @@ public class StoreConformanceDriver {
                     String sql = QueryService.substituteParams((String) step.get("sql"), parameters);
                     answer.put("sql", sql);
                     answer.put("body", tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().writeValueAsString(templateQuery.queryFromSql(sql, true)));
+                } else if ("traversal_sql".equals(step.get("op"))) {
+                    // the texts of the traversal functions that do not depend on the catalogue, as the store holds them
+                    Map<String, String> texts = new LinkedHashMap<>();
+                    for (String field : TemplateQuery.TRAVERSAL_TEXTS) {
+                        java.lang.reflect.Field f = TemplateQuery.class.getDeclaredField(field);
+                        f.setAccessible(true);
+                        texts.put(field, (String) f.get(templateQuery));
+                    }
+                    texts.put("backward_traversal", templateQuery.generateBackwardTemplateTraversal(null));
+                    texts.put("forward_traversal", templateQuery.generateForwardTemplateTraversal());
+                    answer.put("texts", texts);
                 } else if ("readers".equals(step.get("op"))) {
                     @SuppressWarnings("unchecked")
                     List<String> readers = (List<String>) step.get("readers");

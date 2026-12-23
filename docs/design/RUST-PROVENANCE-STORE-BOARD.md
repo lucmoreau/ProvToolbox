@@ -24,7 +24,7 @@ Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sect
 | RS2 | Generated Rust that compiles, for any catalogue | – | M | ✅ 2026-12-23, with two points left to later stages |
 | RS2b | The generated Rust traits report errors (Q5 as ruled) | RS2 | M | ✅ 2026-12-23 |
 | RS3 | The catalogue descriptor and the generated trait | RS2 | L | ✅ 2026-12-23 |
-| RS4 | The workspace, values, CSV line and hash | RS3 | M | ⬜ |
+| RS4 | The workspace, values, CSV line and hash | RS3 | M | ✅ 2026-12-23 |
 | RS5 | Recording: simple and composite, submission keys | RS1, RS4 | L | ⬜ |
 | RS6 | Relations, installation, conformance with the Java service | RS5 | L | ⬜ |
 | RS7 | Record queries and access | RS6 | M | ⬜ |
@@ -123,6 +123,24 @@ hash.
 dates with 0, 3 and 6 decimals and with other offsets, small, large and negative doubles, composites. The Java test fails if the file is out of date.
 
 **Done when**: every line and every hash of the file is reproduced.
+
+**Built 2026-12-23.** The crate `provstore` (in the workspace `modules-rust/`, with `provstore-api` of RS3): `value` (a record's values, and their text as Java writes it:
+`Double.toString` and `Float.toString` of Java 19 and later, `Instant.toString`), `line` (the CSV line by the descriptor's order, the escaping, the text that is hashed for a
+record and for a composite), `sha3` (SHA3-512, written here: no crate for it was at hand; checked on the standard's vectors). The optional Maven module `modules-rust`
+(`mvn -Prust`) runs `cargo test`; without the profile the build does not know cargo.
+The reference: `HashReferenceTest` in `service-templates-core` writes `modules-rust/provstore/tests/reference/hashes.json` with the generated converters of the catalogues
+*datatypes* and *plead*, `RecordCsv.line`, and the text that `TemplateQuery.computeHash` hashes. For that, this text is now made by two static methods, `RecordCsv.hashed`,
+which `computeHash` calls: the same text, in one place. `service-templates-core` has the library as a test dependency. The test fails when the file is out of date
+(`-DargLine=-Dprovstore.reference.write=true` writes it again).
+Checks: the Rust tests reproduce all of the file: 860 doubles (chosen ones, the smallest, and random bits), 367 floats, 6 longs, 221 times (0, 3 and 6 decimals), 70 records
+(every type, missing values, 32 texts: empty, quotes, commas, line breaks, outside ASCII and the basic plane, a text like the Java code's placeholder), 4 composites
+(4, 2, 1 and 300 elements). 74 tests of `service-templates-core` pass, with the reference in check mode.
+Two things learnt are questions Q14 and Q15 of the design: the Java store reads a composite's elements without an order; and the hash of a double depends on the JVM
+(Java 19 changed it), and times before 1583 or after 9999 are refused here.
+**Not verified**: a record with a variable that is not logged (the library has none; the line leaves its field empty, as the design says, and RS5 checks it on the
+privacy test catalogue); the types `long`, `float`, `date`, `decimal` and `json` in a record (no catalogue of the library has them; `long` and `float` are written, the
+others are refused when recording, RS5); the conversion of a bean's values to the insert function's parameters, moved to RS5 where it is used; the tests of
+`service-templates-core` that need a database were not run.
 
 ### RS5. Recording (§6.1, §6.2, §6.4)
 

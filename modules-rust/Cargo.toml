@@ -1,7 +1,7 @@
 # The provenance store in Rust (docs/design/RUST-PROVENANCE-STORE-DESIGN.md).
 [workspace]
 resolver = "2"
-members = ["provstore-api"]
+members = ["provstore-api", "provstore"]
 
 [workspace.package]
 version = "0.1.0"

@@ -63,6 +63,14 @@
             <version>2.6.1-SNAPSHOT</version>
         </dependency>
 
+        <!-- RS4: the test that writes the reference of lines and hashes takes its records' converters from the library's catalogues -->
+        <dependency>
+            <groupId>org.openprovenance.prov</groupId>
+            <artifactId>prov-template-library</artifactId>
+            <version>2.6.1-SNAPSHOT</version>
+            <scope>test</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-storage-mongodb</artifactId>

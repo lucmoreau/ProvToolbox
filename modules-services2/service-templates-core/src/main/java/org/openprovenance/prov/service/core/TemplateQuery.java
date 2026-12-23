@@ -3863,17 +3863,12 @@ public class TemplateQuery {
 
     public Map<String, String> computeHash(String template, int id, Object[] record) {
 
-        StringBuilder sb=new StringBuilder();
-        sb.append(id).append(",");
         String line = RecordCsv.line(templateDispatcher.getCsvConverter(), record);
         if (line==null) {
             logger.warn("no csv converter for template " + template);
-            sb.append("no csv converter");
-        } else {
-            sb.append(line);
         }
 
-        String csv = sb.toString();
+        String csv = RecordCsv.hashed(id, line);
         String hash2=sha512.digestAsHex(csv);
         Map<String,String> map=new LinkedHashMap<>();
         map.put(SHA_3_512, hash2);
@@ -3888,14 +3883,12 @@ public class TemplateQuery {
     }
 
     public Map<String, String> computeHash(String templateFullyQualifiedName, int id, List<Object[]> records) {
-        StringBuilder sb=new StringBuilder();
-        sb.append(id).append(",").append(templateFullyQualifiedName).append(",").append(records.size());
+        List<String> lines = new ArrayList<>();
         for (Object[] record: records) {
-            sb.append("\n");
-            sb.append(RecordCsv.line(templateDispatcher.getCsvConverter(), record));
+            lines.add(RecordCsv.line(templateDispatcher.getCsvConverter(), record));
         }
 
-        String csv = sb.toString();
+        String csv = RecordCsv.hashed(id, templateFullyQualifiedName, lines);
         String hash2=sha512.digestAsHex(csv);
         Map<String,String> map=new LinkedHashMap<>();
         map.put(SHA_3_512, hash2);

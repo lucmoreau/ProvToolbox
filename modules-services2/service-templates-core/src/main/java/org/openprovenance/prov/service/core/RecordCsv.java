@@ -44,6 +44,19 @@ final class RecordCsv {
                 Matcher.quoteReplacement(StringEscapeUtils.escapeCsv((String) record[Integer.parseInt(m.group(1))])));
     }
 
+    /** What is hashed for the record {@code id} whose line is {@code line}; a record without converter has no line. */
+    static String hashed(int id, String line) {
+        return id + "," + (line == null ? "no csv converter" : line);
+    }
+
+    /** What is hashed for the composite {@code id} of several records: a header, then the line of each on a line of its own. */
+    static String hashed(int id, String templateFullyQualifiedName, java.util.List<String> lines) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(id).append(",").append(templateFullyQualifiedName).append(",").append(lines.size());
+        for (String line : lines) sb.append("\n").append(line);
+        return sb.toString();
+    }
+
     private static boolean needsCare(String text) {
         return text.indexOf(MARK) >= 0 || !text.equals(StringEscapeUtils.escapeCsv(text));
     }

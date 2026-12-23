@@ -1,0 +1,13 @@
+[package]
+name = "provstore"
+description = "A provenance store for the records of compiled provenance templates, on PostgreSQL"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+provstore-api = { path = "../provstore-api" }
+serde = { workspace = true }
+serde_json = { workspace = true }

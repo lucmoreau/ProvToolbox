@@ -188,6 +188,13 @@
 	</dependencies>
 
 	<profiles>
+		<!-- the provenance store in Rust (modules-rust): in the build only when asked, as it needs cargo -->
+		<profile>
+			<id>rust</id>
+			<modules>
+				<module>modules-rust</module>
+			</modules>
+		</profile>
 		<profile>
 			<id>release</id>
 			<build>

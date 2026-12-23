@@ -24,6 +24,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "provstore"
+version = "0.1.0"
+dependencies = [
+ "provstore-api",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "provstore-api"
 version = "0.1.0"
 dependencies = [

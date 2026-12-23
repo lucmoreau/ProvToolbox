@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.openprovenance.prov</groupId>
+        <artifactId>ProvToolbox</artifactId>
+        <version>2.6.1-SNAPSHOT</version>
+    </parent>
+    <artifactId>modules-rust</artifactId>
+    <packaging>pom</packaging>
+    <name>PROV-STORE-RUST</name>
+    <description>The provenance store in Rust: a cargo workspace, built and tested by cargo. This module is in the build only with the profile "rust" (mvn -Prust), which needs cargo.</description>
+
+    <dependencies>
+        <!-- not used by cargo: it puts this module after the library, whose catalogue descriptors the Rust tests read -->
+        <dependency>
+            <groupId>org.openprovenance.prov</groupId>
+            <artifactId>prov-template-library</artifactId>
+            <version>2.6.1-SNAPSHOT</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>${exec.plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>cargo-test</id>
+                        <phase>test</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <skip>${skipTests}</skip>
+                            <executable>cargo</executable>
+                            <workingDirectory>${project.basedir}</workingDirectory>
+                            <arguments>
+                                <argument>test</argument>
+                                <argument>--workspace</argument>
+                                <argument>--locked</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

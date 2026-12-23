@@ -221,7 +221,8 @@ async fn tables(database: &str, of: &[String]) -> Vec<(String, Vec<String>)> {
     let client = common::client(database).await;
     let mut all = Vec::new();
     for table in of {
-        let relation = table.starts_with("__prov_");
+        // (the two tables of traversal have no identifier either: ordered by their rows)
+        let relation = table.starts_with("__prov_") || table == "backward_dispatch" || table == "predecessor_table";
         let sql = format!(
             "SELECT (to_jsonb(t) - 'created_at' - 'signature'{})::text FROM \"{table}\" t ORDER BY {}",
             if relation { " - 'id'" } else { "" },
@@ -582,6 +583,8 @@ async fn a_named_query_has_the_same_answer_character_for_character() {
         (file("columns_named.sql"), json!({})),
         (file("columns_named.sql"), json!({"column": "simple"})),
         (file("relations.sql"), json!({})),
+        (file("ancestors.sql"), json!({})),
+        (file("ancestors.sql"), json!({"id": 1, "template": "plead_transforming", "property": "transformed_file", "depth": 3})),
         ("select table_name, key, principal, hash ->> 'SHA3-512' h from record_index order by id".into(), json!({})),
         ("select * from plead_transforming order by id".into(), json!({})),
     ];
@@ -619,4 +622,188 @@ async fn installation(database: &str) -> Json {
         "predecessor_table": text("SELECT row_to_json(t)::text FROM predecessor_table t ORDER BY 1").await,
         "backward_dispatch": text("SELECT row_to_json(t)::text FROM backward_dispatch t ORDER BY 1").await,
     })
+}
+
+/// Two installations are equal: the Rust store's, and the Rust store's with the Java store started on it, which installs its own
+/// functions, tables and indexes over what it finds.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_installed_for_traversals_is_what_the_java_store_installs() {
+    for name in ["plead", "ptm", "datatypes"] {
+        let (alone, with_java) = (format!("installed_{name}"), format!("installed_java_{name}"));
+        let (Some(_), Some(_)) = (common::installed(&alone, common::library(name)), common::installed(&with_java, common::library(name))) else { return };
+        if java(&with_java, name, &json!([])).is_none() {
+            return;
+        }
+        let (rust, java) = (installation(&alone).await, installation(&with_java).await);
+        for part in ["functions", "indexes", "predecessor_table", "backward_dispatch"] {
+            let (r, j) = (rust[part].as_array().unwrap(), java[part].as_array().unwrap());
+            let only_rust: Vec<_> = r.iter().filter(|x| !j.contains(x)).collect();
+            let only_java: Vec<_> = j.iter().filter(|x| !r.contains(x)).collect();
+            assert!(only_rust.is_empty() && only_java.is_empty(), "{name}, {part}: only of the Rust store {only_rust:#?}\nonly of the Java store {only_java:#?}");
+        }
+        let count = |part: &str| rust[part].as_array().unwrap().len();
+        eprintln!(
+            "[provstore tests] {name}: {} functions, {} indexes, {} rows of predecessor_table and {} of backward_dispatch: equal as the Rust store installs them and as the Java store does",
+            count("functions"),
+            count("indexes"),
+            count("predecessor_table"),
+            count("backward_dispatch")
+        );
+    }
+}
+
+/// Records that use what other records made, three deep, by two principals: made by the Rust store, from the table of dispatch.
+async fn chains(store: &Store, catalogue: &Catalogue, database: &str) -> Vec<(String, i32, String)> {
+    let client = common::client(database).await;
+    let rows = client.query("SELECT source_template, source_property, target_template, target_property FROM backward_dispatch ORDER BY 1, 2, 3, 4", &[]).await.unwrap();
+    let by_table: std::collections::BTreeMap<String, (&String, &provstore_api::descriptor::Simple)> =
+        catalogue.templates.iter().filter_map(|(fqn, t)| if let Template::Simple(s) = t { Some((s.name.clone(), (fqn, s))) } else { None }).collect();
+    let mut made: Vec<(String, i32, String)> = Vec::new();
+    let mut latest: std::collections::BTreeMap<String, i32> = Default::default();
+    let mut n = 1000;
+    for (table, (fqn, simple)) in &by_table {
+        for principal in ["joe", "ann"] {
+            n += 10;
+            let answer = store.record_json(&bean(fqn, simple, n, false), &Submission::by(principal)).await.unwrap();
+            latest.insert(table.clone(), answer.id);
+            made.push(((*fqn).clone(), answer.id, principal.to_string()));
+        }
+    }
+    for round in 0..3 {
+        for (k, row) in rows.iter().enumerate() {
+            let (source, source_property, target, target_property): (String, String, String, String) = (row.get(0), row.get(1), row.get(2), row.get(3));
+            let (Some((fqn, simple)), Some(target_id)) = (by_table.get(&source), latest.get(&target)) else { continue };
+            let value: Option<i32> = client.query(&format!("SELECT {target_property}::int FROM {target} WHERE id = $1"), &[target_id]).await.unwrap()[0].get(0);
+            let (Some(value), Some(variable)) = (value, simple.variables.iter().find(|v| v.sql.to_lowercase() == source_property && v.input)) else { continue };
+            n += 10;
+            let mut record = bean(fqn, simple, n, false);
+            record[&variable.name] = if variable.java_type == "String" { json!(value.to_string()) } else { json!(value) };
+            let principal = if (k + round) % 4 == 0 { "ann" } else { "joe" };
+            let answer = store.record_json(&record, &Submission::by(principal)).await.unwrap();
+            latest.insert(source.clone(), answer.id);
+            made.push(((*fqn).clone(), answer.id, principal.to_string()));
+        }
+    }
+    made
+}
+
+/// The connections of a traversal, as JSON, in order.
+fn connections(edges: &[provstore::Edge]) -> Vec<Json> {
+    let mut edges: Vec<Json> = edges.iter().map(|e| serde_json::to_value(e).unwrap()).collect();
+    edges.sort_by_key(|e| e.to_string());
+    edges
+}
+
+/// Traversals. The Java store answers every principal the same connections (design, Q23), so its answers are compared with the
+/// Rust store's for a reader, who sees all; for the others, the Rust store's answers are the reader's without the connections
+/// that have a record the principal may not see.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_traversal_has_the_same_connections_and_the_same_cut() {
+    use provstore::{Bounds, Node};
+    // (not ptm: it is not a catalogue for these queries; its nodes are texts, which the functions of traversal do not walk)
+    for name in ["plead", "datatypes"] {
+        let database = format!("traversals_{name}");
+        let Some((config, catalogue)) = common::installed(&database, common::library(name)) else { return };
+        let store = Store::connect(config.readers(["rita"]), catalogue.clone()).await.unwrap();
+        let made = chains(&store, &catalogue, &database).await;
+        // bob is granted every third record of joe
+        let client = common::client(&database).await;
+        let mut sees: std::collections::BTreeMap<&str, std::collections::BTreeSet<(String, i32)>> = Default::default();
+        for (k, (fqn, id, principal)) in made.iter().enumerate() {
+            sees.entry(if principal == "joe" { "joe" } else { "ann" }).or_default().insert((fqn.clone(), *id));
+            if principal == "joe" && k % 3 == 0 {
+                client.execute("INSERT INTO access_control(record, authorized) SELECT id, 'bob' FROM record_index WHERE table_name = $1 AND key = $2", &[&catalogue.templates[fqn].name(), id]).await.unwrap();
+                sees.entry("bob").or_default().insert((fqn.clone(), *id));
+            }
+        }
+        sees.entry("zoe").or_default();
+
+        let all: Vec<i32> = (0..22).collect();
+        let mut steps = vec![json!({"op": "readers", "readers": ["rita"], "principal": "rita"})];
+        // (from, to for a slice, forward, bounds)
+        let mut asked: Vec<(Node, Option<Node>, bool, Bounds)> = Vec::new();
+        let short = |node: &Node| -> (String, String) {
+            let Template::Simple(simple) = &catalogue.templates[&node.template] else { unreachable!() };
+            (simple.name.clone(), simple.variables.iter().find(|v| v.name == node.property).unwrap().sql.to_lowercase())
+        };
+        for (k, (fqn, id, _)) in made.iter().enumerate() {
+            let Template::Simple(simple) = &catalogue.templates[fqn] else { continue };
+            for variable in simple.variables.iter().filter(|v| v.table.is_some()) {
+                let node = Node::new(fqn, *id, &variable.name);
+                for forward in [false, true] {
+                    let mut variants = vec![Bounds::default()];
+                    if k % 5 == 0 {
+                        variants.push(Bounds { relations: Some(all.clone()), max_depth: Some(100), max_nodes: Some(2000) });
+                        variants.push(Bounds { relations: Some(all.clone()), max_depth: Some(1), max_nodes: None });
+                        variants.push(Bounds { relations: Some(all.clone()), max_depth: Some(2), max_nodes: Some(3) });
+                        variants.push(Bounds { relations: Some(vec![9, 3, 4]), max_depth: None, max_nodes: None });
+                    }
+                    for bounds in variants {
+                        let (table, column) = short(&node);
+                        steps.push(json!({"op": "traverse", "id": id, "template": table, "property": column, "forward": forward,
+                            "relations": bounds.relations, "max_depth": bounds.max_depth, "max_nodes": bounds.max_nodes, "principal": "rita"}));
+                        asked.push((node.clone(), None, forward, bounds));
+                    }
+                }
+                // slices: from this node to the far end of what is forward of it, and to a node that may have nothing to do with it
+                if k % 4 == 0 {
+                    let wide = Bounds { relations: Some(all.clone()), max_depth: Some(100), max_nodes: Some(2000) };
+                    let ahead = store.forward(&node, &wide, "rita").await.map(|t| t.edges).unwrap_or_default();
+                    let mut ends: Vec<Node> = ahead.iter().rev().take(2).filter_map(|e| Some(Node::new(e.out_template.as_ref()?, e.out_id, e.out_property.as_ref()?))).collect();
+                    let (other, other_id, _) = &made[(k * 7 + 3) % made.len()];
+                    if let Template::Simple(s) = &catalogue.templates[other] {
+                        ends.extend(s.variables.iter().find(|v| v.table.is_some()).map(|v| Node::new(other, *other_id, &v.name)));
+                    }
+                    for to in ends {
+                        for bounds in [wide.clone(), Bounds::default(), Bounds { relations: Some(all.clone()), max_depth: Some(2), max_nodes: Some(2) }] {
+                            let ((table, column), (to_table, to_column)) = (short(&node), short(&to));
+                            steps.push(json!({"op": "slice", "id": id, "template": table, "property": column, "to_id": to.id, "to_template": to_table, "to_property": to_column,
+                                "relations": bounds.relations, "max_depth": bounds.max_depth, "max_nodes": bounds.max_nodes, "principal": "rita"}));
+                            asked.push((node.clone(), Some(to.clone()), false, bounds));
+                        }
+                    }
+                }
+            }
+        }
+        let Some(by_java) = java(&database, name, &json!(steps)) else { return };
+        let (mut edges, mut cut, mut slices, mut with_edges, mut hidden) = (0, 0, 0, 0, 0);
+        for ((node, to, forward, bounds), j) in asked.iter().zip(&by_java[1..]) {
+            let ask = |principal: &'static str| {
+                let store = &store;
+                async move {
+                    match to {
+                        Some(to) => store.slice(node, to, bounds, principal).await,
+                        None if *forward => store.forward(node, bounds, principal).await,
+                        None => store.backward(node, bounds, principal).await,
+                    }
+                }
+            };
+            let reader = ask("rita").await.unwrap();
+            let mut java_edges: Vec<Json> = j["connections"].as_array().unwrap_or_else(|| panic!("{node:?} {to:?}: {j}")).clone();
+            java_edges.sort_by_key(|e| e.to_string());
+            java_edges.dedup();
+            assert_eq!(java_edges, connections(&reader.edges), "{name}: {node:?} to {to:?}, forward {forward}, {bounds:?}");
+            assert_eq!(j["cut"], json!(reader.truncated), "{name}: {node:?} to {to:?}, forward {forward}, {bounds:?}");
+            edges += reader.edges.len();
+            cut += usize::from(reader.truncated);
+            slices += usize::from(to.is_some());
+            with_edges += usize::from(!reader.edges.is_empty());
+            // the others: the reader's connections of which they may see both records; and the same cut
+            for (principal, sees) in &sees {
+                let principal: &'static str = match *principal { "joe" => "joe", "ann" => "ann", "bob" => "bob", _ => "zoe" };
+                let answer = ask(principal).await.unwrap();
+                let expected: Vec<&provstore::Edge> =
+                    reader.edges.iter().filter(|e| sees.contains(&(e.in_template.clone().unwrap(), e.in_id)) && sees.contains(&(e.out_template.clone().unwrap(), e.out_id))).collect();
+                assert_eq!(answer.edges.iter().collect::<Vec<_>>(), expected, "{name}: {node:?} to {to:?}, forward {forward}, {bounds:?}, for {principal}");
+                assert_eq!(answer.truncated, reader.truncated);
+                hidden += reader.edges.len() - expected.len();
+            }
+        }
+        assert!(edges > 0 && cut > 0 && slices > 0 && hidden > 0, "{name}: {edges} {cut} {slices} {hidden}");
+        eprintln!(
+            "[provstore tests] {name}: {} records in chains; {} traversals, {slices} of them slices, {with_edges} with connections ({edges} in all), {cut} cut: the same connections and the same cut from the two stores; for four other principals, {hidden} connections withheld",
+            made.len(),
+            asked.len()
+        );
+    }
 }

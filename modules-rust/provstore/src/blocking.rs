@@ -59,6 +59,21 @@ impl Store {
         })
     }
 
+    /// See [`crate::Store::backward`].
+    pub fn backward(&self, from: &crate::Node, bounds: &crate::Bounds, principal: &str) -> Result<crate::Traversal> {
+        self.runtime.block_on(self.store.backward(from, bounds, principal))
+    }
+
+    /// See [`crate::Store::forward`].
+    pub fn forward(&self, from: &crate::Node, bounds: &crate::Bounds, principal: &str) -> Result<crate::Traversal> {
+        self.runtime.block_on(self.store.forward(from, bounds, principal))
+    }
+
+    /// See [`crate::Store::slice`].
+    pub fn slice(&self, upstream: &crate::Node, downstream: &crate::Node, bounds: &crate::Bounds, principal: &str) -> Result<crate::Traversal> {
+        self.runtime.block_on(self.store.slice(upstream, downstream, bounds, principal))
+    }
+
     /// See [`crate::Store::queries`].
     pub fn queries(&self) -> Vec<String> {
         self.store.queries()

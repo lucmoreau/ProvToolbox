@@ -33,7 +33,7 @@ import java.util.function.Function;
  * {@code {"error": class, "message": m}}; and {@code {"op": "hash", "template": t, "id": n, "principal": p}}, answered by
  * {@code {"hash": h}}, the hash of the record as its table holds it now. The other steps are the questions of the service's
  * reading endpoints, each named in the code beside its step: {@code readers}, {@code csv}, {@code last}, {@code records},
- * {@code search}, {@code live}, {@code stored_hash}, {@code rehash}, and {@code query}, a named query from its text.</p>
+ * {@code search}, {@code live}, {@code stored_hash}, {@code rehash}, {@code query}, a named query from its text, and {@code traverse} and {@code slice}, the connections of a traversal.</p>
  */
 public class StoreConformanceDriver {
 
@@ -133,6 +133,24 @@ public class StoreConformanceDriver {
                     texts.put("backward_traversal", templateQuery.generateBackwardTemplateTraversal(null));
                     texts.put("forward_traversal", templateQuery.generateForwardTemplateTraversal());
                     answer.put("texts", texts);
+                } else if ("traverse".equals(step.get("op")) || "slice".equals(step.get("op"))) {
+                    // the connections that the service's traversals are drawn from, and whether the walk was cut
+                    Set<org.openprovenance.prov.model.StatementOrBundle.Kind> kinds = new HashSet<>();
+                    @SuppressWarnings("unchecked")
+                    List<Number> ordinals = (List<Number>) step.get("relations");
+                    for (Number ordinal : ordinals) kinds.add(org.openprovenance.prov.model.StatementOrBundle.Kind.values()[ordinal.intValue()]);
+                    TraversalBounds bounds = new TraversalBounds(
+                            step.get("max_depth") == null ? null : ((Number) step.get("max_depth")).intValue(),
+                            step.get("max_nodes") == null ? null : ((Number) step.get("max_nodes")).intValue());
+                    java.util.concurrent.atomic.AtomicBoolean cut = new java.util.concurrent.atomic.AtomicBoolean(false);
+                    List<TemplateQuery.TemplateConnection> connections = "traverse".equals(step.get("op"))
+                            ? templateQuery.recursiveTraversal(((Number) step.get("id")).intValue(), (String) step.get("template"), (String) step.get("property"),
+                                    kinds, Boolean.TRUE.equals(step.get("forward")), principal, bounds, cut)
+                            : templateQuery.sliceTraversal(((Number) step.get("id")).intValue(), (String) step.get("template"), (String) step.get("property"),
+                                    ((Number) step.get("to_id")).intValue(), (String) step.get("to_template"), (String) step.get("to_property"),
+                                    kinds, principal, bounds, cut);
+                    answer.put("connections", viaMapper(om, connections));
+                    answer.put("cut", cut.get());
                 } else if ("readers".equals(step.get("op"))) {
                     @SuppressWarnings("unchecked")
                     List<String> readers = (List<String>) step.get("readers");

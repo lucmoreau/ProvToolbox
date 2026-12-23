@@ -9,6 +9,7 @@ pub mod error;
 mod install;
 pub mod line;
 mod pool;
+pub mod traversal;
 pub mod named;
 pub mod query;
 mod relations;
@@ -21,5 +22,6 @@ pub use provstore_api::TemplateInput;
 
 pub use error::{Error, Result};
 pub use named::{Cell, Table};
+pub use traversal::{Bounds, Edge, Node, Traversal};
 pub use query::{Entry, Recent, Record, Retrieved, Search, Verification};
 pub use store::{Audit, Recorded, Store, StoreConfig, Submission, Transaction};

@@ -29,7 +29,7 @@ Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sect
 | RS6 | Relations, installation, conformance with the Java service | RS5 | L | ✅ 2026-12-23 |
 | RS7 | Record queries and access | RS6 | M | ✅ 2026-12-23 |
 | RS8 | Named queries | RS5 | M | ✅ 2026-12-23 |
-| RS9 | Traversals | RS6 | L | ⬜ |
+| RS9 | Traversals | RS6 | L | ✅ 2026-12-23 |
 | RS10 | The server | RS7, RS8, RS9 | L | ⬜ |
 | RS11 | Documentation, packaging, final check | all | M | ⬜ |
 
@@ -250,7 +250,7 @@ of a name on a path of three directories, one missing; defaults; 8 hostile value
 connection; names that lead out of the path, refused; a parameter without value, named in the error; a value not of its place's type; a query that writes, refused, and
 nothing written; a column of an array, refused by name; a file changed, read again. Unit tests: the cases of the Java service's `QuerySubstitutionTest`, with its expected texts, from this module's reading of the text; the defaults; the writing of numerics.
 Parameters as pieces of SQL in the project's own query files: none (three files).
-**Not verified**: `ancestors.sql`, with RS9. A `timestamp` without zone and a `date` against the Java service (design §7.4). `/query.plot/…` and `/query/configure`
+**Not verified**: (`ancestors.sql` was compared in RS9.) A `timestamp` without zone and a `date` against the Java service (design §7.4). `/query.plot/…` and `/query/configure`
 of the Java service are not built: the first serves a file for drawings, the second changes the path at run time. Questions: Q22.
 
 ### RS9. Traversals (§7.3)
@@ -262,6 +262,22 @@ catalogue, and offers `backward`, `forward` and `slice`.
 T53 records, which chain and join, equal its answers; the limits: an answer cut by depth or by nodes says so.
 
 **Done when**: both hold.
+
+**Built 2026-12-23.** (a) Nine files of `service-templates-core/src/main/sql/traversal/`, read by the Java service as resources (`TemplateQuery.traversalText`) in place
+of seven text constants and two methods of fixed text. Checked by a snapshot before and after, on *plead*, *ptm* and *datatypes*: the nine texts byte for byte, and the
+definitions of every function and index and the rows of the two tables of a database after the service starts (189 KB): identical. The module's own tests pass.
+(b) `provstore/src/traversal.rs`: the two tables, the indexes and the typed functions from the descriptor; installed by `Store::install` in the Java service's order;
+checked on opening; `backward`, `forward`, `slice`, with `Bounds` and the principal, and on `blocking::Store`.
+The comparison (`conformance.rs`; design §10.4): the installation equal to the Java service's on three catalogues; 3,324 traversals on *plead* and 593 on *datatypes*,
+slices among them, with the same connections and the same cut from the two stores for a reader; for four other principals the Rust store withholds the connections that
+have a record they may not see. `tests/traversal.rs`, 2 tests: a chain of five records, backward, forward and between, each connection named; the two bounds, each
+cutting and saying so; a relation that the chain has not; who made which record, a grant, a stranger; seven things that are not a traversal, refused. `ancestors.sql`,
+the named query left from RS8: equal.
+Found in the Java service: its traversals answer every principal alike (Q23). An empty list of relations is a query that PostgreSQL refuses (`ARRAY[]`).
+**Not verified**: the T53 records named in the plan above were not used: the chains are made by the test from the table of dispatch, which covers every row of it.
+Semantic types, and names of indexes over 63 characters, against the Java service (no catalogue of the library has either). *ptm* is not a catalogue for traversals
+(Luc, 2026-12-23): its nodes are texts, which the functions do not walk; left out of the traversals. *pg*, as before. The time a traversal takes on a large store was
+not measured.
 
 ### RS10. The server (§8)
 
@@ -308,5 +324,6 @@ The recommendations of Q1–Q12. A different answer changes:
 | 2026-12-23 | RS1, RS2, RS2b and RS3 built; see each stage. |
 | 2026-12-23 | RS4 and RS5 built. Questions Q14, Q15, Q16 added to the design. |
 | 2026-12-23 | RS6 built: the Rust store and the Java store make equal answers and equal tables. Four findings on the Java service: Q17 (security), Q18, Q19, Q20. |
+| 2026-12-23 | RS9 built: the traversal SQL in files that both stores read; installation and traversals equal to the Java service's. Q23 added (the Java traversals are not filtered by access). ptm left out of traversals at Luc's word. |
 | 2026-12-23 | RS8 built: named queries, their answers equal to the Java service's character for character. Q22 added. |
 | 2026-12-23 | RS7 built: the reading questions, equal answers from the two stores for who made a record, who has a grant, a reader and a stranger. Q21 added. |

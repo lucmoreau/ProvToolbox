@@ -42,6 +42,9 @@ pub(crate) async fn install(connection: &mut Pooled, catalogue: &Catalogue, cata
         connection.batch("SELECT pg_advisory_xact_lock(hashtext('provstore install'))").await?;
         connection.batch(RELATIONS_SQL).await?;
         connection.batch(catalogue_sql).await?;
+        for script in crate::traversal::scripts(catalogue) {
+            connection.batch(&script).await?;
+        }
         for template in catalogue.templates.values() {
             if let Template::Simple(simple) = template {
                 if let Some(index) = unique_index(simple) {
@@ -172,6 +175,7 @@ pub(crate) async fn verify(connection: &mut Pooled, catalogue: &Catalogue) -> Re
             }
         }
     }
+    crate::traversal::verify(connection, catalogue, &mut missing, &mut different).await?;
     if missing.is_empty() && different.is_empty() {
         return Ok(());
     }

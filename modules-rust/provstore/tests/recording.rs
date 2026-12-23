@@ -276,6 +276,8 @@ async fn a_database_of_another_catalogue_is_refused() {
     // installed by hand, as an administrator does with psql
     cluster.script("changed_catalogue", &common::utils_sql());
     cluster.script("changed_catalogue", &common::library("plead").unwrap().sql);
+    // and the rest, which no script has: what the Java service installs when it starts
+    common::install(&StoreConfig::new(&cluster.connection("changed_catalogue")).unwrap(), &plead, "");
     let mut changed = plead;
     let Some(Template::Simple(training)) = changed.templates.get_mut(&format!("{PLEAD}PleadTraining")) else { panic!() };
     training.variables.iter_mut().find(|v| v.name == "path").unwrap().sql_type = "INT".into();
@@ -457,6 +459,7 @@ async fn a_transient_value_is_not_stored_and_a_pseudonym_is_checked() {
     cluster.script_as_far_as_it_goes("privacy", &generated.sql);
     let mut catalogue = Catalogue::from_json(&generated.descriptor).unwrap();
     catalogue.templates.remove("t31.ApprovalComposite").expect("the composite of the test catalogue");
+    common::install(&StoreConfig::new(&cluster.connection("privacy")).unwrap(), &catalogue, "");
     let store = Store::connect(StoreConfig::new(&cluster.connection("privacy")).unwrap(), catalogue).await.unwrap();
     let client = common::client("privacy").await;
     let approval = json!({"isA": "t31.Approval", "approver": "7", "approver_name": "Ada Lovelace", "approver_ref": "hr:e/1234", "order": "17",

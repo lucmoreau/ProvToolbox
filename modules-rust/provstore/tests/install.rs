@@ -61,7 +61,12 @@ async fn installing_twice_changes_nothing() {
         cluster.create(&by_hand);
         cluster.script(&by_hand, &common::utils_sql());
         cluster.script(&by_hand, &common::library(name).unwrap().sql);
-        assert_eq!(before.0, state(&common::client(&by_hand).await).await.0, "{name}");
+        // (and beyond the scripts, the store installs what the Java service installs when it starts, for traversals: that is
+        // compared with the Java service's own installation in conformance.rs)
+        let for_traversals = |definition: &&String| ["travers", "backward_dispatch", "predecessor_table"].iter().any(|word| definition.contains(word));
+        let without: Vec<&String> = before.0.iter().filter(|d| !for_traversals(d)).collect();
+        assert_eq!(without, state(&common::client(&by_hand).await).await.0.iter().collect::<Vec<_>>(), "{name}");
+        assert!(before.0.iter().filter(for_traversals).count() > 20, "{name}");
         if name == "plead" {
             // a store that was open during an installation goes on, and so does a key
             let again = store.record_json(&transforming(0), &Submission::by("joe").key("k0")).await.unwrap();

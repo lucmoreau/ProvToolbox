@@ -192,8 +192,10 @@ impl Store {
 
     /// Installs a catalogue in a database: the tables of PROV relations, the catalogue's SQL script (the one that the template
     /// compiler wrote with the descriptor; a generated crate has it as `catalogue::SQL`), and the indexes of the unique variables.
+    /// Then what the Java service installs when it starts: the functions, tables and indexes of traversals.
     /// All of it or nothing; installing again changes no data. To be done by the keeper of the database, before
-    /// [`Store::connect`], which only checks.
+    /// [`Store::connect`], which only checks. On a database where the catalogue's script was already run by hand, an empty
+    /// script installs the rest.
     pub async fn install(config: &StoreConfig, catalogue: &Catalogue, catalogue_sql: &str) -> Result<()> {
         for template in catalogue.templates.values() {
             identifier("the template name", template.name())?;

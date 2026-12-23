@@ -420,6 +420,44 @@ the descriptor, and is compared with what Java computes for the same catalogue.
 Every traversal has limits of depth and of nodes, with the Java defaults (100 and 2,000), and its answer says whether it was cut. A
 truncated answer must never pass for a complete one.
 
+**As built (RS9).**
+
+*One source.* Nine files in `service-templates-core/src/main/sql/traversal/` hold the functions that do not depend on the
+catalogue: the two single steps (`backward_traversal.sql`, `forward_traversal.sql`), the bounded walks that say when they were
+cut, the adapters from an input and from an output, the slicer, and their wrappers. The Java service reads them as resources
+(`TemplateQuery.traversalText`), in place of seven text constants and two methods that built a fixed text; the Rust store embeds
+the same files. The move changed nothing of what the service installs: the texts are the constants' own, byte for byte, and the
+functions, indexes and the two tables of a database after the service starts are identical before and after, on three catalogues
+(189 KB of definitions). The module's build copies the files without Maven's filtering, which would rewrite a `${…}` in them. The
+constants that the service no longer installed (earlier forms of the walks, kept for the record) are where they were.
+
+*What depends on the catalogue* is computed from the descriptor in `traversal.rs`, as the Java service computes it from its
+dispatcher: `predecessor_table` (template, output, input, relation: from the typed successors), `backward_dispatch` (an input of
+a template, and each output of a template that it can hold, by the table of nodes that both name; a template with no output in a
+table stands by its inputs that are subjects of its relations), the indexes on each table and column of the dispatch (under the
+Java service's names, cut to 63 characters with a suffix of SHA-1), and the four functions that add the semantic type of each
+end. `Store::install` installs all of it, in the Java service's order, in the transaction of the installation; with an empty
+catalogue script it installs only this, on a database where the catalogue's script was run by hand. The check on opening looks for
+the functions that the store calls and compares the rows of the two tables with those of its descriptor.
+
+*The calls.* `backward(node, bounds, principal)`, `forward`, `slice(upstream, downstream, …)`; a node is a record (template, by
+its full name, and identifier) and one of its variables that is an entity, an activity or an agent. `Bounds` has the kinds of
+relation to follow (by their positions in the Java enumeration, `KINDS`; all if none), the depth and the number of nodes; its
+default is the Java service's when a request says nothing: derivations, depth 100, 2,000 nodes. The answer is the connections,
+each the Java service's `TemplateConnection` (`in_`: the record that used a node; `out_`: the record that made it), in order, and
+`truncated`.
+
+*Access.* A connection is answered if the principal may see the records of **both** its ends; a reader sees all. The walk itself
+passes through every record, and `truncated` is said to whoever asks. This is not what the Java service does: its traversals
+answer every connection to every principal (Q23).
+
+*Columns.* The properties of the two tables are the columns of the variables. The Java service writes the variables' names, which
+are the same unless a column is renamed (`order`, stored as `_order`: Q20).
+
+*Catalogues.* The functions of traversal compare a node's column with an integer; a catalogue whose nodes are texts is not walked
+by them. *ptm* is such a catalogue, and is not one for these queries (Luc, 2026-12-23): its installation is compared, its
+traversals are not.
+
 ### 7.4 Named queries
 
 `.sql` files on a configured path, with `:name` parameters and `-- :name default value` headers. The Java service substitutes the
@@ -462,7 +500,7 @@ Differences from the Java service, all deliberate:
 | The list of queries | in the order of the directories' listing, with repeats | in order of name, each once |
 
 Of the project's own query files (three, in the archetype's page tests), none needs a parameter as a piece of SQL; two are in
-the comparison, and the third, `ancestors.sql`, calls the traversal functions and is compared with them (RS9).
+the comparison of RS8, and the third, `ancestors.sql`, which calls the traversal functions, since RS9: all three are compared.
 
 ## 8. The server (D8)
 
@@ -561,6 +599,28 @@ Not in the comparison: a `timestamp` without zone and a `date` (the Java answer 
 UTC on the Rust side only); the paths, the list and the answers when there is no such query, which are tested on the Rust side
 with the Java service's messages, and compared over HTTP in RS10.
 
+### 10.4 The comparison of traversals, as built (RS9)
+
+*The installation.* For *plead*, *ptm* and *datatypes*: a database installed by the Rust store, and one installed by the Rust
+store on which the Java service then starts, installing its own over what it finds. The definitions of every function, every
+index, and the rows of `predecessor_table` and `backward_dispatch` are equal (46, 26 and 38 functions; 25, 20 and 14 indexes;
+20, 18 and 5 rows; 37, 36 and 9 rows).
+
+*The traversals.* For *plead* and *datatypes*: records that use what other records made, three rounds deep, from every row of the
+dispatch, by two principals (123 and 33 records). The driver's steps `traverse` and `slice` are the Java service's
+`recursiveTraversal` and `sliceTraversal`, from which it draws. From every node of every record, backward and forward, with the
+default bounds; for one record in five, also by all relations, by three of them, to depth 1, and to depth 2 and 3 nodes; and
+slices from one node in four to the far ends of what is forward of it and to a node elsewhere, with three bounds each: 3,324 and
+593 traversals, 714 and 135 of them slices, 2,523 and 376 connections, 250 and 25 answers cut. For a reader, the two stores answer
+the same connections and the same cut. For four other principals (the two who made the records, one with grants for a third of
+one's records, a stranger), the Rust store's answer is the reader's without the connections that have a record the principal
+may not see, computed apart by the test; the cut is the same.
+
+Not in the comparison: a catalogue with semantic types (none of the library's has one: the functions that add them answer
+`None1` everywhere, and their `CASE` by template is built but never compared); a name of index longer than 63 characters (the
+SHA-1 is tested on known values, the name against no Java name); an empty list of relations, which the Java service cannot ask
+(`ARRAY[]` without type) and for which the Rust store answers no connection.
+
 ## 11. Risks
 
 | Risk | Answer |
@@ -619,3 +679,4 @@ Each has a recommendation, which the board assumes.
 | **Q20** | (added 2026-12-23, RS6) Two observations on unique variables. (a) `TemplateQuery.generateUniqueIndexes` names the column by the variable's name, not by its column's: for a variable whose column is renamed (`order`, stored as `_order`), its `CREATE UNIQUE INDEX … (order)` is not valid SQL, and the insert function's `ON CONFLICT` then has no index. The Rust store uses the column's name. For a variable that is not renamed the two make the same index, under the same name. (b) Registering a unique value again answers with its first record, and writes one more row of `record_index` and the relations once more, in both stores: the insert function says nothing of whether it inserted. | **(a) Correct the Java service**, one line. **(b) Leave**: harmless, and the same in both stores. | (b) Have the insert function say whether it inserted, and write nothing more for a value already registered: a change of the generated SQL. |
 | **Q21** | (added 2026-12-23, RS7) In the Java store, the latest records (`/template/{relation}/last/…`, `/records/…`) and the hash kept (`/hash/…`, and the check of `/rehash/…`) are those of who made the record: a principal with a grant, and a reader, read the record but not its hash, and do not find it among the latest. The Rust store does the same, so that the two answer alike. Is it meant? A reader who audits records would need the hash kept; the store's `audit`, without principal, gives it to the operator. Recommended: leave it, and decide with authentication (Q12). |
 | **Q22** | (added 2026-12-23, RS8) Two choices for named queries. (a) The Rust store runs a named query in a read-only transaction, so that a query file cannot write (temporary tables excepted); the Java service does not. A query file that writes on purpose would be refused. Recommended: keep read only; say if such files exist. (b) The Java service answers a `json` or `jsonb` column as the JDBC driver's object, `{"type":"jsonb","value":"<text>","null":true}`; the Rust store answers the same, for the same wire. The JSON value itself would be the natural answer. Recommended: keep the same wire now; change both stores together if wanted. |
+| **Q23** | (added 2026-12-23, RS9) **Access, in the Java service's traversals.** `recursiveTraversal` and `sliceTraversal` join `record_index` and `access_control` and then add the condition of access with `andAccessControl`, which lands in the `ON` clause of the last `LEFT JOIN`, where it removes no row. Measured: a stranger is answered the same connections as a reader (1,028 and 1,393 over the test's questions, for each of four principals). The connections carry identifiers, templates, properties and semantic types, not values; what the service then draws from them was not examined. The Rust store answers a connection only if the principal may see both its records. Recommended: the same in the Java service (the condition in a `WHERE`, on both ends); Luc to decide. |

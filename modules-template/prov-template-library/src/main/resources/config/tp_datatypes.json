@@ -2,6 +2,7 @@
     "group": "org.openprovenance.prov",
     "rust_dir": "target/rust/datatypes/src",
     "rust_crate": "datatypes_catalogue",
+    "rust_store_api": "../../../../../modules-rust/provstore-api",
     "name": "template_library",
     "destination": "target",
     "description": "PROV templates with a variable of each data type, for the page tests of the archetype (T53)",

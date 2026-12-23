@@ -122,41 +122,60 @@ catalogue it belongs to; and `cargo` is not run by the generator unless asked.
 
 ### 4.2 The catalogue descriptor (D2)
 
-One JSON document per catalogue, written next to the SQL script and embedded in the generated crate. It says what a generic
-store must know, and nothing that it can compute. For a template:
+One JSON document per catalogue, written next to the SQL script (`x.sql` gives `x.catalogue.json`) and embedded in the generated
+crate (`catalogue.json`, and `catalogue::DESCRIPTOR`). It says what a generic store must know, and nothing that it can compute.
+Its format has a JSON schema, `schema/catalogue-descriptor-schema.json` in the compiler's resources. *(As built in RS3; the sketch
+this section first had used other names.)*
 
 ```json
 {
   "descriptor_version": 1,
-  "catalogue": "plead",
+  "name": "template_library",
+  "root_package": "org.openprovenance.prov.template.library.plead",
+  "sql_file": "prov-template-library-plead.sql",
+  "search": ["activity", "file", "agent"],
+  "base_relations": ["file", "agent", "activity", "method"],
   "templates": {
     "org.openprovenance.prov.template.library.plead.PleadTransforming": {
-      "table": "plead_transforming",
-      "columns": [
-        {"name": "filename", "sql": "filename", "direction": "input",  "type": "string", "sql_type": "nullableTEXT"},
-        {"name": "file",     "sql": "file",     "direction": "input",  "type": "int",    "relation": "file"},
-        {"name": "transformed_file", "sql": "transformed_file", "direction": "output", "type": "int", "relation": "file"},
-        {"name": "start",    "sql": "_start",   "direction": "input",  "type": "string", "sql_type": "timestamptz"}
+      "name": "plead_transforming",
+      "kind": "simple",
+      "variables": [
+        {"name": "transformed_file", "sql": "transformed_file", "input": false, "output": true, "node": true,
+         "type": "Integer", "sql_type": "INT", "conversion": null, "table": "file",
+         "stored": true, "logged": true, "unique": false, "privacy": null, "compulsory": false},
+        {"name": "start", "sql": "_start", "input": true, "output": false, "node": false,
+         "type": "String", "sql_type": "timestamptz", "conversion": "timestamptz", "table": null,
+         "stored": true, "logged": true, "unique": false, "privacy": null, "compulsory": false}
       ],
-      "unique": [],
-      "log": ["filename", "file", "transformed_file", "start"],
-      "relations": {"...": "the table that getRelation0 returns today"},
-      "typed_successors": {"...": "the table that getTypedSuccessors returns today"},
+      "nodes": [1, 3, 4, 5, 6, 7],
       "semantic_type": null,
-      "composite": null
+      "relations": {"PROV_USAGE": {"--0--": [7, 3]}},
+      "successors": {"3": [1]},
+      "typed_successors": {"3": [1, 9]}
+    },
+    "org.openprovenance.prov.template.library.plead.PleadTransformingComposite": {
+      "name": "plead_transforming_composite",
+      "kind": "composite",
+      "consists_of": "org.openprovenance.prov.template.library.plead.PleadTransforming",
+      "sharing": ["transformed_file", "transforming"],
+      "linker": "plead_transforming_composite_linker"
     }
   }
 }
 ```
 
-A composite has `"composite": {"of": "<element template>", "linker": "<table>", "shared": ["transformed_file", "transforming"]}`.
-
-- **Columns** are in the order of the insert function's parameters. A variable that a privacy annotation keeps out of the store
-  has no column and is listed under `not_stored`, so that the store can refuse or drop it as the Java code does.
-- **`log`** is the ordered list for the CSV line that the hash covers (§6.5).
-- `CompilerCatalogueDispatcher` already receives most of this at compile time (`getInputOutputMaps`, `getUniqueMap`,
-  linkers, short names). The relations and the successors are computed in `compiler/common/CompilerCommon.java`, from the template's
-  bindings and its indexed document, and must be collected as they are generated.
+- **`variables`** are in the order of the record: of the table's type, of the CSV line that the hash covers (§6.5), and of the
+  positions in the other tables, which count from 1 (0 is `isA`), as in the generated Java.
+- The parameters of the insert function are the variables that are `input` and `stored`, in that order, each named `input_<sql>`;
+  the function answers `id` and then the `output` variables. RS3 checked this against what PostgreSQL reports (`pg_proc`).
+- **`stored`** and **`logged`** are false for a variable that a privacy annotation keeps out of the store, or out of the line: it
+  is then not a parameter of the insert function, or its field of the line is empty. **`privacy`** names the annotation
+  (`transient`, `pseudonym`).
+- **`conversion`** is how a text is stored (`nullableTEXT`, `nonNullableTEXT`, `timestamptz`, `date`, `json`).
+- `relations`, `successors` and `typed_successors` are the tables of the generated builders (`__relations`, `__successors`,
+  `__successors2`), collected in `CompilerCommon` as the builders are generated.
+- A reader refuses a descriptor of another version, one with a field it does not know, and a composite whose elements' template is
+  not in the catalogue.
 
 Why a descriptor and not generated Rust code per template, as in Java: the logic exists once, is tested once, and does not grow
 with the catalogue. A server can also read it when it starts, so **one server binary serves any catalogue** without a Rust

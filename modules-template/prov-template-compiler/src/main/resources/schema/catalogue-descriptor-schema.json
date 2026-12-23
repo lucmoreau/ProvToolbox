@@ -1,0 +1,77 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "https://openprovenance.org/schema/catalogue-descriptor-schema.json",
+    "title": "Catalogue descriptor",
+    "description": "What a store that is not generated from a catalogue of templates must know of it, as the template compiler writes it beside the catalogue's SQL script (<sql file>.catalogue.json). Positions count the variables of a template from 1; 0 is isA.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["descriptor_version", "name", "root_package", "sql_file", "search", "base_relations", "templates"],
+    "properties": {
+        "descriptor_version": { "const": 1 },
+        "name": { "type": ["string", "null"] },
+        "root_package": { "type": ["string", "null"] },
+        "sql_file": { "type": ["string", "null"], "description": "The SQL script written for the catalogue." },
+        "search": { "type": "array", "items": { "type": "string" }, "description": "The base relations that records can be searched by." },
+        "base_relations": { "type": "array", "items": { "type": "string" }, "description": "The tables of nodes." },
+        "templates": {
+            "type": "object",
+            "description": "By fully qualified name.",
+            "additionalProperties": { "oneOf": [ { "$ref": "#/definitions/simple" }, { "$ref": "#/definitions/composite" } ] }
+        }
+    },
+    "definitions": {
+        "positions": { "type": "array", "items": { "type": "integer" } },
+        "simple": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "kind", "variables", "nodes", "semantic_type", "relations", "successors", "typed_successors"],
+            "properties": {
+                "name": { "type": "string", "description": "The short name: the template's table, and the suffix of its insert function." },
+                "kind": { "const": "simple" },
+                "variables": { "type": "array", "items": { "$ref": "#/definitions/variable" }, "description": "In the order of the record." },
+                "nodes": { "$ref": "#/definitions/positions", "description": "The positions of the variables that are nodes." },
+                "semantic_type": { "type": ["string", "null"] },
+                "relations": {
+                    "type": "object",
+                    "description": "PROV relation kind, then label, then the positions of the arguments.",
+                    "additionalProperties": { "type": "object", "additionalProperties": { "$ref": "#/definitions/positions" } }
+                },
+                "successors": { "type": "object", "additionalProperties": { "$ref": "#/definitions/positions" } },
+                "typed_successors": { "type": "object", "description": "Position, then pairs (position, kind of relation), flattened.", "additionalProperties": { "$ref": "#/definitions/positions" } }
+            }
+        },
+        "composite": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "kind", "consists_of", "sharing", "linker"],
+            "properties": {
+                "name": { "type": "string" },
+                "kind": { "const": "composite" },
+                "consists_of": { "type": "string", "description": "The fully qualified name of the template of the elements." },
+                "sharing": { "type": "array", "items": { "type": "string" }, "description": "The output variables whose identifiers the elements share." },
+                "linker": { "type": "string", "description": "The table that links the composite to its elements." }
+            }
+        },
+        "variable": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "sql", "input", "output", "node", "type", "sql_type", "conversion", "table", "stored", "logged", "unique", "privacy", "compulsory"],
+            "properties": {
+                "name": { "type": "string", "description": "The name in the template, and the key in a bean's JSON." },
+                "sql": { "type": "string", "description": "The column, and the suffix of the insert function's parameter (input_<sql>)." },
+                "input": { "type": "boolean" },
+                "output": { "type": "boolean" },
+                "node": { "type": "boolean", "description": "An entity, activity or agent, as opposed to a value." },
+                "type": { "type": "string", "description": "The Java type of the value." },
+                "sql_type": { "type": "string" },
+                "conversion": { "enum": ["nullableTEXT", "nonNullableTEXT", "timestamptz", "date", "json", null], "description": "How a text is stored." },
+                "table": { "type": ["string", "null"] },
+                "stored": { "type": "boolean", "description": "False when a privacy annotation keeps the value out of the store." },
+                "logged": { "type": "boolean", "description": "False when a privacy annotation keeps the value out of the CSV line." },
+                "unique": { "type": "boolean" },
+                "privacy": { "enum": ["pseudonym", "transient", null] },
+                "compulsory": { "type": "boolean" }
+            }
+        }
+    }
+}

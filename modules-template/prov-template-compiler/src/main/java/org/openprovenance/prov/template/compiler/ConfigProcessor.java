@@ -176,6 +176,9 @@ public class ConfigProcessor implements Constants {
 
         try {
             configs = objectMapper.readValue(new File(addBaseDirIfRelative(template_builder, inputBaseDir)), TemplatesProjectConfiguration.class);
+            // RS3: the descriptor of this catalogue, collected as its templates are generated
+            catalogueDescriptor = new CatalogueDescriptor(compilerUtil, (key, schema) -> compilerQueryInvoker.sqlConversionFor(key, schema, schema.getTemplate()));
+            compilerCommon.catalogueDescriptor = catalogueDescriptor;
 
             // Output directories from the catalogue are relative to the project being
             // generated, not to the current working directory: in a multi-module reactor
@@ -304,6 +307,11 @@ public class ConfigProcessor implements Constants {
             generateJSonSchemaEnd(configs, cli_src_dir);
 
             generateSQLEnd(configs, cli_src_dir);
+            // RS3: the catalogue's descriptor, beside its SQL script; and in the Rust sources, with the link from each bean of inputs to its outputs
+            if (configs.sqlFile!=null && catalogueDescriptor!=null && !catalogueDescriptor.isEmpty()) {
+                catalogueDescriptor.write(configs, cli_src_dir +"/../resources");
+                if (configs.rust_dir!=null) catalogueDescriptor.writeRust(configs, locations, configs.rust_dir);
+            }
             generateDocumentationEnd(configs, cli_src_dir);
             generateTurtleEnd(configs, cli_src_dir);
             generatePrivacyRegister(cli_webjar_dir);
@@ -511,6 +519,9 @@ public class ConfigProcessor implements Constants {
     public void generateTurtleEnd(TemplatesProjectConfiguration configs, String cli_src_dir) {
         if (configs.turtle!=null) new CompilerTurtle(compilerUtil).generateTurtle(configs, cli_src_dir +"/../resources", compilerFlow.getModels());
     }
+
+    /** RS3: the descriptor of the catalogue being compiled. */
+    private CatalogueDescriptor catalogueDescriptor;
 
     public void generateSQLEnd(TemplatesProjectConfiguration configs, String cli_src_dir) {
         if (configs.sqlFile!=null) compilerSQL.generateSQLEnd(configs.sqlFile, cli_src_dir +"/../resources", getReferencedSqlTables());
@@ -868,7 +879,7 @@ public class ConfigProcessor implements Constants {
         }
 
         if (configs.rust_crate != null) {   // RS2: a library crate of this catalogue, where rust_dir says; cargo is not run
-            org.openprovenance.prov.template.compiler.past.emitter.RustProjectGenerator.writeLibraryCrate(configs.rust_dir, configs.rust_crate, configs.version);
+            org.openprovenance.prov.template.compiler.past.emitter.RustProjectGenerator.writeLibraryCrate(configs.rust_dir, configs.rust_crate, configs.version, configs.rust_store_api);
         } else {
             compileRustProject(configs.rust_dir, configs.name,configs.version);
         }
@@ -1115,6 +1126,7 @@ public class ConfigProcessor implements Constants {
 
 
                 if (configs.sqlFile!=null) compilerSQL.generateSQLInsertFunction(jsonschema + SQL_INTERFACE, templateName, templateFullyQualifiedName, locations, consistsOf, cli_src_dir + "/../sql", bindingsSchema, sharing, getInputOutputMaps(), configs.search);
+                if (catalogueDescriptor!=null) catalogueDescriptor.composite(templateName, templateFullyQualifiedName, consistsOf, sharing, templateName + LINKER_SUFFIX);   // RS3
 
                 SimpleTemplateCompilerConfig config = new SimpleTemplateCompilerConfig();
                 config.name = compositeBeanNameClass;

@@ -1216,6 +1216,11 @@ public class Rust implements Emitter<StringBuilder> {
      * The original name is used to derive both the file name (snake_case) and the Rust type name (PascalCase),
      * preserving underscores before digits (e.g., Inputs_1 -> inputs_1 for file, Inputs1 for type).
      */
+    /** RS3: the Rust path of the type generated for a class of a package: {@code crate::<package>::<file>::<Type>}. */
+    public static String rustPath(String packageName, String className) {
+        return "crate::" + packageName.replace(".", "::") + "::" + toSnakeCase(className) + "::" + toPascalCase(className);
+    }
+
     private String buildModulePath(String packageName, String originalName) {
         String fileName = toSnakeCase(originalName);
         String rustTypeName = toPascalCase(originalName);
@@ -4858,7 +4863,7 @@ public class Rust implements Emitter<StringBuilder> {
                 .contains(name);
     }
 
-    private String toSnakeCase(String name) {
+    private static String toSnakeCase(String name) {
         if (name == null || name.isEmpty()) return name;
 
         // Convert camelCase to snake_case
@@ -4878,7 +4883,7 @@ public class Rust implements Emitter<StringBuilder> {
         return result.toString();
     }
 
-    private String toPascalCase(String name) {
+    private static String toPascalCase(String name) {
         if (name == null || name.isEmpty()) return name;
 
         // Convert snake_case or camelCase to PascalCase

@@ -94,6 +94,9 @@ public class CompilerCommon {
 
     PastFactory pastFactory=new PastFactory();
 
+    /** RS3: collects the descriptor of the catalogue being compiled; null when no one asked for it. */
+    public org.openprovenance.prov.template.compiler.CatalogueDescriptor catalogueDescriptor;
+
 
     Pair<SpecificationFile, Map<Integer, List<Integer>>> generateCommonLib_aux(TemplatesProjectConfiguration configs, Locations locations, Set<QualifiedName> allVars, String name, String templateName, String templateFullyQualifiedName, String packageName, TemplateBindingsSchema bindingsSchema, IndexedDocument indexed, BeanKind beanKind, String fileName, String consistsOf) {
         StackTraceElement stackTraceElement=compilerUtil.thisMethodAndLine();
@@ -139,6 +142,10 @@ public class CompilerCommon {
             pastClass.METHOD(generateGetNodeStatic(bindingsSchema));
 
             successorTable=getTypedSuccessors(allVars, bindingsSchema, indexed);
+            if (catalogueDescriptor != null) {   // RS3: the same tables as the builder's static fields
+                catalogueDescriptor.simple(templateName, templateFullyQualifiedName, bindingsSchema,
+                        getRelations(allVars, bindingsSchema, indexed), generateSucccessorMap(allVars, bindingsSchema, indexed), successorTable);
+            }
 
             pastClass.METHOD(generateGetTypedSuccessorsStatic(successorTable));
             pastClass.METHOD(generateFactoryMethodToBeanWithArray(locations,"record2bean", templateName, packageName, bindingsSchema, BeanDirection.COMMON, null, null));

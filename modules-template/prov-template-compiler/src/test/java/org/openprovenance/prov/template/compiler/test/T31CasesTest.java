@@ -104,6 +104,8 @@ public class T31CasesTest extends TestCase {
             checkExpectations(id, id, c.get("expect"));
         }
 
+        catalogueDescriptor();
+
         String pg = System.getenv("PROV_T31_PG_URL");
         if (pg != null) liveDatabase(pg);
 
@@ -111,6 +113,40 @@ public class T31CasesTest extends TestCase {
         Files.writeString(Path.of(OUT + "cases.md"), report.toString());
         System.out.println("T31: " + byId.size() + " cases, " + failures.size() + " failed expectation(s); report in " + OUT + "cases.md");
         assertTrue("T31 expectations failed:\n" + String.join("\n", failures), failures.isEmpty());
+    }
+
+    /**
+     * RS3: the catalogue descriptor says of each variable what its privacy annotation makes of it, as the SQL does: in C1 the transient
+     * {@code approver_name} is neither stored nor logged, and it is not a parameter of the insert function; the pseudonyms are stored.
+     * C0, the same catalogue without annotation, stores and logs everything. Both descriptors are valid against the descriptor's schema.
+     */
+    void catalogueDescriptor() throws Exception {
+        com.networknt.schema.Schema schema = com.networknt.schema.SchemaRegistry.withDefaultDialect(com.networknt.schema.SpecificationVersion.DRAFT_7)
+                .getSchema(Files.newInputStream(Path.of("src/main/resources/schema/catalogue-descriptor-schema.json")));
+        for (String id : List.of("C0", "C1")) {
+            List<Path> found;
+            try (java.util.stream.Stream<Path> w = Files.walk(Path.of(OUT + id + "/libs"))) {
+                found = w.filter(f -> f.getFileName().toString().endsWith(".catalogue.json")).collect(java.util.stream.Collectors.toList());
+            }
+            if (!check(id, "RS3: one catalogue descriptor", found.size() == 1)) continue;
+            String sql = Files.readString(found.get(0).resolveSibling(found.get(0).getFileName().toString().replace(".catalogue.json", ".sql")));
+            JsonNode descriptor = om.readTree(found.get(0).toFile());
+            check(id, "RS3: the descriptor is valid against its schema " + schema.validate(descriptor), schema.validate(descriptor).isEmpty());
+            int privacy = 0;
+            for (JsonNode t : descriptor.get("templates")) {
+                if (!t.get("kind").asText().equals("simple")) continue;
+                for (JsonNode v : t.get("variables")) {
+                    String name = v.get("name").asText(), kind = v.get("privacy").isNull() ? null : v.get("privacy").asText();
+                    boolean parameter = sql.contains("input_" + v.get("sql").asText() + " ");
+                    if (v.get("input").asBoolean()) check(id, "RS3: " + name + " is a parameter of the insert function exactly when stored", parameter == v.get("stored").asBoolean());
+                    if (kind == null) check(id, "RS3: " + name + " without annotation is stored and logged", v.get("stored").asBoolean() && v.get("logged").asBoolean());
+                    else privacy++;
+                    if ("pseudonym".equals(kind)) check(id, "RS3: the pseudonym " + name + " is stored", v.get("stored").asBoolean());
+                    if (name.equals("approver_name") && id.equals("C1")) check(id, "RS3: approver_name is transient, neither stored nor logged", "transient".equals(kind) && !v.get("stored").asBoolean() && !v.get("logged").asBoolean());
+                }
+            }
+            check(id, "RS3: annotated variables", privacy == (id.equals("C1") ? 4 : 0));
+        }
     }
 
     // ---- expectations ------------------------------------------------------------------------------------------------

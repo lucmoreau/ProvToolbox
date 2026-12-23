@@ -35,6 +35,12 @@ public class TemplatesProjectConfiguration {
      * when that directory is named {@code src}, and {@code rust_dir} itself otherwise. Cargo is not run.
      */
     public String rust_crate;
+    /**
+     * RS3: where cargo finds the crate {@code provstore-api}, for the crate named by {@code rust_crate}: a path (relative to that crate's
+     * root, or absolute) or a version requirement. With it, the crate has the feature {@code store}, under which its beans of inputs
+     * implement the store's trait.
+     */
+    public String rust_store_api;
 
     public boolean integrator;
     public boolean jsweet;

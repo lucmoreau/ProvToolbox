@@ -42,6 +42,15 @@ public class RustProjectGenerator {
      * otherwise. Every file written is a function of the generated tree alone, so two runs write the same bytes. Cargo is not run.
      */
     public static void writeLibraryCrate(String rustDir, String crateName, String version) {
+        writeLibraryCrate(rustDir, crateName, version, null);
+    }
+
+    /**
+     * As {@link #writeLibraryCrate(String, String, String)}; {@code storeApi}, when given, is where cargo finds the crate
+     * {@code provstore-api}: a path (relative to the crate's root, or absolute) or a version requirement. The crate then has the
+     * feature {@code store}, under which its beans of inputs implement the store's trait.
+     */
+    public static void writeLibraryCrate(String rustDir, String crateName, String version, String storeApi) {
         if (rustDir == null) throw new IllegalArgumentException("rust_crate '" + crateName + "' needs rust_dir, the directory of the generated Rust");
         if (!crateName.matches("[a-z][a-z0-9_]*")) throw new IllegalArgumentException("rust_crate '" + crateName + "' is not a crate name: lower-case letters, digits and _ only, starting with a letter");
         Path src = Paths.get(rustDir).toAbsolutePath().normalize();
@@ -65,6 +74,11 @@ public class RustProjectGenerator {
                     + "[package]\nname = \"" + crateName + "\"\nversion = \"" + cargoVersion(version) + "\"\nedition = \"2021\"\npublish = false\n\n"
                     + "[lib]\npath = \"" + (conventional ? "src/lib.rs" : "lib.rs") + "\"\n\n"
                     + "[dependencies]\nserde = { version = \"1\", features = [\"derive\"] }\nserde_json = \"1\"\n";
+            if (storeApi != null) {
+                boolean isPath = storeApi.contains("/") || storeApi.startsWith(".");
+                cargo += "provstore-api = { " + (isPath ? "path" : "version") + " = \"" + storeApi + "\", optional = true }\n\n"
+                        + "[features]\n# the beans of inputs implement provstore-api's TemplateInput, so that a store records them\nstore = [\"dep:provstore-api\"]\n";
+            }
             Files.writeString(root.resolve("Cargo.toml"), cargo);
         } catch (IOException e) {
             throw new java.io.UncheckedIOException(e);

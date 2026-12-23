@@ -23,7 +23,7 @@ Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sect
 | RS1 | The order of a composite's elements, in the generated SQL | – | S | 🟡 compiler changed; automated database tests come with RS5 and RS6 |
 | RS2 | Generated Rust that compiles, for any catalogue | – | M | ✅ 2026-12-23, with two points left to later stages |
 | RS2b | The generated Rust traits report errors (Q5 as ruled) | RS2 | M | ✅ 2026-12-23 |
-| RS3 | The catalogue descriptor and the generated trait | RS2 | L | ⬜ |
+| RS3 | The catalogue descriptor and the generated trait | RS2 | L | ✅ 2026-12-23 |
 | RS4 | The workspace, values, CSV line and hash | RS3 | M | ⬜ |
 | RS5 | Recording: simple and composite, submission keys | RS1, RS4 | L | ⬜ |
 | RS6 | Relations, installation, conformance with the Java service | RS5 | L | ⬜ |
@@ -97,6 +97,22 @@ for the trait.
 functions as PostgreSQL reports them (`pg_proc`); privacy annotations: a variable that is not stored has no column.
 
 **Done when**: these comparisons pass, and two runs of the compiler write the same bytes.
+
+**Built 2026-12-23.** `CatalogueDescriptor` (in the compiler; the board had named it `CompilerCatalogueDescriptor`) collects each simple template as its builder is generated
+(`CompilerCommon`) and each composite as its SQL is (`ConfigProcessor`), and writes `<sql file>.catalogue.json` beside the SQL script, for every catalogue that has one. The
+format is in the design, §4.2, and has a JSON schema (`schema/catalogue-descriptor-schema.json`). With `rust_dir`, the crate also gets `catalogue.json` and a module
+`catalogue` with `DESCRIPTOR` and, when the catalogue has `integrator`, `impl TemplateInput for XInputs` under the cargo feature `store`. A new optional catalogue entry,
+`rust_store_api`, says where cargo finds `provstore-api` (a path or a version); the four library catalogues have it. New: the workspace `modules-rust/` with the crate
+`provstore-api` (the trait, the descriptor's types, a reader that refuses another version, an unknown field, or a composite of an unknown template).
+Checks: `CatalogueDescriptorTest` (library) compares, for *plead*, *ptm* and *datatypes*, the order of the record, inputs, outputs, tables, unique variables, semantic type,
+relations, successors and typed successors with the generated `CatalogueDispatcher`; `T31CasesTest` checks the privacy cases C0 and C1 (a transient variable is neither stored
+nor logged, and is not a parameter of the insert function) and validates both descriptors against the schema; `provstore-api`'s tests read the four descriptors, whole; the four
+crates pass `cargo check --features store`; two runs of the compiler wrote the same crate and descriptor. Both modules' suites pass (compiler: 34 classes; library: 4).
+By hand, on PostgreSQL 14: for the six simple templates of *plead*, the parameters and the answer of the insert functions (`pg_proc`: names, order, types) are the
+descriptor's.
+**Not verified**: *pg*'s descriptor against its dispatcher, because the generated dispatcher of *pg* cannot be constructed outside a service (a null namespace in
+`Pg_capturingBuilder.make`; so before this stage): its descriptor is read, not compared. The `pg_proc` comparison is not an automated test yet: the store makes it when it
+opens a database (RS5). The schema validation was not cross-checked with a second validator.
 
 ### RS4. The workspace, values, CSV line and hash (§5, §6.1, §6.5, §9)
 
@@ -196,3 +212,4 @@ The recommendations of Q1–Q12. A different answer changes:
 |---|---|
 | 2026-12-23 | Design and board written. Prototype: §12 of the design. |
 | 2026-12-23 | Approved by Luc. Q5 ruled differently from the recommendation: stage RS2b added. Q9 (CSV) later; Q12 (authentication) to be explored later. |
+| 2026-12-23 | RS1, RS2, RS2b and RS3 built; see each stage. |

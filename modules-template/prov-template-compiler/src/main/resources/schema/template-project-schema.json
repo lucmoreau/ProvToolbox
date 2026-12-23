@@ -304,6 +304,10 @@
         "rust_dir": {
             "type": "string"
         },
+        "rust_store_api": {
+            "type": "string",
+            "description": "Where cargo finds the crate provstore-api, for the crate named by rust_crate: a path (relative to that crate's root, or absolute) or a version requirement. With it the crate has the feature store, under which its beans of inputs implement the store's trait."
+        },
         "rust_crate": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9_]*$",

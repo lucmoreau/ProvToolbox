@@ -78,7 +78,14 @@ fn end(simple: &Simple, values: &[Value], p: i32) -> Result<Option<i32>> {
 
 /// Whether the record gives no value to an end: nothing, or an empty text. False for an end that is absent.
 fn empty(values: &[Value], p: i32) -> bool {
-    p != -1 && matches!(&values[(p - 1) as usize], Value::Null) || p != -1 && matches!(&values[(p - 1) as usize], Value::Text(t) if t.is_empty())
+    if p == -1 {
+        return false;
+    }
+    match &values[(p - 1) as usize] {
+        Value::Null => true,
+        Value::Text(t) => t.is_empty(),
+        _ => false,
+    }
 }
 
 /// Writes the rows of some records of one template: of a record, or of the elements of a composite. `values` are those of a

@@ -286,3 +286,89 @@ async fn the_same_submissions_make_equal_answers_and_equal_tables() {
         eprintln!("[provstore tests] {name}: {} steps, {recorded} records, {rows} rows in {} tables: equal in the two stores", by_java.len(), own.len());
     }
 }
+
+/// The records that a run made: the template, the identifier and the principal of each, the elements of a composite included.
+fn records(steps: &Json, answers: &[Json]) -> Vec<(String, i64, String)> {
+    let mut all = Vec::new();
+    for (step, answer) in steps.as_array().unwrap().iter().zip(answers) {
+        let principal = step["principal"].as_str().unwrap();
+        for made in answer.get("ok").and_then(Json::as_array).into_iter().flatten() {
+            all.push((made["isA"].as_str().unwrap().to_string(), made["ID"].as_i64().unwrap(), principal.to_string()));
+            for element in made.get("__elements").and_then(Json::as_array).into_iter().flatten() {
+                all.push((element["isA"].as_str().unwrap().to_string(), element["ID"].as_i64().unwrap(), principal.to_string()));
+            }
+        }
+    }
+    all.sort();
+    all.dedup();
+    all
+}
+
+/// The first submission of each key of a script: what a client that had no answer sends again.
+fn resends(steps: &Json) -> Json {
+    let mut seen = std::collections::HashSet::new();
+    json!(steps.as_array().unwrap().iter().filter(|s| s["key"].as_str().is_some_and(|k| seen.insert(k.to_string()))).cloned().collect::<Vec<_>>())
+}
+
+async fn rows(database: &str) -> i64 {
+    let client = common::client(database).await;
+    let mut total = 0;
+    for table in table_names(database).await {
+        total += common::count(&client, &format!("\"{table}\"")).await;
+    }
+    total
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn on_one_database_each_store_reads_what_the_other_wrote() {
+    for name in ["plead", "ptm", "datatypes"] {
+        let database = format!("shared_{name}");
+        let Some((config, catalogue)) = common::installed(&database, common::library(name)) else { return };
+        // the Java store first: it installs what the service installs when it starts, over what the Rust store installed
+        let java_steps = script(&catalogue, "java");
+        let Some(java_first) = java(&database, name, &java_steps) else { return };
+        // the Rust store opens the database after that, and records its own
+        let store = Store::connect(config, catalogue.clone()).await.unwrap();
+        let rust_steps = script(&catalogue, "rust");
+        let rust_first = rust(&store, &rust_steps).await;
+        let (java_records, rust_records) = (records(&java_steps, &java_first), records(&rust_steps, &rust_first));
+        assert!(java_records.len() >= 5 * catalogue.templates.len() && rust_records.len() == java_records.len(), "{name}: {} and {}", java_records.len(), rust_records.len());
+        assert!(java_records.iter().all(|r| !rust_records.contains(r)), "the two stores made records of their own");
+
+        // Each store is sent the other's keyed submissions again, and its own: nothing is recorded, and the two answer the same.
+        let before = rows(&database).await;
+        let mut again = resends(&java_steps).as_array().unwrap().clone();
+        again.extend(resends(&rust_steps).as_array().unwrap().iter().cloned());
+        let mut script_for_java = again.clone();
+        // and the Java store computes the hash of each record that the Rust store made, from the tables
+        for (template, id, principal) in &rust_records {
+            script_for_java.push(json!({"op": "hash", "template": template, "id": id, "principal": principal}));
+        }
+        let by_java = java(&database, name, &json!(script_for_java)).unwrap();
+        let by_rust = rust(&store, &json!(again)).await;
+        assert_eq!(before, rows(&database).await, "{name}: a key used again records nothing, whichever store had it first");
+        for (k, step) in again.iter().enumerate() {
+            assert!(by_java[k].get("ok").is_some(), "{name}: the Java store on {step}: {}", by_java[k]);
+            assert_eq!(comparable(by_java[k].clone()), comparable(by_rust[k].clone()), "{name}: the key {} sent again", step["key"]);
+            // and that answer is the one the key had the first time: its identifiers
+            let first = if k < again.len() / 2 { &java_first } else { &rust_first };
+            let steps = if k < again.len() / 2 { &java_steps } else { &rust_steps };
+            let at = steps.as_array().unwrap().iter().position(|s| s["key"] == step["key"]).unwrap();
+            assert_eq!(first[at]["ok"][0]["ID"], by_rust[k]["ok"][0]["ID"], "{name}: {}", step["key"]);
+            assert_eq!(first[at]["hashes"], by_rust[k]["hashes"], "{name}: {}", step["key"]);
+        }
+
+        // The hashes: the Rust store finds every record of the Java store intact, and the Java store computes, for every record of
+        // the Rust store, the hash that the Rust store kept.
+        for (template, id, _) in &java_records {
+            let audit = store.audit(template, *id as i32).await.unwrap().unwrap_or_else(|| panic!("{name}: {template} {id} is not read"));
+            assert!(audit.intact(), "{name}: {template} {id}, made by the Java store: {audit:?}");
+        }
+        for (k, (template, id, _)) in rust_records.iter().enumerate() {
+            let audit = store.audit(template, *id as i32).await.unwrap().unwrap();
+            assert!(audit.intact());
+            assert_eq!(by_java[again.len() + k]["hash"], json!(audit.kept), "{name}: {template} {id}, made by the Rust store: {}", by_java[again.len() + k]);
+        }
+        eprintln!("[provstore tests] {name}, one database: {} records by the Java store and {} by the Rust store, {} keys sent again to each; every hash verified by the other store", java_records.len(), rust_records.len(), again.len());
+    }
+}

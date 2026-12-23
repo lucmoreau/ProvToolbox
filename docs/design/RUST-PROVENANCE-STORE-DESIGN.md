@@ -98,9 +98,16 @@ What the script does not create is created today by the Java service when it sta
 | `predecessor_table`, `backward_dispatch`, traversal functions and indexes | `TemplateQuery` | §7.3 |
 | `record_index.signature` | `ALTER TABLE`, when signing is configured | not created (Q10) |
 
-**Installing is explicit**: `store.install()` in the library, `provstore-server install` or `--install` for the server. A store that is
+**Installing is explicit**: `Store::install(config, catalogue, sql)` in the library, `provstore-server install` or `--install` for the server. A store that is
 only opened changes no definition; it checks that the objects it needs exist and names those that are missing. A program must be
 able to run with a database role that cannot create tables.
+
+*(As built in RS6.)* `install` runs, in one transaction: the script of the tables of relations (the Java service's own file,
+`utils.sql`, embedded in the crate), the catalogue's SQL script, and a `CREATE UNIQUE INDEX` for the unique variables of each
+template, unless its table already has a unique index on those columns. All of it or nothing; installing again changes no
+definition and no data, and a store that is open meanwhile goes on. The generated crate embeds the catalogue's script as
+`catalogue::SQL`, beside `catalogue::DESCRIPTOR`: a program that has the crate needs no other file to install its catalogue.
+What the Java service installs for traversals is added in RS9.
 
 ## 4. What the compiler must provide
 
@@ -234,19 +241,22 @@ Errors are one enum, whose cases a caller can act on:
 | Error | Meaning | HTTP |
 |---|---|---|
 | `UnknownTemplate` | `isA` names no template of the catalogue | 400 |
-| `Invalid` | a value of the wrong type, a missing text that is declared `nonNullableTEXT`, an unknown field | 400 |
+| `Invalid` | a value of the wrong type, no value for a variable that must have one, an unknown field | 400 |
 | `ReshapedResend` | the key names a composite with another number of elements, or a record of another template | 409 |
 | `NotFound` | no such record, or not visible to this principal (not distinguished, so as not to reveal it) | 404 |
 | `Unsupported` | the template has a value that the store cannot hash as the Java store does (§6.5): nothing is recorded | 501 |
 | `Catalogue` | the descriptor and the database do not agree: another catalogue's functions, or none | 500 |
 | `Database` | PostgreSQL refused or is unreachable; carries the SQLSTATE | 500 / 503 |
 
-*(As built in RS5.)* `Invalid` also covers what PostgreSQL itself refuses as a value: a date that is not one, a NOT NULL or CHECK
-constraint, such as the form of a pseudonym. The store is stricter than the Java service on the bean: a field that is no variable
-of the template, a text where a number is declared, and an element of a composite without a token for a variable that its elements
-share (the SQL would leave such an element out, silently) are `Invalid`; the Java service ignores the first and converts the second.
-`Store::connect` checks the insert functions of the database against the descriptor (`pg_proc`: names, order, types), and refuses to
-open on a difference.
+*(As built in RS5 and RS6.)* `Invalid` also covers what PostgreSQL itself refuses as a value: a date that is not one, a NOT NULL or
+CHECK constraint, such as the form of a pseudonym. A record without a value for a compulsory variable, and an element of a composite
+without a token for a variable that its elements share, are refused as the Java store refuses them, in its words
+(`The variable file has no value, in a record of template plead_transforming`). The store is stricter than the Java service on two
+points: a field that is no variable of the template, and a text where a number is declared, are `Invalid`; the Java service ignores
+the first and converts the second.
+`Store::connect` checks the database against the descriptor: the tables and their columns, the tables of the relations that the
+catalogue has, the index of the submission keys, the indexes of the unique variables, and each insert function (`pg_proc`: names,
+order, types). It refuses to open on a difference, and its error names everything that is missing or different.
 
 ## 6. Recording
 
@@ -272,6 +282,20 @@ In one transaction (D5):
 4. insert its PROV relations in the `__PROV_*` tables, by the rules of `RelationMapping`.
 
 Steps 1 and 2 are one statement, as in Java.
+
+*(As built in RS6, from what the Java store does, which the comparison of §10 showed.)* An element of a composite is a record of its
+template too: it has its own hash, in its own row of `record_index`, and its own relations, under its template and its identifier.
+The composite's hash is kept in the composite's row. The hash is kept in the row of `record_index` that the submission made, and in
+no other (the Java store updates every row of the record's key and principal; see Q19). The relations of all the elements of a
+composite are written by one statement for each kind of relation.
+
+An end of a relation is an identifier, and the columns of the tables of relations are integers. A catalogue may have an identifier
+as a text (*ptm*: `template`, `bindings`): its value must then read as an integer. Otherwise the record is refused (`Invalid`), in
+words. The Java store refuses it too, but by accident: see Q17.
+
+The first answer for a composite has `count` (the number of its elements), `type` (their template) and `consistsOf` (the class of
+their answers). The answer to a composite's key that is used again has `isA`, `ID` and `__elements` only: so it is in the Java store
+(Q18), and so it is here.
 
 ### 6.3 The order of a composite's elements (D6): a defect to correct first
 
@@ -413,6 +437,41 @@ the store: no object-relational layer, and no macro that needs a database to com
 The catalogues are the library's own (*plead*, *ptm*, *pg*) and *datatypes*, the test catalogue of T53 (`tp_datatypes.json`), which has every data type, records that
 chain and join, and composites.
 
+### 10.1 The comparison with the Java store, as built (RS6)
+
+`provstore/tests/conformance.rs`. The Java store is run without the web service: `StoreConformanceDriver`, a test class of
+`service-templates-core`, assembles the parts of the service's store as `TemplateService` does, with a pool of connections (each
+submission one transaction), and sends each submission by the path of a request posted to `/statements`
+(`TemplateLogic.processIncomingJson`). The Rust test starts it with the classpath that the module's build writes in
+`target/test.classpath`. What is compared is therefore the store, not the HTTP layer: that is for the server (§8).
+
+The script of a catalogue has, for every simple template: a full record, a sparse one, a keyed one, its key again with the same
+values and with others, a request of two records, a record without a compulsory value, and, where a relation has a text at an end,
+a record whose text is not an integer and one without it. For every composite: four elements, one element, a keyed one of three,
+its key again with three and with two, an element without a token. Then a template that the catalogue does not have. The values
+include texts with quotes, commas, line breaks, backslashes and SQL; doubles such as `1.0E-7`, `1.0E21` and `0.30000000000000004`;
+times with offsets and microseconds; two principals.
+
+**Equal**: every answer, with its hashes; every row of every table that the installation makes (the records, the linkers, the
+tables of nodes, `record_index`, the tables of relations), apart from `created_at`. On one database: each store answers the other's
+keys as the other did, nothing is recorded by a key used again, the Rust store finds every record of the Java store intact, and the
+Java store computes for every record of the Rust store the hash that the Rust store kept.
+
+**Differences that remain**, each by decision:
+
+| Difference | Reason |
+|---|---|
+| The words of a refusal, except for a variable without value, which has the Java store's words | The cases are the same (unknown template, reshaped resend, …); the texts are each store's. For the server, the HTTP status is what is compared (RS10). |
+| A text at an end of a relation that is not an integer: the Java store fails with PostgreSQL's syntax error; the Rust store refuses the record with `Invalid` | Refused by both, and nothing is recorded by either. See Q17. |
+| The rows of the tables of relations are compared without their own `id`, and in any order | The Java store writes the relations of a record in the order of a hash table. |
+| The Rust store refuses an unknown field and a text for a number | §5. Not in the script: the Java store would record them. |
+| `record_index.signature` | Not made by the Rust store (Q10). |
+
+**Not compared**: *pg*, whose Java dispatcher cannot be constructed (a null namespace in `Pg_capturingBuilder.make`); the Rust store
+records its templates (RS5), alone. A catalogue with a unique variable: the Java service cannot make the index of the only test
+catalogue that has one (Q20). What the Java service installs when it starts beyond the catalogue's SQL (the traversal functions,
+`predecessor_table`): RS9.
+
 ## 11. Risks
 
 | Risk | Answer |
@@ -465,3 +524,7 @@ Each has a recommendation, which the board assumes.
 | **Q14** | (added 2026-12-23, RS4) The Java store hashes a composite from its elements as the database returns them, by a query without `ORDER BY` (`TemplateQuery.queryComposite`). Since RS1 the elements are inserted in the order sent, so the database returns them so in practice, but nothing says it must. The Rust store reads them in the order of the linker's rows (`ORDER BY l.id`), as the Java store does when it answers a repeated key; that is the order sent. Say so in Java too? | **Yes, later, as a change of its own**: `ORDER BY linker.id` in `queryComposite`. It changes no hash that is right today. Not done in this work: it is the Java store's behaviour. | Leave it. |
 | **Q15** | (added 2026-12-23, RS4) Two limits of "the same hash as Java" (D7), found when reproducing it. (a) A double is written by `Double.toString`, which changed in Java 19: the Rust store writes what Java 19 and later write. A Java store on an older JVM would hash some doubles differently, from the Java store on a newer JVM too. (b) A time before 1583 reaches the Java store through JDBC in another calendar, and one after 9999 is written with a sign: the Rust store refuses to hash such a time rather than risk another hash. | **Accept both**: the build needs Java 21, and such times are not provenance of this era. The refusal is an error on recording, with the reason. | Reproduce the old JVM's doubles as an option; investigate the old times. |
 | **Q16** | (added 2026-12-23, RS5) A submission key is looked up whoever uses it: in the Java store, a principal who repeats another principal's key is answered with that principal's record (its identifiers), and so it is in the Rust store, for D8. Also, the Java store answers a key that names a record of another template with that record; the Rust store refuses it (409), because its typed answer could not hold it. | **Keys per principal, in both stores, later**: answer 409 when the key belongs to another principal. It is a change of the Java service's behaviour, so it is not made here. Keep the refusal for another template. | Leave as it is. |
+| **Q17** | (added 2026-12-23, RS6) **A defect of the Java service, of security.** `RelationMapping` writes the values of the ends of a relation into the text of its `INSERT`, as they are, without quotes (`getEntryIfNotMinus1`: `o.toString()`). For an identifier that is an integer this is harmless. For a catalogue that has an identifier as a text (*ptm*: `template`, `bindings`; the privacy test catalogue: `approver`, `order`), the text of a submission becomes SQL: a value that is not a number makes the statement fail, and the submission with it (seen in the comparison: `(2,'file',template 10 two lines,'file',…`); a value written for the purpose could do more. I did not build such a value; nothing in the code prevents one. The Rust store sends these values as parameters, and refuses a text that is not an integer. | **Correct the Java service**: bind the values, or refuse a text that is not of digits before composing the statement. A small change, with a test beside `RequestValuesInSqlTest`. Not made here: it is the Java service's behaviour, and yours to decide. | Leave it, if every deployed catalogue has integer identifiers only: then it cannot be reached. |
+| **Q18** | (added 2026-12-23, RS6) In the Java store, the first answer for a composite has `count`, `type` and `consistsOf`; the answer to its key used again (`recoverBySubmissionKey`) has `isA`, `ID` and `__elements` only. A client that reads `count` of a replayed answer finds nothing. The Rust store does the same, for D8. | **Make the replayed answer the same as the first, in both stores, later.** | Leave as it is. |
+| **Q19** | (added 2026-12-23, RS6) `TemplateQuery.updateHash` sets the hash in every row of `record_index` that has the record's key, table and principal. With a unique variable, a value registered again has several such rows, one for each registration; twenty registrations at once, each in its transaction, then wait for each other's rows: PostgreSQL reported deadlocks when the Rust store did the same. The Rust store now sets the hash in the one row that its submission made, which gives the same table. The Java service with a pool of connections is exposed to the same deadlock. | **Correct the Java service likewise** (update by the row's own `id`), when unique variables are used with a pool. | Leave it: without a pool, the Java service runs one statement at a time. |
+| **Q20** | (added 2026-12-23, RS6) Two observations on unique variables. (a) `TemplateQuery.generateUniqueIndexes` names the column by the variable's name, not by its column's: for a variable whose column is renamed (`order`, stored as `_order`), its `CREATE UNIQUE INDEX … (order)` is not valid SQL, and the insert function's `ON CONFLICT` then has no index. The Rust store uses the column's name. For a variable that is not renamed the two make the same index, under the same name. (b) Registering a unique value again answers with its first record, and writes one more row of `record_index` and the relations once more, in both stores: the insert function says nothing of whether it inserted. | **(a) Correct the Java service**, one line. **(b) Leave**: harmless, and the same in both stores. | (b) Have the insert function say whether it inserted, and write nothing more for a value already registered: a change of the generated SQL. |

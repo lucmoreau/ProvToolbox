@@ -32,14 +32,19 @@ fn transforming(n: i32) -> PleadTransformingInputs {
 fn the_embedded_descriptor_is_the_one_beside_the_sql() {
     let Some(generated) = common::library("plead") else { return };
     assert_eq!(plead_catalogue::catalogue::DESCRIPTOR, generated.descriptor);
+    assert_eq!(plead_catalogue::catalogue::SQL, std::fs::read_to_string(generated.sql).unwrap());
     Catalogue::from_json(datatypes_catalogue::catalogue::DESCRIPTOR).unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bean_of_inputs_is_recorded_and_its_bean_of_outputs_answered() {
-    let Some((config, _)) = common::installed("typed", common::library("plead")) else { return };
-    // the catalogue is the one the crate embeds: a program needs the crate and a database, nothing else
-    let store = Store::connect(config, Catalogue::from_json(plead_catalogue::catalogue::DESCRIPTOR).unwrap()).await.unwrap();
+    // the catalogue and its SQL are those that the crate embeds: a program needs the crate and a database, nothing else
+    let Some(cluster) = common::cluster() else { return };
+    cluster.create("typed");
+    let config = provstore::StoreConfig::new(&cluster.connection("typed")).unwrap();
+    let catalogue = Catalogue::from_json(plead_catalogue::catalogue::DESCRIPTOR).unwrap();
+    Store::install(&config, &catalogue, plead_catalogue::catalogue::SQL).await.unwrap();
+    let store = Store::connect(config, catalogue).await.unwrap();
     let client = common::client("typed").await;
 
     let made: Recorded<PleadTransformingOutputs> = store.record(&transforming(12), &Submission::by("joe").key("order-17")).await.unwrap();
@@ -56,6 +61,7 @@ async fn a_bean_of_inputs_is_recorded_and_its_bean_of_outputs_answered() {
 
     // a bean with a double
     let mut validating = PleadValidatingInputs::new();
+    validating.testing_dataset = Some(5);
     validating.score_value = Some(0.1 + 0.2);
     let validated = store.record(&validating, &Submission::by("joe")).await.unwrap();
     let stored: f64 = client.query_one("SELECT score_value FROM plead_validating WHERE id = $1", &[&validated.id]).await.unwrap().get(0);
@@ -66,6 +72,7 @@ async fn a_bean_of_inputs_is_recorded_and_its_bean_of_outputs_answered() {
     for (k, token) in [-7, -9, -8, -7].into_iter().enumerate() {
         let mut element = PleadTransformingInputs1::new();
         element.filename = Some(format!("e{k}.csv"));
+        element.file = Some(1);
         element.transformed_file = Some(token);
         element.transforming = Some(-1);
         element.n_rows = Some(k as i32);
@@ -129,6 +136,7 @@ fn the_catalogue_s_own_trait_records_through_a_store() {
     let mut composite = PleadTransformingCompositeInputs::new();
     let mut element = PleadTransformingInputs1::new();
     element.filename = Some("e.csv".into());
+    element.file = Some(1);
     element.transformed_file = Some(-1);
     element.transforming = Some(-1);
     composite.elements.push(element);
@@ -138,6 +146,6 @@ fn the_catalogue_s_own_trait_records_through_a_store() {
     let mut missing = transforming(3);
     missing.filename = None;
     let error = uses_the_trait(&mut processor, &missing).unwrap_err();
-    assert!(error.to_string().contains("filename is missing"), "{error}");
+    assert!(error.to_string().contains("The variable filename has no value, in a record of template plead_transforming"), "{error}");
     assert!(matches!(error.downcast_ref::<Error>(), Some(Error::Invalid(_))));
 }

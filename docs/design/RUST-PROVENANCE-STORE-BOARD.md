@@ -26,7 +26,7 @@ Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sect
 | RS3 | The catalogue descriptor and the generated trait | RS2 | L | ✅ 2026-12-23 |
 | RS4 | The workspace, values, CSV line and hash | RS3 | M | ✅ 2026-12-23 |
 | RS5 | Recording: simple and composite, submission keys | RS1, RS4 | L | ✅ 2026-12-23 |
-| RS6 | Relations, installation, conformance with the Java service | RS5 | L | ⬜ |
+| RS6 | Relations, installation, conformance with the Java service | RS5 | L | ✅ 2026-12-23 |
 | RS7 | Record queries and access | RS6 | M | ⬜ |
 | RS8 | Named queries | RS5 | M | ⬜ |
 | RS9 | Traversals | RS6 | L | ⬜ |
@@ -186,6 +186,32 @@ other's repeated keys. Installing twice changes nothing. Opening an incomplete d
 
 **Done when**: no difference remains, or each that remains is listed in the design with its reason.
 
+**Built 2026-12-23.** The comparison first, because it changed the rest. `StoreConformanceDriver` (a test class of `service-templates-core`) is the Java store without the
+web service: the service's parts, assembled as the service assembles them, running a script of submissions by the path of a request posted to `/statements`. The module's
+build writes its test classpath to `target/test.classpath`, with which `provstore/tests/conformance.rs` starts it. Two tests, on *plead*, *ptm* and *datatypes*:
+the same script to each store on its own database (49, 28 and 28 steps; 46, 27 and 25 records): every answer equal, with its hashes, and every row of every installed table
+equal (382, 294 and 195 rows in 23, 14 and 18 tables), apart from `created_at`; then both stores on one database (41, 21 and 26 records each): each answers the other's keys
+as the other did, a key used again records nothing, the Rust store finds every record of the Java store intact, and the Java store computes for every record of the Rust
+store the hash that the Rust store kept. The script and the differences that remain are in the design, §10.1.
+What the comparison found, and what was changed in the Rust store for it: a record without a compulsory value is refused, in the Java store's words; a composite's answer
+has `count` and `type`, and not when its key is used again; each element of a composite has its own hash and its own relations; an identifier that is a text at an end of
+a relation must read as an integer.
+Also built: the rows of the tables of relations (`relations.rs`), written in the record's transaction, one statement for each kind whatever the number of records;
+`Store::install` (the tables of relations, the catalogue's script, the unique indexes; one transaction); the check on opening, which names everything missing or different;
+`Store::audit` (the hash kept for a record, and the hash of the record as its table holds it now); the generated crate embeds its catalogue's SQL (`catalogue::SQL`).
+A test catalogue with a unique variable: case U1 of the compiler's T31 tests.
+Tests beside the comparison, `provstore/tests/install.rs`, 5: installing twice changes no definition and no data, on the four library catalogues, and gives the definitions
+that the scripts run by hand give; a store open during an installation goes on; an installation that fails leaves nothing; an incomplete database is refused with the list
+of what it lacks (six things removed, six named); the relations of a record, row by row, of a record without delegate, of a record that fails, of a key used again, of
+the elements of a composite; a unique value registered twice, and from 20 connections at once, is one record. The tests of RS5 now install with `Store::install`.
+Found in the Java service, and raised in the design: Q17 (values of text identifiers written into the SQL of the relations: a defect of security), Q18, Q19 (a deadlock,
+which the Rust store had too and no longer has), Q20.
+Measured here, after the hashes and relations of elements: a composite of 10,000 elements, 3.2 s; 500 records one after the other, 0.5 s.
+**Not verified**: *pg* against the Java store (its Java dispatcher cannot be constructed). A unique variable against the Java store (Q20 (a)). The composite of the privacy
+catalogue. The HTTP answers of the Java service (status, headers, receipts): RS10. What the Java service installs for traversals: RS9. The comparison needs Java, Maven's
+build of `service-templates-core` and PostgreSQL; without one of them its tests say so and pass, so a green run of `cargo test` alone does not prove that it ran: its two
+lines `[provstore tests] … equal in the two stores` do.
+
 ### RS7. Record queries and access (§7.1, §7.2)
 
 **What**: `get`, `recent`, `search`, `mentioning`, `hash`, `verify`, with the principal.
@@ -257,3 +283,4 @@ The recommendations of Q1–Q12. A different answer changes:
 | 2026-12-23 | Approved by Luc. Q5 ruled differently from the recommendation: stage RS2b added. Q9 (CSV) later; Q12 (authentication) to be explored later. |
 | 2026-12-23 | RS1, RS2, RS2b and RS3 built; see each stage. |
 | 2026-12-23 | RS4 and RS5 built. Questions Q14, Q15, Q16 added to the design. |
+| 2026-12-23 | RS6 built: the Rust store and the Java store make equal answers and equal tables. Four findings on the Java service: Q17 (security), Q18, Q19, Q20. |

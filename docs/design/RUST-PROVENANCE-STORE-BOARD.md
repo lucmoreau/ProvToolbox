@@ -22,7 +22,7 @@ Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sect
 |---|---|---|---|---|
 | RS1 | The order of a composite's elements, in the generated SQL | – | S | 🟡 compiler changed; automated database tests come with RS5 and RS6 |
 | RS2 | Generated Rust that compiles, for any catalogue | – | M | ✅ 2026-12-23, with two points left to later stages |
-| RS2b | The generated Rust traits report errors (Q5 as ruled) | RS2 | M | ⬜ |
+| RS2b | The generated Rust traits report errors (Q5 as ruled) | RS2 | M | ✅ 2026-12-23 |
 | RS3 | The catalogue descriptor and the generated trait | RS2 | L | ⬜ |
 | RS4 | The workspace, values, CSV line and hash | RS3 | M | ⬜ |
 | RS5 | Recording: simple and composite, submission keys | RS1, RS4 | L | ⬜ |
@@ -80,6 +80,10 @@ beans and written back unchanged, for every template of these catalogues.
 **Tests**: the generated Java and JavaScript of the test catalogues are byte-identical before and after; `cargo test` of the catalogues of RS2 and of the T36 flow fixture; the transport example builds and runs.
 
 **Done when**: these pass.
+
+**Built 2026-12-23.** A rule of the Rust emitter (`Rust.isFallible`): the methods that record a bean, `process(XInputs) -> XOutputs` of `InputOutputProcessor`, of `TemplateInvoker` and of the classes that implement them (`BeanHistory`, `BeanLocalEnactor3`), and `TemplateInvoker`'s `generic_post_and_return`, return `Result<_, Box<dyn std::error::Error + Send + Sync>>`. Their returns are wrapped in `Ok(...)`, and a fallible call inside them is followed by `?`, so `BeanHistory` passes on its delegate's failure and records nothing in its history. Closures are not affected.
+Only `Rust.java` changed, so the Java, JavaScript and Python written are the same by construction; they were not compared byte for byte. The compiler module's suite passes (34 test classes, no failure), with cargo present, and `cargo check` passes for *plead*, *ptm*, *pg* and *datatypes*.
+**Not verified**: a Rust program that calls these methods and meets an error (it comes with the store, RS5); the transport example, which is not in this repository and whose hand-written `main.rs` must now handle the results.
 
 ### RS3. The catalogue descriptor and the generated trait (§4.2, §4.3)
 

@@ -143,6 +143,43 @@ public class Rust implements Emitter<StringBuilder> {
     /** True while emitting a getter whose body returns a field of self that is an Option<T>: it returns the Option (T47). */
     private boolean currentMethodReturnsSelfOptionValue = false;
     private TypeName currentMethodReturnType = null;         // Declared return type of the current method (for convertWithType in RETURN handler)
+    /** True while emitting a method that can fail in Rust (RS2b): it returns a Result, its returns are wrapped in Ok(...), and the fallible calls it makes are followed by ?. */
+    private boolean currentMethodFallible = false;
+
+    /** RS2b: the error of a method that records a bean. Any error can be boxed into it, and it can cross threads. */
+    public static final String FALLIBLE_ERROR = "Box<dyn std::error::Error + Send + Sync>";
+
+    /**
+     * RS2b: the methods that can fail in Rust, though their Java and JavaScript counterparts throw: the methods that record a bean,
+     * {@code process(XInputs) -> XOutputs} of InputOutputProcessor, of TemplateInvoker and of every class that implements them, and
+     * TemplateInvoker's {@code generic_post_and_return}, by which they reach a store. In Rust they return {@code Result<_, }{@value #FALLIBLE_ERROR}{@code >}.
+     */
+    static boolean isFallible(Method method) {
+        if (method.returnType == null) return false;
+        if (org.openprovenance.prov.template.compiler.common.Constants.GENERIC_POST_AND_RETURN.equals(method.name)) return true;
+        return "process".equals(method.name)
+                && method.parameters != null && method.parameters.size() == 1
+                && endsWith(method.parameters.get(0).type, "Inputs")
+                && endsWith(method.returnType, "Outputs");
+    }
+
+    private static boolean endsWith(TypeName type, String suffix) {
+        return type instanceof ClassName && ((ClassName) type).simpleName != null && ((ClassName) type).simpleName.endsWith(suffix);
+    }
+
+    /** RS2b: a call of a method that {@link #isFallible}: known by its name, its one argument (a bean of inputs) and what it returns (a bean of outputs). */
+    private static boolean isFallibleCall(MethodCall mc) {
+        if (mc.operatorKind == MethodCall.MethodCallKind.CONSTRUCTOR_CALL || mc.methodName == null) return false;
+        if (org.openprovenance.prov.template.compiler.common.Constants.GENERIC_POST_AND_RETURN.equals(mc.methodName)) return true;
+        return "process".equals(mc.methodName)
+                && mc.arguments != null && mc.arguments.size() == 1
+                && endsWith(mc.arguments.get(0).inferredType, "Inputs")
+                && (mc.inferredType == null || endsWith(mc.inferredType, "Outputs"));
+    }
+
+    private String fallibleReturn(Method method, String rustType) {
+        return isFallible(method) ? "Result<" + rustType + ", " + FALLIBLE_ERROR + ">" : rustType;
+    }
     /**
      * "TraitName.methodName" pairs for all methods carrying MutableFirstParam — shared across
      * all emitter instances via RustCodeGenerator.  Scoped by trait name to avoid false matches
@@ -852,7 +889,7 @@ public class Rust implements Emitter<StringBuilder> {
                 imports.addAll(rustReturnType(method).imports);
                 sb.append(" -> ").append(rustReturnType(method).rustType);
             } else {
-                sb.append(" -> ").append(convertTypeToRust(method.returnType));
+                sb.append(" -> ").append(fallibleReturn(method, convertTypeToRust(method.returnType)));
             }
         }
 
@@ -866,12 +903,14 @@ public class Rust implements Emitter<StringBuilder> {
             sb.append(" {\n");
             currentMethodIsMutable = modifiesSelf(method) || consumesSelf(method) || implementsStatefulTrait(method);
             currentEmittingTraitDefaultBody = true;
+            currentMethodFallible = isFallible(method);
             for (int i = 0; i < method.body.size(); i++) {
                 Statement stmt = method.body.get(i);
                 boolean isLast = (i == method.body.size() - 1);
                 emitStatement(stmt, INDENT + INDENT, isLast, sb);
             }
             currentEmittingTraitDefaultBody = false;
+            currentMethodFallible = false;
             sb.append(INDENT).append("}\n\n");
         } else {
             sb.append(";\n\n");
@@ -1680,6 +1719,7 @@ public class Rust implements Emitter<StringBuilder> {
         currentMethodConsumesSelf = consumesSelf(method);
         currentMethodReturnType = method.returnType;
         currentMethodReturnsNullable = returnsNull(method);
+        currentMethodFallible = isFallible(method);
         currentMethodReturnsSelfOptionValue = false;
         currentMethodFirstParamName = null;
         currentMethodRefParamNames = new HashSet<>();
@@ -1811,7 +1851,7 @@ public class Rust implements Emitter<StringBuilder> {
                 } else if (currentMethodReturnsNullable) {
                     sb.append(" -> Option<").append(convertTypeToRust(method.returnType)).append(">");
                 } else {
-                    sb.append(" -> ").append(convertTypeToRust(method.returnType));
+                    sb.append(" -> ").append(fallibleReturn(method, convertTypeToRust(method.returnType)));
                 }
             }
         }
@@ -1840,6 +1880,7 @@ public class Rust implements Emitter<StringBuilder> {
                 }
             }
         }
+        currentMethodFallible = false;
 
         sb.append(INDENT).append("}\n\n");
     }
@@ -2507,6 +2548,7 @@ public class Rust implements Emitter<StringBuilder> {
                         retExpr += ".as_ref().unwrap()";
                     }
                 }
+                if (currentMethodFallible) retExpr = "Ok(" + retExpr + ")";   // RS2b
                 // MutableFirstParam: return &'a mut T directly — no clone needed.
                 // (The returned reference carries lifetime 'a, same as the first parameter.)
                 if (isLastStatement) {
@@ -3103,7 +3145,10 @@ public class Rust implements Emitter<StringBuilder> {
                                 .collect(Collectors.joining(", ")));
                     }
                     result.append("| ");
+                    boolean enclosingFallibleSimple = currentMethodFallible;
+                    currentMethodFallible = false;   // RS2b
                     result.append(convertStatementForClosure(le.body.get(0)));
+                    currentMethodFallible = enclosingFallibleSimple;
                     return result.toString();
                 }
 
@@ -3134,11 +3179,14 @@ public class Rust implements Emitter<StringBuilder> {
                             .collect(Collectors.joining(", ")));
                 }
                 result.append("| {\n");
+                boolean enclosingFallible = currentMethodFallible;
+                currentMethodFallible = false;   // RS2b: a closure's returns are its own, not the method's
                 for (int i = 0; i < le.body.size(); i++) {
                     Statement s = le.body.get(i);
                     boolean isLast = (i == le.body.size() - 1);
                     emitStatement(s, INDENT + INDENT + INDENT, isLast, result);
                 }
+                currentMethodFallible = enclosingFallible;
                 result.append(INDENT + INDENT + "}");
                 return result.toString();
             }
@@ -3346,6 +3394,12 @@ public class Rust implements Emitter<StringBuilder> {
     }
 
     private String convertMethodCall(MethodCall mc) {
+        String call = convertMethodCall0(mc);
+        // RS2b: in a method that can fail, the failure of a call that can fail is this method's
+        return currentMethodFallible && isFallibleCall(mc) ? call + "?" : call;
+    }
+
+    private String convertMethodCall0(MethodCall mc) {
         StringBuilder result = new StringBuilder();
         switch (mc.operatorKind) {
             case CONSTRUCTOR_CALL -> {

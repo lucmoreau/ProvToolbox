@@ -725,8 +725,8 @@
         };
         xhr.onload= function() {
             const response = xhr.responseText;
-            // get first line of the response
-            let trimmed=response.slice(0, response.indexOf("\n"));
+            // get the first record of the response, which may have line breaks inside its texts
+            let trimmed=firstCsvRecord(response);
             // string to hash
             let toHash=id+","+trimmed
 
@@ -748,6 +748,16 @@
         xhr.send();
     }
 
+
+    // up to the first line break that is not inside quotes
+    function firstCsvRecord(csv) {
+        let quoted = false
+        for (let i = 0; i < csv.length; i++) {
+            if (csv[i] === '"') quoted = !quoted
+            else if (csv[i] === '\n' && !quoted) return csv.slice(0, i)
+        }
+        return csv
+    }
 
     function makeLinkToSignature(data, id, template) {
         if (data==="") return "";

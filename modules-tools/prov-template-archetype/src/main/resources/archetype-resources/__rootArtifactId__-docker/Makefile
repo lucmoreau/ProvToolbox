@@ -44,6 +44,7 @@ help:
 	@echo "make test.keycloak         security test of the container with Keycloak"
 	@echo "make test.github           security test of the container with GitHub login"
 	@echo "make test.security         both security tests"
+	@echo "make test.pages            tests of the page form2.html in a browser (Playwright), on a stack of the image"
 	@echo "make docker.up | docker.ps | docker.stop | docker.rm | docker.down | docker.logs | docker.restart"
 	@echo "                           the compose stack (project $(DOCKER_PROJECT)), configured by $(ENV_FILE)"
 
@@ -100,6 +101,15 @@ test.github: config.check.github
 test.security:
 	$(MAKE) test.keycloak
 	$(MAKE) test.github
+
+${symbol_pound} tests of the dashboard page (form2.html) in a browser, on its own stack (port TEST_PORT, 18081 by default), with no
+${symbol_pound} login: every template of the catalogue filled in with values of each type, then the other tabs; the report is in
+${symbol_pound} target/pages-test/results (KEEP=true leaves the stack running; TPL_TEST_GREP=... runs only the matching tests)
+test.pages:
+	@$(SCRIPT_ENV) bash src/test/sh/test-pages.sh
+
+test.pages.down:
+	docker compose --project-name tpl-pages-test down -v --remove-orphans
 
 ${symbol_pound} stop a stack left by KEEP=true
 test.down:
@@ -158,4 +168,4 @@ trusted.store:
 list.store:
 	keytool -list -keystore docker.conf/certs/server.truststore
 
-.PHONY: help image image.all token.keycloak token.github config.check config.check.keycloak config.check.github test.keycloak test.github test.security test.down docker.up docker.ps docker.stop docker.rm docker.down docker.logs docker.restart tag.now tag push gen.key pkcs12 trusted.store list.store
+.PHONY: test.pages test.pages.down help image image.all token.keycloak token.github config.check config.check.keycloak config.check.github test.keycloak test.github test.security test.down docker.up docker.ps docker.stop docker.rm docker.down docker.logs docker.restart tag.now tag push gen.key pkcs12 trusted.store list.store

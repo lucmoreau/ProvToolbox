@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T69** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T70) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T70** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T71) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -628,8 +628,43 @@ JavaScript the compiler writes itself, through PAST (`past/emitter/JavaScript.ja
   - Querier: after an error the Table tab keeps the columns of the query before; a query without `.plotly.json` shows
     a 404 in the Plot tab.
 
+- *Page tests (Luc, 2026-12-23: "the real one is the archetype", "can this be all by the docker deployment of the
+  archetype?", "new test catalogue but start with string, int, double, boolean and dateTime").* `make test.pages` in the
+  archetype's docker module (`src/test/sh/test-pages.sh`, `src/test/pages`): its own stack of the image (project
+  `tpl-pages-test`, port 18081, no login, the test queries of `src/test/pages/queries` as `TPL_QUERY_CONFIG`) and Playwright
+  1.66.1 in a container on the stack's network, the page at `http://provtemplates:8080` (`TPL_PUBLIC_URL` too), which the
+  service can reach for the Instantiater. The tests read the catalogue from the page (builders; each variable's type from its
+  bindings; shared variables from the schema), so they run on any catalogue: 18 tests (Composer: every value of each type in
+  every template, JSON and CSV encodings, both buttons, the stored record compared, the provenance's literals, an answer in
+  CSV, the explanation, the CSV Logger; composites of three elements, a token for the shared variables; texts with line
+  breaks; Browser hashes; Navigator in each of its 7 styles; Slicer; Querier; Documentation; Activity; API; Instantiater in
+  4 formats), each failing on a JavaScript error of the page too. The test catalogue, `tp_datatypes.json` in
+  `prov-template-library` (`-datatypes`; `DtMeasuring`, `DtDeriving`, the composite `DtMeasuringComposite`; templates in
+  `src/main/templates-datatypes`, added to the webjar's templates by `src/build/add-templates.js`): `xsd:string`, `xsd:int`,
+  `xsd:double` (`double precision`), `xsd:boolean`, `xsd:dateTime` (`timestamptz`); the other types, T70. Run end to end:
+  the archetype installed, a service generated with the catalogue (context `/dt`), its war and image built, `make
+  test.pages`: 18 passed, two of them expected failures. Found and fixed: the archetype's own build replaced `${name}` and
+  `${id}` in the tests (Maven filtering; `src/test/pages` now copied as is); in `form2.html`, the Querier's table failed
+  ("Incorrect column count", the table and header of the query before kept) when a query had other columns than the one
+  before, the bindings menu's Clear (above), and the Instantiater's example template, whose folder differs between
+  `provenance-templates-library` (`templates/simple`) and `prov-template-library` (`prov/templates/generic`): its
+  address is now taken from the library's `templates/index.json`. Found, not fixed:
+  - A composite's answer gives its elements' identifiers in another order than the elements submitted (element 0 stored as
+    record 4, answered as 3): the page's links and CSV Logger pair them wrongly (expected failure in `03-composite`).
+  - An `xsd:dateTime` value is typed `xsd:string` in the provenance: the expansion types a value from its Java class,
+    `vc.getXsdType(x)`, and a date is a `String` (`StatementCompilerAction2`; expected failure in `02-composer`).
+  - A composite that shares an input variable (`"sharing": ["measuring", "operator"]`, `operator` an input) has SQL that
+    does not load: `insert_<composite>` uses `input_operator`, its parameter is `composite_operator`, and the array
+    function reads `_operator_tokens`, never made (`CompilerSqlComposer`); the service does not start. The test catalogue
+    shares `measuring` only.
+  - The documentation fragment links `../css/provtemplate.css` (`CompilerDocumentation`), out of the service's context once
+    in the page (404).
+  - `GET provapi/resources/...` of a missing resource answers 200 with "Resource ... not found".
+  - The form cannot leave an optional boolean empty (a checkbox, `false`), nor put a line break in a text (an input).
+
 **Left.** The plugin-only catalogue's service faults, T66 (relations not stored, Browser tab, black cells); JSweet, the `.0` of
-floats and a test of the library's JavaScript, T67; the four faults above. None of the page checks is automated yet.
+floats and a test of the library's JavaScript, T67; the other data types in the page tests, T70; the faults found above and
+before (the in-memory index, the template address behind a proxy, the Querier's table after an error).
 
 ---
 

@@ -1,0 +1,133 @@
+{
+    "var": {
+        "measurement": [
+            {
+                "@id": "msr:*",
+                "@type": "xsd:int",
+                "@documentation": "The measurement made",
+                "@input": "false",
+                "@output": "true",
+                "@sql.table": "measurement"
+            }
+        ],
+        "sample": [
+            {
+                "@id": "smp:*",
+                "@type": "xsd:int",
+                "@documentation": "The sample measured",
+                "@input": "compulsory",
+                "@examplar": 11,
+                "@output": "false",
+                "@sql.table": "sample"
+            }
+        ],
+        "operator": [
+            {
+                "@id": "ag:*",
+                "@type": "xsd:int",
+                "@documentation": "The person who measured",
+                "@input": "optional",
+                "@sql.table": "agent"
+            }
+        ],
+        "measuring": [
+            {
+                "@id": "act:*",
+                "@type": "xsd:int",
+                "@documentation": "The activity of measuring",
+                "@input": "false",
+                "@output": "true",
+                "@sql.table": "activity"
+            }
+        ],
+        "note": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:string",
+                    "@documentation": "A note on the measurement (any text: quotes, commas, line breaks)",
+                    "@input": "optional",
+                    "@examplar": "first reading, \"as is\"",
+                    "@sql.type": "nullableTEXT"
+                }
+            ]
+        ],
+        "quantity": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:int",
+                    "@documentation": "How many readings were taken",
+                    "@input": "compulsory",
+                    "@examplar": 3
+                }
+            ]
+        ],
+        "reading": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:double",
+                    "@documentation": "The value read",
+                    "@input": "compulsory",
+                    "@examplar": 16.5,
+                    "@sql.type": "double precision"
+                }
+            ]
+        ],
+        "valid": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:boolean",
+                    "@documentation": "Whether the reading is valid",
+                    "@input": "optional",
+                    "@examplar": true
+                }
+            ]
+        ],
+        "taken_at": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:dateTime",
+                    "@documentation": "When the reading was taken",
+                    "@input": "optional",
+                    "@examplar": "2026-12-23T10:00:00Z",
+                    "@sql.type": "timestamptz"
+                }
+            ]
+        ],
+        "start": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:dateTime",
+                    "@documentation": "When measuring starts",
+                    "@input": "optional",
+                    "@sql.type": "timestamptz"
+                }
+            ]
+        ],
+        "end": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:dateTime",
+                    "@documentation": "When measuring ends",
+                    "@input": "optional",
+                    "@sql.type": "timestamptz"
+                }
+            ]
+        ]
+    },
+    "context": {
+        "ag": "${PROV_API}/live/agent/",
+        "act": "${PROV_API}/live/activity/",
+        "smp": "${PROV_API}/live/sample/",
+        "msr": "${PROV_API}/live/measurement/",
+        "drv": "${PROV_API}/live/derived/"
+    },
+    "template": "dt_measuring",
+    "@documentation": "A measurement of a sample, with a value of each data type (T53 page tests)."
+}

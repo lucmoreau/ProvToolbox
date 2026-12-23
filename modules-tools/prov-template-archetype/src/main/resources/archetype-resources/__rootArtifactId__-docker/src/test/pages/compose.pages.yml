@@ -1,0 +1,35 @@
+# The page tests (make test.pages, src/test/sh/test-pages.sh): added to docker.conf/docker-compose.yml.
+# The service gets the Querier's test queries; a browser (Playwright) runs on the stack's network, so that the
+# page's address, http://provtemplates:8080, is one the service can reach too (the Instantiater fetches the
+# template from the address the page gives it). Paths are relative to docker.conf, the folder of the first file.
+services:
+  provtemplates:
+    environment:
+      - TPL_QUERY_CONFIG=/queries
+    volumes:
+      - ../src/test/pages/queries:/queries:ro
+  playwright:
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
+    profiles: ["pages"]
+    depends_on: [provtemplates]
+    working_dir: /work
+    environment:
+      - BASE_URL=http://provtemplates:8080${TPL_CONTEXT:-/}
+      - PAGE=${TPL_TEST_PAGE:-form2.html}
+      - CI=true
+      - TPL_TEST_GREP=${TPL_TEST_GREP:-}
+      - TPL_TEST_OWNER=${TPL_TEST_OWNER:-}
+    volumes:
+      - ../src/test/pages:/tests:ro
+      - ${TPL_TEST_RESULTS:-../target/pages-test}:/results
+    # the tests are copied, so that npm writes nothing in the source folder; the results are given back to the
+    # user running the tests (TPL_TEST_OWNER, uid:gid), not left to root
+    command:
+      - sh
+      - -c
+      - |
+        cp -R /tests/. /work/ && npm install --no-audit --no-fund --loglevel=error || exit 1
+        if [ -n "$$TPL_TEST_GREP" ]; then npx playwright test --grep "$$TPL_TEST_GREP"; else npx playwright test; fi
+        status=$$?
+        [ -n "$$TPL_TEST_OWNER" ] && chown -R "$$TPL_TEST_OWNER" /results
+        exit $$status

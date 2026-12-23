@@ -210,6 +210,13 @@
                         <include>**/*.sh</include>
                     </includes>
                 </fileSet>
+                <!-- the page tests (make test.pages), copied as they are: JavaScript, YAML and SQL -->
+                <fileSet encoding="UTF-8">
+                    <directory>src/test/pages</directory>
+                    <includes>
+                        <include>**/*</include>
+                    </includes>
+                </fileSet>
             </fileSets>
         </module>
     </modules>

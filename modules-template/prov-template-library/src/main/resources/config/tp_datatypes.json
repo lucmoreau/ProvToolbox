@@ -1,0 +1,51 @@
+{
+    "group": "org.openprovenance.prov",
+    "name": "template_library",
+    "destination": "target",
+    "description": "PROV templates with a variable of each data type, for the page tests of the archetype (T53)",
+    "version": "0.1.0",
+    "root_package": "org.openprovenance.prov.template.library.datatypes",
+    "search": ["activity", "agent", "sample", "measurement", "derived"],
+    "script": "ptm_datatypes_run",
+    "script_dir": "target/bin",
+    "python_dir": "target/generated-python",
+    "javascript_dir": "target/past-js",
+    "integrator": true,
+    "jsweet": true,
+    "jsonschema": "schema-datatypes.json",
+    "documentation": "doc-datatypes.html",
+    "sqlFile": "prov-template-library-datatypes.sql",
+    "templates" : [
+        {
+            "@type": "simple",
+            "fullyQualifiedName": "org.openprovenance.prov.template.library.datatypes.DtMeasuring",
+            "name": "dt_measuring",
+            "package": "org.openprovenance.prov.template.library.datatypes",
+            "template": "org/openprovenance/prov/templates/datatypes/dt-measuring",
+            "cbindings": "org/openprovenance/prov/templates/datatypes/dt-measuring.json"
+        },
+        {
+            "@type": "simple",
+            "fullyQualifiedName": "org.openprovenance.prov.template.library.datatypes.DtDeriving",
+            "name": "dt_deriving",
+            "package": "org.openprovenance.prov.template.library.datatypes",
+            "template": "org/openprovenance/prov/templates/datatypes/dt-deriving",
+            "cbindings": "org/openprovenance/prov/templates/datatypes/dt-deriving.json"
+        },
+        {
+            "@type": "composite",
+            "fullyQualifiedName": "org.openprovenance.prov.template.library.datatypes.DtMeasuringComposite",
+            "name": "dt_measuring_composite",
+            "package": "org.openprovenance.prov.template.library.datatypes",
+            "consistsOf": "org.openprovenance.prov.template.library.datatypes.DtMeasuring",
+            "sharing": ["measuring"]
+        }
+    ],
+    "sql.tables":  {
+        "sample":      { "id": "SERIAL", "created_at": "timestamp with time zone NOT NULL DEFAULT NOW()" },
+        "measurement": { "id": "SERIAL", "created_at": "timestamp with time zone NOT NULL DEFAULT NOW()" },
+        "derived":     { "id": "SERIAL", "created_at": "timestamp with time zone NOT NULL DEFAULT NOW()" },
+        "agent":       { "id": "SERIAL", "created_at": "timestamp with time zone NOT NULL DEFAULT NOW()" },
+        "activity":    { "id": "SERIAL", "created_at": "timestamp with time zone NOT NULL DEFAULT NOW()" }
+    }
+}

@@ -112,6 +112,20 @@
                             </arguments>
                         </configuration>
                     </execution>
+                    <!-- T53: the datatypes catalogue's templates, written by hand, join the folder unpacked from prov-template -->
+                    <execution>
+                        <id>add-datatypes-templates</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>node</executable>
+                            <arguments>
+                                <argument>src/build/add-templates.js</argument>
+                                <argument>${project.basedir}/src/main/templates-datatypes</argument>
+                                <argument>${project.build.directory}/${mini.template.library.folder}/templates</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
                     <execution>
 <!--                        <id>compile-template-plead</id>-->
                         <phase>generate-sources</phase>
@@ -165,6 +179,26 @@
                                 <classpath />
                                 <argument>org.openprovenance.prov.template.compiler.ConfigProcessor</argument>
                                 <argument>src/main/resources/config/tp_pg.json</argument>
+                                <argument>${project.basedir}</argument>
+                                <argument>${project.basedir}/src/main/resources/cbindings</argument>
+                                <argument>${project.basedir}</argument>
+                                <argument>${project.build.directory}/${mini.template.library.folder}/templates</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+
+                    <!-- T53: a variable of each data type, for the page tests of the archetype (T70: the other types) -->
+                    <execution>
+                        <id>compile-template-datatypes</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>java</executable>
+                            <arguments>
+                                <argument>-classpath</argument>
+                                <classpath />
+                                <argument>org.openprovenance.prov.template.compiler.ConfigProcessor</argument>
+                                <argument>src/main/resources/config/tp_datatypes.json</argument>
                                 <argument>${project.basedir}</argument>
                                 <argument>${project.basedir}/src/main/resources/cbindings</argument>
                                 <argument>${project.basedir}</argument>

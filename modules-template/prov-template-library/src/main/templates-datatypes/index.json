@@ -1,0 +1,10 @@
+{
+  "org/openprovenance/prov/templates/datatypes/dt-measuring" : {
+    "provn" : "org/openprovenance/prov/templates/datatypes/dt-measuring.provn",
+    "png" : "org/openprovenance/prov/templates/datatypes/dt-measuring.png"
+  },
+  "org/openprovenance/prov/templates/datatypes/dt-deriving" : {
+    "provn" : "org/openprovenance/prov/templates/datatypes/dt-deriving.provn",
+    "png" : "org/openprovenance/prov/templates/datatypes/dt-deriving.png"
+  }
+}

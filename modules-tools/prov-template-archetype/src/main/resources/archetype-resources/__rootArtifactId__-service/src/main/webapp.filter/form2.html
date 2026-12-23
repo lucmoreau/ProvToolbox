@@ -800,7 +800,7 @@
                                                 </li>
 
                                                 <li class="divider"></li>
-                                                <li><a href="${symbol_pound}" onclick="updateBindingsBoxupdateBindingsBox('')"><i class="icon-trash"></i> Clear</a></li>
+                                                <li><a href="${symbol_pound}" onclick="updateBindingsBox('')"><i class="icon-trash"></i> Clear</a></li>
                                             </ul>
 
                                         </div>
@@ -2123,6 +2123,13 @@
             //console.log(templateNameMapper);
             tm.setFilenameConverter(templateNameMapper);
 
+            // T53: the Instantiater's example template, where this library has it (its folder differs between libraries)
+            const binaryop = Object.keys(parsed).find(k => /\/binaryop$/.test(k) && parsed[k]["provn"]);
+            if (binaryop) {
+                const link = document.getElementById("template-binaryop-lnk");
+                const provn = TEMPLATE_INDEX_URL.replace(/index\.json$/, parsed[binaryop]["provn"]);
+                link.setAttribute("onclick", "updateRootURLInputBox('" + provn + "')");
+            }
         }
         xhr.setRequestHeader("Accept", "text/csv");
         xhr.send();
@@ -2139,8 +2146,12 @@
         // console.log(titles)
         data.shift()
 
+        // T53: a table is built anew, header included: the previous query may have had other columns
+        if ($.fn.DataTable.isDataTable(id)) {
+            $(id).DataTable().destroy();
+            $(id).empty();
+        }
         $(id).DataTable({
-            destroy: true,
             "data": data,
             "columns": titles
         });

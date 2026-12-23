@@ -1,0 +1,8 @@
+{
+  "name": "page-tests",
+  "private": true,
+  "description": "Tests of the dashboard page (form2.html) in a browser: make test.pages",
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

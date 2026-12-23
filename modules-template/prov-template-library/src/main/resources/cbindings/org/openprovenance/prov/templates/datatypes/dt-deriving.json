@@ -1,0 +1,91 @@
+{
+    "var": {
+        "derived": [
+            {
+                "@id": "drv:*",
+                "@type": "xsd:int",
+                "@documentation": "The value derived",
+                "@input": "false",
+                "@output": "true",
+                "@sql.table": "derived"
+            }
+        ],
+        "measurement": [
+            {
+                "@id": "msr:*",
+                "@type": "xsd:int",
+                "@documentation": "The measurement it is derived from",
+                "@input": "compulsory",
+                "@examplar": 21,
+                "@output": "false",
+                "@sql.table": "measurement"
+            }
+        ],
+        "deriving": [
+            {
+                "@id": "act:*",
+                "@type": "xsd:int",
+                "@documentation": "The activity of deriving",
+                "@input": "false",
+                "@output": "true",
+                "@sql.table": "activity"
+            }
+        ],
+        "comment": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:string",
+                    "@documentation": "A comment on the derivation",
+                    "@input": "optional",
+                    "@examplar": "scaled",
+                    "@sql.type": "nullableTEXT"
+                }
+            ]
+        ],
+        "factor": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:double",
+                    "@documentation": "The factor applied",
+                    "@input": "compulsory",
+                    "@examplar": 2.0,
+                    "@sql.type": "double precision"
+                }
+            ]
+        ],
+        "kept": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:boolean",
+                    "@documentation": "Whether the derived value is kept",
+                    "@input": "optional",
+                    "@examplar": false
+                }
+            ]
+        ],
+        "derived_at": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:dateTime",
+                    "@documentation": "When it was derived",
+                    "@input": "optional",
+                    "@examplar": "2026-12-23T11:00:00Z",
+                    "@sql.type": "timestamptz"
+                }
+            ]
+        ]
+    },
+    "context": {
+        "ag": "${PROV_API}/live/agent/",
+        "act": "${PROV_API}/live/activity/",
+        "smp": "${PROV_API}/live/sample/",
+        "msr": "${PROV_API}/live/measurement/",
+        "drv": "${PROV_API}/live/derived/"
+    },
+    "template": "dt_deriving",
+    "@documentation": "A value derived from a measurement (T53 page tests)."
+}

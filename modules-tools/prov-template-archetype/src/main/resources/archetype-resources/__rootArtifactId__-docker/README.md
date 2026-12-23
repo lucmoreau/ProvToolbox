@@ -333,6 +333,40 @@ running deployment, and removes it afterwards (`KEEP=true` leaves it running;
 The record search is for `BASE_RELATION`, by default the first base relation
 the database knows (`search_records_for_<relation>`).
 
+## Page tests
+
+```bash
+make test.pages         # form2.html in a browser, on a stack of the image
+```
+
+The test starts its own stack (project `tpl-pages-test`, port `TEST_PORT`,
+18081 by default, data in `target/pages-test/data`), with no login and the
+test queries of `src/test/pages/queries`, then runs the Playwright tests of
+`src/test/pages` in a container (`mcr.microsoft.com/playwright`) on the stack's
+network, where the page's address, `http://provtemplates:8080`, is one the
+service can reach too. The tests read the catalogue from the page (its builders,
+and the type of each variable from their bindings), so they run on any
+catalogue. For every template, they:
+
+- fill the Composer with values of each type (texts with commas, quotes and
+  accents; the extremes of `xsd:int`; whole and fractional doubles; booleans;
+  dates with time zones), check its JSON and CSV encodings, submit them with
+  both buttons, and compare what the service stored with what was typed;
+- for a composite, fill several elements and a token for its shared variables,
+  and check that each element is stored once and that they share one identifier;
+- check the provenance of a record (each value with its declared type), its
+  explanation, an answer as CSV, and the CSV Logger;
+- then use the other tabs on the records stored: the Browser (every record's
+  hash reproduced), the Navigator and the Slicer in each style, the Querier (a
+  table and a chart, parameters, errors), the Documentation, the Activity, the
+  API and the Instantiater, in each format.
+
+Every test also fails on a JavaScript error of the page. The report, with a
+trace of each failed test, is in `target/pages-test/results/report/index.html`.
+`KEEP=true` leaves the stack running (`make test.pages.down` removes it);
+`TPL_TEST_GREP=Querier` runs only the matching tests. A test marked as expected
+to fail documents a known fault: Playwright reports it when it starts passing.
+
 ### Bearer tokens
 
 `make token.keycloak` and `make token.github` run the service's scripts

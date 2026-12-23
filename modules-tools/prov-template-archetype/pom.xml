@@ -34,6 +34,8 @@
                     <exclude>**/Dockerfile</exclude>
                     <!-- their ${project.build.directory} is the generated service's, resolved when it builds -->
                     <exclude>**/storage-configuration-*.json</exclude>
+                    <!-- the page tests' JavaScript has template literals, ${name}, that Maven would replace -->
+                    <exclude>**/src/test/pages/**</exclude>
                 </excludes>
             </resource>
             <resource>
@@ -44,6 +46,7 @@
                     <include>**/Makefile</include>
                     <include>**/Dockerfile</include>
                     <include>**/storage-configuration-*.json</include>
+                    <include>**/src/test/pages/**</include>
                 </includes>
             </resource>
         </resources>

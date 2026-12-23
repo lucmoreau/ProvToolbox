@@ -358,8 +358,9 @@ catalogue. For every template, they:
   explanation, an answer as CSV, and the CSV Logger;
 - then use the other tabs on the records stored: the Browser (every record's
   hash reproduced), the Navigator and the Slicer in each style, the Querier (a
-  table and a chart, parameters, errors), the Documentation, the Activity, the
-  API and the Instantiater, in each format.
+  table and a chart, parameters, errors), the Documentation, the API and the
+  Instantiater, in each format; and the Activity, against a known load: every
+  count of its table, and its chart of each window.
 
 When the catalogue has a template whose output can be its own input (in the
 same table), the tests also make a chain of 21 records, and with a template

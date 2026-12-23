@@ -677,6 +677,17 @@ JavaScript the compiler writes itself, through PAST (`past/emitter/JavaScript.ja
   none and the walks find only the chains' (with derived values as measurements, `100 + i` had linked the Composer's
   records into the lattice). The Querier asks for every query's chart (`query.plot/<name>`), and the browser logs the 404
   of a query without one as an error: ignored by the tests. Run: 22 passed, the two expected failures above.
+- *Activity (Luc, 2026-12-23: "have you checked the load metrics / charts returned by ps?").* The Activity test had checked
+  one count (`ps.records` in the last hour, above 0) and that a chart was drawn. `06-activity` replaces it: a known load
+  through the API (four messages of one record, one of three, two that fail, a template the service has not), then
+  `provapi/activity/summary.json`: `ps.statements`, `ps.records` and `ps.statements.failed` grown by it exactly in the hour,
+  day and week (at least by it in the minute), minute ≤ hour ≤ day ≤ week, last seen within the minute; `series.json` of
+  each window: steps of its width (10 s, 1 min, 30 min, 6 h), aligned, adding up to the summary's counts. In the page, for
+  each window: its table is the service's summary (every kind and count, its description, "s ago"), its chart a stacked
+  bar per step of the window for each kind, dense, adding up to the series, with its title and legend; paused, it asks
+  nothing; resumed, every second as its field says, with a new record counted; hidden, it stops. Found and fixed: the
+  chart's legend was drawn over its title in every window (`form2.html`, `renderActivitySeries`: the title at the top of
+  the chart, the legend under it); the test now checks they are apart, and failed on the old page.
 
 **Left.** The plugin-only catalogue's service faults, T66 (relations not stored, Browser tab, black cells); JSweet, the `.0` of
 floats and a test of the library's JavaScript, T67; the other data types in the page tests, T70; the faults found above and

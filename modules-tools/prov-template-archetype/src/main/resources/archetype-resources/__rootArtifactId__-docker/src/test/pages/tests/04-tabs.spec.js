@@ -150,18 +150,7 @@ test('the Documentation: every template, its text and its picture', async ({ pag
     expect(page.errors).toEqual([]);
 });
 
-test('the Activity: the records written, counted, and charted', async ({ page }) => {
-    await open(page);
-    await tab(page, 'Activity');
-    await page.locator('#activity_refresh_now').click();
-    const row = page.locator('#tab_activity tr').filter({ hasText: 'ps.records' }).first();
-    await expect(row).toBeVisible();
-    const cells = await row.locator('td').allInnerTexts();
-    // last minute, last hour, last day, last week: the hour has the records of the tests before
-    expect(Number(cells[3]), cells.join(' | ')).toBeGreaterThan(0);
-    expect(await page.locator('#tab_activity canvas, #tab_activity svg').count()).toBeGreaterThan(0);
-    expect(page.errors).toEqual([]);
-});
+// The Activity tab: 06-activity.
 
 test('the API: the service\'s OpenAPI description', async ({ page }) => {
     await open(page);

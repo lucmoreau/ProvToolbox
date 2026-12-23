@@ -2636,12 +2636,13 @@
         const layout = {
             barmode: 'stack',
             bargap: 0.25,
-            margin: { l: 56, r: 16, t: 32, b: 48 },
-            title: { text: 'Activity over the last ' + activityEscape(series.window) + ' (' + (kinds.length === 0 ? 'nothing recorded' : 'per ' + series.step_seconds + ' s step') + ')', font: { size: 14 }, x: 0 },
+            /* the title at the top of the chart, the legend between it and the bars */
+            margin: { l: 56, r: 16, t: 64, b: 48 },
+            title: { text: 'Activity over the last ' + activityEscape(series.window) + ' (' + (kinds.length === 0 ? 'nothing recorded' : 'per ' + series.step_seconds + ' s step') + ')', font: { size: 14 }, x: 0, yref: 'container', y: 0.97, yanchor: 'top' },
             xaxis: { type: 'date', range: [new Date(from - step / 2), new Date(to + step / 2)], showgrid: false, zeroline: false, linecolor: '#c9c8c3' },
             yaxis: { title: { text: 'count' }, rangemode: 'tozero', gridcolor: '#e6e5e1', zeroline: false, tickformat: ',d' },
             showlegend: kinds.length > 1,
-            legend: { orientation: 'h', y: 1.12, x: 0, traceorder: 'normal' },
+            legend: { orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, traceorder: 'normal' },
             hovermode: 'x unified',
             paper_bgcolor: 'rgba(0,0,0,0)',
             plot_bgcolor: 'rgba(0,0,0,0)'

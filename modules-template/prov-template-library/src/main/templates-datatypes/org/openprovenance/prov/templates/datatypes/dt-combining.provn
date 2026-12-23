@@ -1,0 +1,18 @@
+document
+bundle vargen:view
+prefix vargen <http://openprovenance.org/vargen#>
+prefix tmpl <http://openprovenance.org/ns/tmpl#>
+prefix var <http://openprovenance.org/var#>
+prefix dt <https://openprovenance.org/ns/datatypes#>
+
+entity(var:first,[prov:type = 'dt:Measurement'])
+entity(var:second,[prov:type = 'dt:Measurement'])
+entity(var:combined,[prov:type = 'dt:Measurement', dt:operation = 'var:operation', dt:weight = 'var:weight', dt:exact = 'var:exact', dt:combinedAt = 'var:combined_at'])
+activity(var:combining,-,-,[prov:type = 'dt:Combining'])
+used(var:combining,var:first,-)
+used(var:combining,var:second,-)
+wasGeneratedBy(var:combined,var:combining,-)
+wasDerivedFrom(var:combined, var:first, var:combining, -, -)
+wasDerivedFrom(var:combined, var:second, var:combining, -, -)
+endBundle
+endDocument

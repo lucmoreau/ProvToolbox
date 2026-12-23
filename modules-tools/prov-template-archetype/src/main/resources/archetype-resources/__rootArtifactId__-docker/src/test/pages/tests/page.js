@@ -4,9 +4,10 @@ const { test: base, expect } = require('@playwright/test');
 
 const PAGE = process.env.PAGE || 'form2.html';
 
-// Errors the page may log that are not its faults: the icons of a catalogue that has none, and the stylesheet the
-// documentation fragment links to as ../css/provtemplate.css, out of the service's context once in the page (found by T53).
-const IGNORED = [/icons\//, /favicon/, /\/css\/provtemplate\.css/];
+// Errors the page may log that are not its faults: the icons of a catalogue that has none; the stylesheet the
+// documentation fragment links to as ../css/provtemplate.css, out of the service's context once in the page; the 404
+// by which the Querier learns that a query has no chart (query.plot), which the browser logs (both found by T53).
+const IGNORED = [/icons\//, /favicon/, /\/css\/provtemplate\.css/, /404.*\/provapi\/query\.plot\//];
 
 // A page with its errors collected: page.errors lists uncaught exceptions, console errors and failed requests.
 const test = base.extend({
@@ -33,7 +34,7 @@ async function tab(page, name) {
 }
 
 // The catalogue as the page has it: for each builder, its names, whether it is a composite (of which template), its
-// inputs and outputs, and each variable's type and kind (id or value), from its bindings (the webjar's cbindings).
+// inputs and outputs, and each variable's type, kind (id or value) and table, from its bindings (the webjar's cbindings).
 async function catalogue(page) {
     return page.evaluate(async () => {
         const list = v => (v == null ? null : [...v]);
@@ -43,7 +44,7 @@ async function catalogue(page) {
                 fqn: b.getFullyQualifiedName(), name: b.getName(), templateName: b.getTemplateName(),
                 compositeOf: b.isCompositeOf() || null, inputs: list(b.getInputs()), outputs: list(b.getOutputs()),
                 compulsory: typeof b.getCompulsoryInputs === 'function' ? list(b.getCompulsoryInputs()) : null,
-                order: list(b.getPropertyOrder()), types: {}, kinds: {}, cbindings: null,
+                order: list(b.getPropertyOrder()), types: {}, kinds: {}, tables: {}, cbindings: null,
             };
             if (!entry.compositeOf && tm.cbindings_url_prefix) {
                 entry.cbindings = tm.cbindings_url_prefix + b.getCBindings();
@@ -54,6 +55,7 @@ async function catalogue(page) {
                         const d = Array.isArray(decl[0]) ? decl[0][0] : decl[0];
                         entry.types[v] = d['@type'];
                         entry.kinds[v] = Array.isArray(decl[0]) ? 'value' : 'id';
+                        entry.tables[v] = d['@sql.table'] || null;
                     }
                 }
             }
@@ -80,7 +82,9 @@ function caseValues(t, i, { emptyOptionals = false } = {}) {
     for (const v of t.inputs) {
         if (emptyOptionals && !(t.compulsory || []).includes(v) && t.types[v] !== 'xsd:boolean') continue;
         const type = t.types[v];
-        if (t.kinds[v] === 'id') values[v] = 100 + i;
+        // an identifier of no record a run makes (its tables count from 1), so that a record of a test links to none
+        // and the walks of the chains (05) find only the records they made
+        if (t.kinds[v] === 'id') values[v] = 1000000 + i;
         else if (VALUES[type]) values[v] = VALUES[type][i % VALUES[type].length];
         else throw new Error(`no test values for type ${type} of ${t.fqn}.${v} (see T70)`);
     }
@@ -180,4 +184,29 @@ function expectRecord(t, record, values, what) {
     });
 }
 
-module.exports = { test, expect, PAGE, open, tab, catalogue, VALUES, caseValues, caseCount, compose, fill, jsonEncoding, csvEncoding, submit, stored, parseCsv, same, expectRecord };
+// Picks an entry of one of the Navigator's or the Slicer's menus (dd-<menu>), by its text.
+async function pick(page, menu, label) {
+    await page.locator(`#dd-${menu}`).click();
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // the whole entry: a template's name, or a property's, marked (input) or (output) in a forward search
+    await page.locator(`#dd-${menu}-menu a`).filter({ hasText: new RegExp(`^\\s*${escaped}( \\((input|output)\\))?\\s*$`) }).first().click();
+}
+
+// Posts a record to the service, as the page does, and returns the service's answer for it.
+async function post(page, bean) {
+    const type = 'application/vnd.kcl.prov-template+json';
+    const r = await page.request.post('provapi/statements/', { headers: { 'Content-Type': type, 'Accept': type }, data: JSON.stringify([bean]) });
+    expect(r.status(), JSON.stringify(bean) + ': ' + (await r.text()).slice(0, 300)).toBe(200);
+    return (await r.json())[0];
+}
+
+// Runs a query of the Querier tab, its parameters as JSON text, and returns the service's answer.
+async function query(page, name, params) {
+    await page.locator('#query_name').fill(name);
+    await page.locator('#query_params').fill(params);
+    const done = page.waitForResponse(r => r.url().includes('/provapi/query/'));
+    await page.locator('#query_run').click();
+    return done;
+}
+
+module.exports = { pick, post, query, test, expect, PAGE, open, tab, catalogue, VALUES, caseValues, caseCount, compose, fill, jsonEncoding, csvEncoding, submit, stored, parseCsv, same, expectRecord };

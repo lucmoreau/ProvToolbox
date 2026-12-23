@@ -361,6 +361,14 @@ catalogue. For every template, they:
   table and a chart, parameters, errors), the Documentation, the Activity, the
   API and the Instantiater, in each format.
 
+When the catalogue has a template whose output can be its own input (in the
+same table), the tests also make a chain of 21 records, and with a template
+that joins two such outputs, a lattice of 42 records whose paths double at
+each step. They walk them with the service's recursive queries: the Navigator
+backward and forward, within its bounds (and saying when the bounds cut the
+walk), the Slicer between two records, and the query `ancestors` of
+`src/test/pages/queries` in the Querier.
+
 Every test also fails on a JavaScript error of the page. The report, with a
 trace of each failed test, is in `target/pages-test/results/report/index.html`.
 `KEEP=true` leaves the stack running (`make test.pages.down` removes it);

@@ -6,7 +6,7 @@ prefix var <http://openprovenance.org/var#>
 prefix dt <https://openprovenance.org/ns/datatypes#>
 
 entity(var:measurement,[prov:type = 'dt:Measurement'])
-entity(var:derived,[prov:type = 'dt:Derived', dt:comment = 'var:comment', dt:factor = 'var:factor', dt:kept = 'var:kept', dt:derivedAt = 'var:derived_at'])
+entity(var:derived,[prov:type = 'dt:Measurement', dt:comment = 'var:comment', dt:factor = 'var:factor', dt:kept = 'var:kept', dt:derivedAt = 'var:derived_at'])
 activity(var:deriving,-,-,[prov:type = 'dt:Deriving'])
 used(var:deriving,var:measurement,-)
 wasGeneratedBy(var:derived,var:deriving,-)

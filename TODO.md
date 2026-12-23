@@ -634,7 +634,7 @@ JavaScript the compiler writes itself, through PAST (`past/emitter/JavaScript.ja
   `tpl-pages-test`, port 18081, no login, the test queries of `src/test/pages/queries` as `TPL_QUERY_CONFIG`) and Playwright
   1.66.1 in a container on the stack's network, the page at `http://provtemplates:8080` (`TPL_PUBLIC_URL` too), which the
   service can reach for the Instantiater. The tests read the catalogue from the page (builders; each variable's type from its
-  bindings; shared variables from the schema), so they run on any catalogue: 18 tests (Composer: every value of each type in
+  bindings; shared variables from the schema), so they run on any catalogue: 18 tests, 22 with the chains below (Composer: every value of each type in
   every template, JSON and CSV encodings, both buttons, the stored record compared, the provenance's literals, an answer in
   CSV, the explanation, the CSV Logger; composites of three elements, a token for the shared variables; texts with line
   breaks; Browser hashes; Navigator in each of its 7 styles; Slicer; Querier; Documentation; Activity; API; Instantiater in
@@ -661,6 +661,22 @@ JavaScript the compiler writes itself, through PAST (`past/emitter/JavaScript.ja
     in the page (404).
   - `GET provapi/resources/...` of a missing resource answers 200 with "Resource ... not found".
   - The form cannot leave an optional boolean empty (a checkbox, `false`), nor put a line break in a text (an input).
+- *Chains (Luc, 2026-12-23: "test catalogue to be such that it allows recursive queries on longer chains").* In the test
+  catalogue a derived value is a measurement too (`DtDeriving`'s output `derived` in table `measurement`, `msr:`), so it can
+  be derived again, and a new template, `DtCombining`, makes a measurement from two (`first`, `second`: chains that branch
+  and join; a string, a double, a boolean and a date as its values). `05-chains` (4 tests) finds in the catalogue a template
+  that takes its own output (a link), one that joins two (a join) and one that starts a chain, makes the records through
+  the API, and walks them with the service's recursive queries: a chain of 21 records, the Navigator backward from its end,
+  forward from its start and both ways from its middle; the Navigator's bounds (max depth, max nodes), the walk cut to the
+  nearest records and the notice said, none when the chain fits; the Slicer between the chain's ends, between two of its
+  middle records, and "No path found within these bounds" with a depth of 3; a lattice of 42 records, each joining the two
+  before (paths from its top to its root growing as Fibonacci's numbers, about 10^8), each record drawn once by the
+  Navigator both ways and the Slicer, in about 150 ms each. The query `ancestors` of `src/test/pages/queries` (any
+  catalogue: `backwardtraversal_star` from a record's output, within a depth) gives the same records in the Querier. The
+  identifiers the tests give their records' inputs are now 1000000 + i, no record of a run, so that their records link to
+  none and the walks find only the chains' (with derived values as measurements, `100 + i` had linked the Composer's
+  records into the lattice). The Querier asks for every query's chart (`query.plot/<name>`), and the browser logs the 404
+  of a query without one as an error: ignored by the tests. Run: 22 passed, the two expected failures above.
 
 **Left.** The plugin-only catalogue's service faults, T66 (relations not stored, Browser tab, black cells); JSweet, the `.0` of
 floats and a test of the library's JavaScript, T67; the other data types in the page tests, T70; the faults found above and

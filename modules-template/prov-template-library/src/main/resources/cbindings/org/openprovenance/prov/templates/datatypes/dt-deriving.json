@@ -2,12 +2,12 @@
     "var": {
         "derived": [
             {
-                "@id": "drv:*",
+                "@id": "msr:*",
                 "@type": "xsd:int",
-                "@documentation": "The value derived",
+                "@documentation": "The measurement derived: a measurement too, which can be derived again",
                 "@input": "false",
                 "@output": "true",
-                "@sql.table": "derived"
+                "@sql.table": "measurement"
             }
         ],
         "measurement": [
@@ -83,9 +83,8 @@
         "ag": "${PROV_API}/live/agent/",
         "act": "${PROV_API}/live/activity/",
         "smp": "${PROV_API}/live/sample/",
-        "msr": "${PROV_API}/live/measurement/",
-        "drv": "${PROV_API}/live/derived/"
+        "msr": "${PROV_API}/live/measurement/"
     },
     "template": "dt_deriving",
-    "@documentation": "A value derived from a measurement (T53 page tests)."
+    "@documentation": "A measurement derived from a measurement: chains of any length (T53 page tests)."
 }

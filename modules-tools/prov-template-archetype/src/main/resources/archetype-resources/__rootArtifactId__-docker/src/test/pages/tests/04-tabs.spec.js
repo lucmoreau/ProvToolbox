@@ -1,15 +1,7 @@
 // The page's other tabs, on the records the Composer tests stored (and two linked records made here): the Browser and
 // its hash checks, the Navigator and the Slicer in each style, the Querier (on the test queries of src/test/pages/queries),
 // the Documentation, the Activity, the API and the Instantiater.
-const { test, expect, open, tab, catalogue, caseValues } = require('./page');
-
-const JSON_TYPE = 'application/vnd.kcl.prov-template+json';
-
-async function post(page, bean) {
-    const r = await page.request.post('provapi/statements/', { headers: { 'Content-Type': JSON_TYPE, 'Accept': JSON_TYPE }, data: JSON.stringify([bean]) });
-    expect(r.status(), JSON.stringify(bean)).toBe(200);
-    return (await r.json())[0];
-}
+const { test, expect, open, tab, catalogue, caseValues, pick, post, query } = require('./page');
 
 // Two templates of the catalogue that link: an output of the first is an input of the second, by name.
 async function linkedPair(page) {
@@ -29,13 +21,6 @@ async function linkedRecords(page) {
     const ra = await post(page, { isA: a.fqn, ...caseValues(a, 1, { emptyOptionals: true }) });
     const rb = await post(page, { isA: b.fqn, ...caseValues(b, 1, { emptyOptionals: true }), [v]: ra[v] });
     return { a, b, v, ra, rb };
-}
-
-// Picks an entry of one of the Navigator's or the Slicer's menus.
-async function pick(page, menu, label) {
-    await page.locator(`#dd-${menu}`).click();
-    const item = page.locator(`#dd-${menu}-menu a`).filter({ hasText: label }).first();
-    await item.click();
 }
 
 const nodes = div => div.locator('g.node title');
@@ -106,14 +91,6 @@ test('the Slicer: the path from an input of a record to an output of the record 
     await expect(div).toContainText(`${b.name}_${rb.ID}`);
     expect(page.errors).toEqual([]);
 });
-
-async function query(page, name, params) {
-    await page.locator('#query_name').fill(name);
-    await page.locator('#query_params').fill(params);
-    const done = page.waitForResponse(r => r.url().includes('/provapi/query/'));
-    await page.locator('#query_run').click();
-    return done;
-}
 
 const tableHead = page => page.locator('#query_result_table thead th').allInnerTexts();
 

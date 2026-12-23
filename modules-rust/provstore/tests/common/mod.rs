@@ -6,6 +6,8 @@
 //! a test says so and passes.
 #![allow(dead_code)]
 
+pub mod driver;
+
 use provstore::descriptor::Catalogue;
 use provstore::StoreConfig;
 use std::path::{Path, PathBuf};
@@ -92,6 +94,17 @@ pub fn cluster() -> Option<&'static Cluster> {
 }
 
 impl Cluster {
+    /// Stops the cluster, as a database that fails does: at once, its connections cut.
+    pub fn stop(&self) {
+        assert!(run(Command::new(self.bin.join("pg_ctl")).arg("-D").arg(&self.directory).args(["-m", "immediate", "-w", "stop"])), "stopping the cluster");
+    }
+
+    /// Starts it again, on the same port.
+    pub fn start(&self) {
+        let options = format!("-p {} -c listen_addresses=127.0.0.1 -c unix_socket_directories='' -c fsync=off -c max_connections=120", self.port);
+        assert!(run(Command::new(self.bin.join("pg_ctl")).arg("-D").arg(&self.directory).arg("-l").arg(self.directory.join("server.log")).args(["-o", &options, "-w", "start"])), "starting the cluster");
+    }
+
     pub fn connection(&self, database: &str) -> String {
         format!("host=127.0.0.1 port={} user={USER} dbname={database}", self.port)
     }

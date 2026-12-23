@@ -515,13 +515,94 @@ the comparison of RS8, and the third, `ancestors.sql`, which calls the traversal
   when that is configured. Without it, the principal is `nil`, as in Java (Q12).
 - It logs the template, id, duration and outcome of a request, never the values of a record.
 
+### 8.1 As built (RS10)
+
+`modules-rust/provstore-server`: a library (`Config`, `Server`, `serve`) and the program `provstore-server [configuration.json]`.
+
+*Configuration.* A JSON object, each value of which a variable of the environment replaces (`PROVSTORE_DATABASE`, …; a list as
+its items separated by `:`); a name that is not one of these is refused, so that a misspelt one is not ignored.
+
+| Name | Default | |
+|---|---|---|
+| `database` | (required) | the connection to PostgreSQL |
+| `descriptor` | (required) | the file of the catalogue's descriptor |
+| `listen` | `127.0.0.1:7071` | the loopback address: the server has no login |
+| `connections` | 8 | the pool |
+| `queries` | none | the directories of named queries; none, and the query service is disabled, as in Java |
+| `readers` | none | the principals who read every record |
+| `principal_header` | none | the header in which a proxy gives the principal; unnamed, no header is read and every request is by `nil` |
+| `max_body` | 16 MiB | a larger body is refused from its stated length, before it is read (413) |
+| `public_url` | empty | what the `Location` of an answer starts with |
+| `all_or_nothing` | false | the records of one request in one transaction (Q11) |
+
+*The endpoints shared with the Java service*, with its paths, media types and bodies:
+
+| | |
+|---|---|
+| `POST /statements` | `Content-Type` and `Accept` `application/vnd.kcl.prov-template+json`; a bean or an array; `Idempotency-Key` for one bean. 200: the array of answers; `Location` of the last record; with `Accept-PROV-hash`, a `PROV-Hash` per record (base 64 of `{"SHA3-512": …}`), or `PROV-Receipts-Omitted` beyond 6 KB |
+| `GET /template/{template}/{id}.csv` | the lines that the hashes cover; empty for who may not read |
+| `GET /hash/template/{template}/{id}`, `GET /rehash/template/{template}/{id}` | the hash kept; the hash now, what is hashed, and the check |
+| `GET /template/{relation}/last/{n}.json`, `…/records/{n}.json` | the latest of the principal |
+| `POST /templates/records` | a search, as CSV, composites included |
+| `POST /query/{name}/post`, `GET /query/list-of-queries` | named queries (§7.4) |
+
+*Of its own* (Q7), as JSON: `GET /record/{template}/{id}` (the record, and for a composite its elements: values and lines);
+`GET /mentioning/{relation}/{id}?limit=` (the records that mention a node); `POST /traversal/backward`, `/forward` (`from`: a node,
+`template`, `id`, `property`) and `/slice` (`from`, `to`), with `relations` (kinds by name; `null` for all), `max_depth`,
+`max_nodes` (`null` for none; unsaid, the defaults of §7.3), answered `{"edges": […], "truncated": …}`; `GET /health`, 200, or 503
+when the database does not answer.
+
+*Where it differs from the Java service*, by decision or by what it is:
+
+- A CSV submission is refused (415; Q9). A record asked as `provn`, `jsonld` or `svg` is refused (501; Q8). No signature (Q10).
+- The body of a refusal is JSON, `{"error": kind, "message": …}`; the Java service's is a page of HTML. The statuses are the
+  Java service's where its code gives one: 400 for a template that is not of the catalogue, a record that is not valid, an
+  `Accept` or a key that is not as it should be; 409 for a key of another submission; 404 and the Java service's words for a
+  named query that is not there. Others are the server's own: 415, 413, 411, 405, 501, and 503 when the database cannot be reached.
+- `GET /live/{relation}/{id}` and `GET /catalogue/backward-dispatch` are not offered; `/mentioning` answers the records of the first.
+- HTTP/1.1 written for the purpose, on `tokio`, with `httparse` for the head of a request: a body of a stated length (no chunked
+  request: 411), connections kept open, a head of 64 KB at most, a minute of silence at most. No TLS: behind a proxy. At a signal
+  to end, it takes no new connection and lets the requests under way end, ten seconds at most.
+- The search's CSV begins with an empty line, as the Java service's does (Q24).
+
+*The log.* One line a request: the method, the endpoint with the template and the identifier it names, the status, the time. The
+store warns of a key used again with other values, naming the template and the identifier. Neither writes a value of a record,
+at any level. The library that speaks to PostgreSQL writes the parameters of a statement at the level of debugging; the program
+logs from the level of information and offers no way to lower it.
+
+### 8.2 The comparison over HTTP, as built (RS10)
+
+The Java service's web layer is not run: the driver (§10.1) makes the calls that its endpoints make, and for the search writes
+the CSV with the endpoint's own lines of code. The same scripts as §10.1 and §10.2, sent to the server over HTTP:
+
+- *Submissions*, on *plead*, *ptm* and *datatypes*: 49, 28 and 28 requests (46, 27 and 25 records; 9, 4 and 6 refused): the
+  bodies, the hashes of the `PROV-Hash` headers, the kind of each refusal with its status, and afterwards every table (25, 16 and
+  20), equal to the Java store's.
+- *Questions*, on *plead* and *datatypes*, about records made by the Java store, for who made them, one with a grant, a reader
+  and a stranger: 945 and 590, the bodies equal to the Java store's answers (the CSV of a search character for character); the
+  stranger is answered nothing. A named query, the list, a query that is not there, with and without a path of queries. 1,008 and
+  660 traversals of chained records (628 and 226 connections), equal to the store's own answers, which §10.4 compares.
+- *Refusals*: what is not JSON, not a record, of no template or of one unknown (after a valid record in the same request), of
+  another type, CSV, another `Accept`, a key for two records, a body beyond the limit, a body without a stated length, bytes that
+  are not HTTP, a head without end, an unknown address, another method, an identifier that is not a number, a relation that is not
+  a name: each refused with its status, and no row in `record_index` afterwards; then two requests on one connection, answered.
+- *Transactions*: three records of which the third is refused: two rows by default, none more with `all_or_nothing`.
+- *The principal*: with no header named, a request with three headers that say `joe` is by `nil`; with the header named, by what it says.
+- *The log*: 61 requests of every outcome (recorded, replayed, replayed with other values, refused): none of 50 values of the
+  records in what the store and the server log at any level, nor in what anything logs from the level of information.
+- *The database stopped* under the server, its connections cut: `/health`, a submission and a reading answer 503; started again,
+  the server answers without being started again; the submission that was refused, sent again under its key, is recorded once.
+- *The program*: started from a file, with the database from the environment; a wrong configuration said, exit 2; `/health`;
+  ended by a signal, exit 0.
+
 ## 9. Where it goes
 
 A Cargo workspace, `modules-rust/`, beside the Maven modules. `mvn install` neither needs `cargo` nor builds it, unless the
 profile `rust` is active. The compiler changes are in the existing modules and are tested by the ordinary build; the tests that need
 `cargo` or PostgreSQL are skipped, and say so, where those are absent.
 
-Main dependencies: `tokio`, `tokio-postgres` and a pool, `serde`, `serde_json`, `sha3`, `axum` (server only). All SQL is composed by
+Dependencies, as built: `tokio`, `tokio-postgres`, `serde`, `serde_json`, `log`; `httparse` (server only). The pool, SHA3-512 and SHA-1, and the
+server's HTTP are written in the crates: the needs are small, and the build adds nothing to fetch. All SQL is composed by
 the store: no object-relational layer, and no macro that needs a database to compile.
 
 ## 10. How it is tested
@@ -680,3 +761,4 @@ Each has a recommendation, which the board assumes.
 | **Q21** | (added 2026-12-23, RS7) In the Java store, the latest records (`/template/{relation}/last/…`, `/records/…`) and the hash kept (`/hash/…`, and the check of `/rehash/…`) are those of who made the record: a principal with a grant, and a reader, read the record but not its hash, and do not find it among the latest. The Rust store does the same, so that the two answer alike. Is it meant? A reader who audits records would need the hash kept; the store's `audit`, without principal, gives it to the operator. Recommended: leave it, and decide with authentication (Q12). |
 | **Q22** | (added 2026-12-23, RS8) Two choices for named queries. (a) The Rust store runs a named query in a read-only transaction, so that a query file cannot write (temporary tables excepted); the Java service does not. A query file that writes on purpose would be refused. Recommended: keep read only; say if such files exist. (b) The Java service answers a `json` or `jsonb` column as the JDBC driver's object, `{"type":"jsonb","value":"<text>","null":true}`; the Rust store answers the same, for the same wire. The JSON value itself would be the natural answer. Recommended: keep the same wire now; change both stores together if wanted. |
 | **Q23** | (added 2026-12-23, RS9) **Access, in the Java service's traversals.** `recursiveTraversal` and `sliceTraversal` join `record_index` and `access_control` and then add the condition of access with `andAccessControl`, which lands in the `ON` clause of the last `LEFT JOIN`, where it removes no row. Measured: a stranger is answered the same connections as a reader (1,028 and 1,393 over the test's questions, for each of four principals). The connections carry identifiers, templates, properties and semantic types, not values; what the service then draws from them was not examined. The Rust store answers a connection only if the principal may see both its records. Recommended: the same in the Java service (the condition in a `WHERE`, on both ends); Luc to decide. |
+| **Q24** | (added 2026-12-23, RS10) The CSV that the Java service answers to a search (`POST /templates/records`) begins with an empty line: its printer is given a header of no column, and writes it. The Rust server writes the same line, for a client that skips it. **Recommendation**: remove it in the Java service when its clients allow, and then in the Rust server. |

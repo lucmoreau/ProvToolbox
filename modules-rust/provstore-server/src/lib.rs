@@ -1,0 +1,494 @@
+//! The provenance store over HTTP.
+//!
+//! The endpoints that the Java service has for recording and reading records, with its paths, media types, statuses and bodies;
+//! and, under paths of its own, the questions that the Java service answers only as a PROV document or a drawing: a record as
+//! JSON, the records that mention a node, and the traversals.
+//!
+//! The server has no login. It takes the principal from a header that a proxy sets, when the configuration names that header;
+//! otherwise every request is by the principal `nil`, as in the Java service without authentication.
+
+pub mod http;
+
+use http::{Request, Response};
+use provstore::{Bounds, Error, Node, Search, Store, StoreConfig, Submission};
+use provstore_api::descriptor::Catalogue;
+use serde::Deserialize;
+use serde_json::{json, Map, Value as Json};
+use std::sync::Arc;
+use std::time::Instant;
+
+/// The media type of a submission and of its answer.
+pub const TEMPLATE_JSON: &str = "application/vnd.kcl.prov-template+json";
+/// The principal of a request that names none: the Java service's.
+pub const UNKNOWN_PRINCIPAL: &str = "nil";
+/// Beyond this size in all, the receipts of a submission are not sent as headers, and their number is said instead.
+const MAX_RECEIPT_HEADERS: usize = 6 * 1024;
+
+fn default_listen() -> String {
+    "127.0.0.1:7071".into()
+}
+fn default_connections() -> usize {
+    8
+}
+fn default_max_body() -> usize {
+    16 * 1024 * 1024
+}
+
+/// The configuration: a JSON file, of which each value can be replaced by a variable of the environment, `PROVSTORE_` and the
+/// name in capitals (a list as its items separated by `:`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    /// The connection to PostgreSQL: `host=… port=… user=… dbname=…`, or a `postgresql://` URL.
+    pub database: String,
+    /// The file of the catalogue's descriptor, written by the template compiler beside the catalogue's SQL.
+    pub descriptor: String,
+    /// The address to listen on. The loopback address by default: the server has no login of its own.
+    #[serde(default = "default_listen")]
+    pub listen: String,
+    #[serde(default = "default_connections")]
+    pub connections: usize,
+    /// The directories of the named queries; none, and there are none.
+    #[serde(default)]
+    pub queries: Option<Vec<String>>,
+    /// The principals that may read every record.
+    #[serde(default)]
+    pub readers: Vec<String>,
+    /// The header in which a proxy that authenticates gives the principal. Without it, no header is read.
+    #[serde(default)]
+    pub principal_header: Option<String>,
+    /// The largest body of a request, in bytes.
+    #[serde(default = "default_max_body")]
+    pub max_body: usize,
+    /// What the address of a record starts with, in the `Location` of an answer.
+    #[serde(default)]
+    pub public_url: String,
+    /// The records of one request in one transaction: all recorded, or none. By default each is its own, as in the Java service.
+    #[serde(default)]
+    pub all_or_nothing: bool,
+}
+
+impl Config {
+    /// From the text of a file, and the environment.
+    pub fn read(text: &str, environment: &dyn Fn(&str) -> Option<String>) -> Result<Config, String> {
+        let mut json: Map<String, Json> = if text.trim().is_empty() { Map::new() } else { serde_json::from_str(text).map_err(|e| format!("the configuration is not a JSON object: {e}"))? };
+        for (name, kind) in [("database", 's'), ("descriptor", 's'), ("listen", 's'), ("connections", 'n'), ("queries", 'l'), ("readers", 'l'), ("principal_header", 's'), ("max_body", 'n'), ("public_url", 's'), ("all_or_nothing", 'b')] {
+            if let Some(value) = environment(&format!("PROVSTORE_{}", name.to_uppercase())) {
+                let value = match kind {
+                    'n' => json!(value.parse::<u64>().map_err(|_| format!("PROVSTORE_{} is not a number", name.to_uppercase()))?),
+                    'l' => json!(value.split(':').filter(|v| !v.is_empty()).collect::<Vec<_>>()),
+                    'b' => json!(value == "true" || value == "1"),
+                    _ => json!(value),
+                };
+                json.insert(name.to_string(), value);
+            }
+        }
+        serde_json::from_value(Json::Object(json)).map_err(|e| format!("the configuration: {e}"))
+    }
+
+    /// Opens the store that this configuration describes.
+    pub async fn open(&self) -> Result<Store, String> {
+        let descriptor = std::fs::read_to_string(&self.descriptor).map_err(|e| format!("the descriptor {}: {e}", self.descriptor))?;
+        let catalogue = Catalogue::from_json(&descriptor).map_err(|e| format!("the descriptor {}: {e}", self.descriptor))?;
+        let mut config = StoreConfig::new(&self.database).map_err(|e| e.to_string())?.connections(self.connections).readers(self.readers.clone());
+        if let Some(queries) = &self.queries {
+            config = config.queries(queries.clone());
+        }
+        Store::connect(config, catalogue).await.map_err(|e| e.to_string())
+    }
+}
+
+/// The server: a store, and how requests are read.
+pub struct Server {
+    pub store: Store,
+    pub config: Config,
+}
+
+fn failure(e: &Error) -> Response {
+    Response::json(e.http_status(), &json!({"error": kind(e), "message": e.to_string()}))
+}
+
+fn kind(e: &Error) -> &'static str {
+    match e {
+        Error::UnknownTemplate(_) => "unknown template",
+        Error::Invalid(_) => "invalid",
+        Error::ReshapedResend(_) => "key of another submission",
+        Error::NotFound => "not found",
+        Error::NoSuchQuery(_) => "no such query",
+        Error::Unsupported(_) => "unsupported",
+        Error::Catalogue(_) => "catalogue",
+        Error::Database { sqlstate: Some(_), .. } => "database",
+        Error::Database { sqlstate: None, .. } => "database unreachable",
+    }
+}
+
+fn bad(message: impl Into<String>) -> Response {
+    Response::json(400, &json!({"error": "invalid", "message": message.into()}))
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let n = (u32::from(chunk[0]) << 16) | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8) | u32::from(*chunk.get(2).unwrap_or(&0));
+        for k in 0..4 {
+            out.push(if k <= chunk.len() { ALPHABET[((n >> (18 - 6 * k)) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
+}
+
+/// A field of a line of CSV as Apache Commons CSV writes it by default: quoted if it has a comma, a quote or a line break, or
+/// starts or ends with a blank; a quote doubled.
+fn csv_field(value: &str) -> String {
+    let quote = value.contains([',', '"', '\n', '\r']) || value.chars().next().is_some_and(|c| c <= '#') || value.chars().last().is_some_and(|c| c <= ' ');
+    if quote {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
+impl Server {
+    fn principal(&self, request: &Request) -> String {
+        self.config.principal_header.as_deref().and_then(|header| request.header(header)).map(str::trim).filter(|p| !p.is_empty()).unwrap_or(UNKNOWN_PRINCIPAL).to_string()
+    }
+
+    /// Answers a request; logs its outcome, and nothing of what a record holds.
+    pub async fn answer(&self, request: &Request) -> Response {
+        let started = Instant::now();
+        let (path, _) = request.target.split_once('?').unwrap_or((&request.target, ""));
+        let segments: Vec<String> = path.split('/').filter(|s| !s.is_empty()).map(http::percent_decoded).collect();
+        let segments: Vec<&str> = segments.iter().map(String::as_str).collect();
+        let (response, what) = self.route(request, &segments).await;
+        log::info!("{} {} -> {} in {} ms", request.method, what, response.status, started.elapsed().as_millis());
+        response.header("Access-Control-Allow-Origin", "*")
+    }
+
+    /// The response, and what the request was, as it may be logged: its endpoint, with the template and identifier it names.
+    async fn route(&self, request: &Request, segments: &[&str]) -> (Response, String) {
+        let principal = self.principal(request);
+        let get = request.method == "GET";
+        let post = request.method == "POST";
+        let number = |text: &str| text.parse::<i32>().ok();
+        let done = |r: provstore::Result<Response>| r.unwrap_or_else(|e| failure(&e));
+        match segments {
+            ["health"] if get => (
+                match self.store.ping().await {
+                    Ok(()) => Response::json(200, &json!({"status": "ok", "catalogue": self.store.catalogue().name})),
+                    Err(e) => Response::json(503, &json!({"status": "the database cannot be reached", "message": e.to_string()})),
+                },
+                "/health".into(),
+            ),
+            ["statements"] if post => (self.statements(request, &principal).await, "/statements".into()),
+            ["template", relation, "last", count] | ["template", relation, "records", count] if get => {
+                let what = format!("/template/{relation}/{}/{count}", segments[2]);
+                let Some(count) = count.strip_suffix(".json").and_then(|c| c.parse::<i64>().ok()) else { return (Response::text(404, "not found"), what) };
+                let answer = if segments[2] == "last" {
+                    self.store.recent(relation, count, &principal).await.map(|ids| Response::json(200, &json!(ids)))
+                } else {
+                    self.store.recent_records(relation, count, &principal).await.map(|rows| Response::json(200, &Json::Array(rows.iter().map(|r| r.row()).collect())))
+                };
+                (done(answer), what)
+            }
+            ["template", template, file] if get => {
+                let what = format!("/template/{template}/{file}");
+                let Some((id, extension)) = file.split_once('.').and_then(|(id, extension)| Some((number(id)?, extension))) else { return (Response::text(404, "not found"), what) };
+                if extension != "csv" {
+                    return (Response::json(501, &json!({"error": "unsupported", "message": format!("this server answers a record as csv, not as {extension}")})), what);
+                }
+                let answer = self.store.get(template, id, &principal).await.map(|found| Response::new(200, "text/csv", found.map(|r| r.csv()).unwrap_or_default().into_bytes()));
+                (done(answer), what)
+            }
+            ["hash", "template", template, id] if get => {
+                let what = format!("/hash/template/{template}/{id}");
+                let Some(id) = number(id) else { return (Response::text(404, "not found"), what) };
+                let answer = self.store.hash(template, id, &principal).await.map(|hash| Response::json(200, &hash.map_or(json!({}), |h| json!({"SHA3-512": h}))));
+                (done(answer), what)
+            }
+            ["rehash", "template", template, id] if get => {
+                let what = format!("/rehash/template/{template}/{id}");
+                let Some(id) = number(id) else { return (Response::text(404, "not found"), what) };
+                (done(self.rehash(template, id, &principal).await), what)
+            }
+            ["templates", "records"] if post => (done(self.search(request, &principal).await), "/templates/records".into()),
+            ["query", "list-of-queries"] if get => (Response::json(200, &json!(self.store.queries())), "/query/list-of-queries".into()),
+            ["query", name, "post"] if post => {
+                let what = format!("/query/{name}/post");
+                let parameters = match request.json_or(json!({})) {
+                    Ok(Json::Object(parameters)) => parameters,
+                    Ok(Json::Null) => Map::new(),
+                    _ => return (bad("the parameters of a query are a JSON object"), what),
+                };
+                let answer = match self.store.query(name, &parameters).await {
+                    Ok(table) => Response::new(200, "application/json", table.body().into_bytes()),
+                    Err(Error::NoSuchQuery(message)) => Response::text(404, &message),
+                    Err(e) => failure(&e),
+                };
+                (answer, what)
+            }
+            ["record", template, id] if get => {
+                let what = format!("/record/{template}/{id}");
+                let Some(id) = number(id) else { return (Response::text(404, "not found"), what) };
+                let answer = self.store.get(template, id, &principal).await.map(|found| match found {
+                    Some(read) => Response::json(
+                        200,
+                        &json!({"template": read.template, "id": read.id,
+                            "records": read.records.iter().map(|r| json!({"template": r.template, "id": r.id, "values": r.values, "line": r.line})).collect::<Vec<_>>()}),
+                    ),
+                    None => failure(&Error::NotFound),
+                });
+                (done(answer), what)
+            }
+            ["mentioning", relation, id] if get => {
+                let what = format!("/mentioning/{relation}/{id}");
+                let Some(id) = number(id) else { return (Response::text(404, "not found"), what) };
+                let limit = request.query("limit").and_then(|l| l.parse::<i64>().ok());
+                (done(self.store.mentioning(relation, id, limit, &principal).await.map(|entries| Response::json(200, &json!(entries)))), what)
+            }
+            ["traversal", direction @ ("backward" | "forward" | "slice")] if post => (done(self.traversal(request, direction, &principal).await), format!("/traversal/{direction}")),
+            ["health"] | ["statements"] | ["templates", "records"] | ["query", ..] | ["template", ..] | ["hash", ..] | ["rehash", ..] | ["record", ..] | ["mentioning", ..] | ["traversal", ..] => {
+                (Response::text(405, "this method is not one of this address"), "(another method)".into())
+            }
+            _ => (Response::text(404, "not found"), "(unknown)".into()),
+        }
+    }
+
+    /// `POST /statements`: the records of a request, each answered with its identifiers.
+    async fn statements(&self, request: &Request, principal: &str) -> Response {
+        let content_type = request.header("content-type").unwrap_or("").split(';').next().unwrap_or("").trim().to_lowercase();
+        if content_type == "text/csv" {
+            return Response::json(415, &json!({"error": "unsupported", "message": "this server records JSON submissions, not CSV"}));
+        }
+        if content_type != TEMPLATE_JSON {
+            return Response::json(415, &json!({"error": "unsupported", "message": format!("a submission is of type {TEMPLATE_JSON}")}));
+        }
+        let accept = request.header("accept").unwrap_or("").to_lowercase();
+        if accept != TEMPLATE_JSON {
+            return bad(format!("unknown accept header {accept}"));
+        }
+        let beans = match request.json() {
+            Ok(Json::Array(beans)) => beans,
+            Ok(bean @ Json::Object(_)) => vec![bean],
+            Ok(_) => return bad("a submission is a record, or an array of records"),
+            Err(message) => return bad(message),
+        };
+        let key = request.header("idempotency-key").map(str::trim).filter(|k| !k.is_empty());
+        if key.is_some() && beans.len() != 1 {
+            return bad(format!("Idempotency-Key names one submission but the request carries {} entries", beans.len()));
+        }
+        // a request that names a template that is not of the catalogue is refused whole, as by the Java service
+        for bean in &beans {
+            match bean.get("isA").and_then(Json::as_str) {
+                Some(template) if self.store.catalogue().templates.contains_key(template) => {}
+                other => return failure(&Error::UnknownTemplate(format!("no template {} in this catalogue", other.unwrap_or("(isA is missing)")))),
+            }
+        }
+        let mut submission = Submission::by(principal);
+        if let Some(key) = key {
+            submission = submission.key(key);
+        }
+        let mut recorded = Vec::new();
+        if self.config.all_or_nothing && beans.len() > 1 {
+            let mut transaction = match self.store.begin().await {
+                Ok(transaction) => transaction,
+                Err(e) => return failure(&e),
+            };
+            for bean in &beans {
+                match transaction.record_json(bean, &submission).await {
+                    Ok(answer) => recorded.push(answer),
+                    Err(e) => {
+                        let _ = transaction.rollback().await;
+                        return failure(&e);
+                    }
+                }
+            }
+            if let Err(e) = transaction.commit().await {
+                return failure(&e);
+            }
+        } else {
+            for bean in &beans {
+                match self.store.record_json(bean, &submission).await {
+                    Ok(answer) => recorded.push(answer),
+                    // the records before this one are recorded, as in the Java service
+                    Err(e) => return failure(&e),
+                }
+            }
+        }
+        let body = Json::Array(recorded.iter().map(|r| r.outputs.clone()).collect());
+        let mut response = Response::new(200, TEMPLATE_JSON, body.to_string().into_bytes());
+        // the receipts: where the last record is, and, if asked, the hash of each
+        if let (Some(last), Some(template)) = (recorded.last(), beans.last().and_then(|b| b.get("isA")).and_then(Json::as_str)) {
+            response = response.header("Location", &format!("{}/template/{template}/{}", self.config.public_url, last.id));
+        }
+        if request.header("accept-prov-hash").is_some() {
+            let hashes: Vec<String> = recorded.iter().filter_map(|r| r.hash.as_ref()).map(|h| base64(json!({"SHA3-512": h}).to_string().as_bytes())).collect();
+            if hashes.iter().map(|h| h.len() + "PROV-Hash".len() + 4).sum::<usize>() > MAX_RECEIPT_HEADERS {
+                response = response.header("PROV-Receipts-Omitted", &recorded.len().to_string());
+            } else {
+                for hash in &hashes {
+                    response = response.header("PROV-Hash", hash);
+                }
+            }
+        }
+        response
+    }
+
+    /// `GET /rehash/template/{template}/{id}`: the hash of the record as it is now, beside the check of the hash kept.
+    async fn rehash(&self, template: &str, id: i32, principal: &str) -> provstore::Result<Response> {
+        let one = self.store.get(template, id, principal).await?.is_some_and(|read| read.records.len() == 1);
+        let Some(verification) = self.store.verify(template, id, principal).await?.filter(|_| one) else {
+            return Ok(bad("record not found"));
+        };
+        // (in the Java service's order: the hash, what is hashed, the check)
+        let mut body = format!("{{\"SHA3-512\":{},\"csv\":{}", json!(verification.computed), json!(verification.csv));
+        if verification.kept.is_some() {
+            body.push_str(&format!(",\"SHA3-512.check\":\"{}\"", verification.intact()));
+        }
+        body.push('}');
+        Ok(Response::new(200, "application/json", body.into_bytes()))
+    }
+
+    /// `POST /templates/records`: a search, answered as CSV, the composites of the records among them.
+    async fn search(&self, request: &Request, principal: &str) -> provstore::Result<Response> {
+        let search: Search = match request.json().and_then(|json| serde_json::from_value(json).map_err(|e| e.to_string())) {
+            Ok(search) => search,
+            Err(message) => return Ok(bad(message)),
+        };
+        let entries = match self.store.search(&search, principal, true).await {
+            Ok(entries) => entries,
+            Err(Error::Invalid(message)) if message.starts_with("not the name of a relation") => return Ok(Response::text(400, &message)),
+            Err(e) => return Err(e),
+        };
+        // (the Java service's printer begins with the line of a header that has no column)
+        let mut csv = String::from("\r\nid,created_at,base_relation,table_name,key,principal,authorized,hash\r\n");
+        for entry in &entries {
+            let fields = [
+                entry.id.to_string(),
+                entry.created_at.clone(),
+                entry.base_relation.clone(),
+                entry.table_name.clone(),
+                entry.key.to_string(),
+                entry.principal.clone().unwrap_or_default(),
+                entry.authorized.as_ref().map(|a| format!("[{}]", a.join(", "))).unwrap_or_default(),
+                entry.hash.as_ref().map_or("null".to_string(), Json::to_string),
+            ];
+            csv.push_str(&fields.iter().map(|f| csv_field(f)).collect::<Vec<_>>().join(","));
+            csv.push_str("\r\n");
+        }
+        Ok(Response::new(200, "text/csv", csv.into_bytes()))
+    }
+
+    /// `POST /traversal/{backward|forward|slice}`: the connections, and whether the walk was cut.
+    async fn traversal(&self, request: &Request, direction: &str, principal: &str) -> provstore::Result<Response> {
+        let body = match request.json() {
+            Ok(Json::Object(body)) => body,
+            _ => return Ok(bad("a traversal is asked by a JSON object")),
+        };
+        let node = |value: Option<&Json>, name: &str| -> Result<Node, Response> {
+            value.cloned().and_then(|v| serde_json::from_value::<Node>(v).ok()).ok_or_else(|| bad(format!("{name} is a node: template, id, property")))
+        };
+        // a bound that is not said is the default; said as null, there is none
+        let defaults = Bounds::default();
+        let bound = |name: &str, default: Option<i32>| -> Result<Option<i32>, Response> {
+            match body.get(name) {
+                None => Ok(default),
+                Some(Json::Null) => Ok(None),
+                Some(value) => value.as_i64().and_then(|n| i32::try_from(n).ok()).map(Some).ok_or_else(|| bad(format!("{name} is a positive integer, or null"))),
+            }
+        };
+        let relations = match body.get("relations") {
+            None => defaults.relations.clone(),
+            Some(Json::Null) => None,
+            Some(value) => match serde_json::from_value::<Vec<String>>(value.clone()) {
+                Ok(names) => {
+                    let mut kinds = Vec::new();
+                    for name in names {
+                        match provstore::traversal::KINDS.iter().position(|k| *k == name) {
+                            Some(kind) => kinds.push(kind as i32),
+                            None => return Ok(bad(format!("{name} is not a kind of relation"))),
+                        }
+                    }
+                    Some(kinds)
+                }
+                Err(_) => return Ok(bad("relations is an array of kinds of relation, by name, or null for all")),
+            },
+        };
+        let bounds = match (bound("max_depth", defaults.max_depth), bound("max_nodes", defaults.max_nodes)) {
+            (Ok(max_depth), Ok(max_nodes)) => Bounds { relations, max_depth, max_nodes },
+            (Err(response), _) | (_, Err(response)) => return Ok(response),
+        };
+        let answer = if direction == "slice" {
+            match (node(body.get("from"), "from"), node(body.get("to"), "to")) {
+                (Ok(from), Ok(to)) => self.store.slice(&from, &to, &bounds, principal).await?,
+                (Err(response), _) | (_, Err(response)) => return Ok(response),
+            }
+        } else {
+            let from = match node(Some(&Json::Object(body.clone())).map(|b| b.get("from").unwrap_or(b)), "from") {
+                Ok(from) => from,
+                Err(response) => return Ok(response),
+            };
+            if direction == "forward" {
+                self.store.forward(&from, &bounds, principal).await?
+            } else {
+                self.store.backward(&from, &bounds, principal).await?
+            }
+        };
+        Ok(Response::json(200, &json!(answer)))
+    }
+}
+
+/// Serves until `stop` ends; then takes no new connection, and lets the requests under way end, for ten seconds at most.
+pub async fn serve(server: Arc<Server>, listener: tokio::net::TcpListener, stop: impl std::future::Future<Output = ()>) {
+    let under_way = Arc::new(tokio::sync::Semaphore::new(0));
+    let mut connections = 0u32;
+    tokio::pin!(stop);
+    loop {
+        tokio::select! {
+            _ = &mut stop => break,
+            accepted = listener.accept() => {
+                let Ok((stream, _)) = accepted else { continue };
+                let (server, under_way) = (server.clone(), under_way.clone());
+                connections += 1;
+                tokio::spawn(async move {
+                    http::connection(stream, server.config.max_body, |request| { let server = server.clone(); async move { server.answer(&request).await } }).await;
+                    under_way.add_permits(1);
+                });
+            }
+        }
+    }
+    drop(listener);
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(10), under_way.acquire_many(connections)).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_configuration_is_a_file_and_the_environment() {
+        let config = Config::read(r#"{"database": "host=localhost dbname=prov", "descriptor": "c.json", "readers": ["rita"]}"#, &|_| None).unwrap();
+        assert_eq!((config.listen.as_str(), config.connections, config.max_body, config.principal_header, config.all_or_nothing), ("127.0.0.1:7071", 8, 16 * 1024 * 1024, None, false));
+        let environment = |name: &str| match name {
+            "PROVSTORE_DATABASE" => Some("host=db dbname=other".to_string()),
+            "PROVSTORE_QUERIES" => Some("/a:/b".to_string()),
+            "PROVSTORE_CONNECTIONS" => Some("3".to_string()),
+            "PROVSTORE_ALL_OR_NOTHING" => Some("true".to_string()),
+            _ => None,
+        };
+        let config = Config::read(r#"{"database": "x", "descriptor": "c.json"}"#, &environment).unwrap();
+        assert_eq!((config.database.as_str(), config.queries, config.connections, config.all_or_nothing), ("host=db dbname=other", Some(vec!["/a".to_string(), "/b".to_string()]), 3, true));
+        assert!(Config::read(r#"{"database": "x"}"#, &|_| None).unwrap_err().contains("descriptor"));
+        assert!(Config::read(r#"{"database": "x", "descriptor": "c", "pasword": "p"}"#, &|_| None).unwrap_err().contains("pasword"));
+        assert!(Config::read("", &|name| (name == "PROVSTORE_DATABASE" || name == "PROVSTORE_DESCRIPTOR").then(|| "v".to_string())).is_ok());
+    }
+
+    #[test]
+    fn a_field_of_csv_and_a_hash_in_base_64() {
+        assert_eq!(csv_field("plain"), "plain");
+        assert_eq!(csv_field("[a, b]"), "\"[a, b]\"");
+        assert_eq!(csv_field("{\"SHA3-512\":\"ab\"}"), "\"{\"\"SHA3-512\"\":\"\"ab\"\"}\"");
+        assert_eq!(csv_field(""), "");
+        assert_eq!(base64(b"{\"a\":1}"), "eyJhIjoxfQ==");
+    }
+}

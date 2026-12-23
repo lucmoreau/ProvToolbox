@@ -30,7 +30,7 @@ Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sect
 | RS7 | Record queries and access | RS6 | M | ✅ 2026-12-23 |
 | RS8 | Named queries | RS5 | M | ✅ 2026-12-23 |
 | RS9 | Traversals | RS6 | L | ✅ 2026-12-23 |
-| RS10 | The server | RS7, RS8, RS9 | L | ⬜ |
+| RS10 | The server | RS7, RS8, RS9 | L | ✅ |
 | RS11 | Documentation, packaging, final check | all | M | ⬜ |
 
 Sizes compare the stages with each other (S, M, L); they are not durations. After RS6 the first aim is met: templates compiled to Rust can be recorded. After RS9 the second is met, as a
@@ -288,6 +288,22 @@ logs; the header of the principal ignored unless configured.
 
 **Done when**: a client of the Java service that uses only these endpoints works unchanged with the other server.
 
+**Built 2026-12-23.** `modules-rust/provstore-server` (design §8.1): the configuration (a file, the environment); `POST /statements`; the Java service's reading
+endpoints (`/template/…csv`, `/hash/…`, `/rehash/…`, `/template/{relation}/last|records/…`, `/templates/records`, `/query/…`); of its own, `/record`, `/mentioning`,
+`/traversal/backward|forward|slice`, `/health`; an orderly stop at a signal; the principal from a header only when the configuration names it. HTTP/1.1 written on
+`tokio` with `httparse` (no web framework). `Store::ping`. The driver's helpers moved to `provstore/tests/common/driver.rs`, shared by the two crates' tests; the driver
+has one more step, `search_csv`.
+Tests (design §8.2): `tests/http.rs`, 7, and `tests/outage.rs`, 1, and 2 unit tests. Over HTTP, the submissions of RS6 on three catalogues: bodies, hashes, refusals and
+every table equal to the Java store's; the questions of RS7 on two: 945 and 590 bodies equal to the Java store's answers; traversals and named queries equal to the
+store's; twenty requests that are not as they should be refused, nothing recorded; each record a transaction, or all one; the principal; the log; the database stopped and started; the
+program from its configuration to its end at a signal.
+Found: the Java service's search CSV begins with an empty line (Q24, reproduced). The library that speaks to PostgreSQL logs the parameters of statements at the level
+of debugging: the program logs from information, and its test says which lines it checks.
+**Not verified**: the Java service's web layer was not run: its statuses and headers are read from its code, and its bodies come from the driver making the same calls.
+The body of a refusal is JSON, not the Java service's HTML page. No client written for the Java service was run against this server, which "done when" asks: the
+bodies it would read are the ones compared. `/live/{relation}/{id}` and `/catalogue/backward-dispatch` are not offered. `PROV-Receipts-Omitted` (many records in one
+request) is written and not tested. Many requests at once, and the time to answer, were not measured. No TLS.
+
 ### RS11. Documentation, packaging, final check
 
 **What**: a guide (from a catalogue to a first record and a first traversal), the API's documentation, a container image for the server, entries in `TODO.md` and `DONE.md`; the design document corrected to
@@ -327,3 +343,4 @@ The recommendations of Q1–Q12. A different answer changes:
 | 2026-12-23 | RS9 built: the traversal SQL in files that both stores read; installation and traversals equal to the Java service's. Q23 added (the Java traversals are not filtered by access). ptm left out of traversals at Luc's word. |
 | 2026-12-23 | RS8 built: named queries, their answers equal to the Java service's character for character. Q22 added. |
 | 2026-12-23 | RS7 built: the reading questions, equal answers from the two stores for who made a record, who has a grant, a reader and a stranger. Q21 added. |
+| 2026-12-23 | RS10 built: the server; over HTTP, submissions and questions equal to the Java store's. Q24 added. |

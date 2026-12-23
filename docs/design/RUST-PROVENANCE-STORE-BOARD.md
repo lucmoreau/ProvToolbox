@@ -248,7 +248,7 @@ the Java service's two messages.
 The comparison, `conformance.rs`: 30 queries with parameters on *plead*, bodies equal character for character (design §10.3). `tests/named.rs`, 2 tests: the first file
 of a name on a path of three directories, one missing; defaults; 8 hostile values of a parameter, each only a value; a query again from the text kept, on every
 connection; names that lead out of the path, refused; a parameter without value, named in the error; a value not of its place's type; a query that writes, refused, and
-nothing written; a column of an array, refused by name; a file changed, read again. Unit tests of the reading of the text, of the defaults and of the writing of numerics.
+nothing written; a column of an array, refused by name; a file changed, read again. Unit tests: the cases of the Java service's `QuerySubstitutionTest`, with its expected texts, from this module's reading of the text; the defaults; the writing of numerics.
 Parameters as pieces of SQL in the project's own query files: none (three files).
 **Not verified**: `ancestors.sql`, with RS9. A `timestamp` without zone and a `date` against the Java service (design §7.4). `/query.plot/…` and `/query/configure`
 of the Java service are not built: the first serves a file for drawings, the second changes the path at run time. Questions: Q22.

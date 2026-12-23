@@ -526,6 +526,43 @@ mod tests {
         assert_eq!(read(":", &given).text(&|_| String::new()), ":");
     }
 
+    /// The text that the Java service would run: each place a quoted literal, from this module's reading of the text.
+    fn substituted(sql: &str, given: &[(&str, Option<&str>)]) -> String {
+        let mut values: HashMap<String, Option<String>> = given.iter().map(|(k, v)| (k.to_string(), v.map(String::from))).collect();
+        for (name, default) in defaults(sql) {
+            let value = values.entry(name).or_default();
+            if value.is_none() {
+                *value = Some(default);
+            }
+        }
+        let reading = read(sql, &|name| values.contains_key(name));
+        let places = reading.places();
+        reading.text(&|k| values[places[k - 1]].as_ref().map_or("NULL".into(), |v| format!("'{}'", v.replace('\'', "''"))))
+    }
+
+    /// The cases of the Java service's `QuerySubstitutionTest`, with its expected texts.
+    #[test]
+    fn the_cases_of_the_java_test_of_substitution() {
+        assert_eq!(
+            substituted("SELECT * FROM t WHERE a = :a AND b = :b", &[("a", Some("x :b y")), ("b", Some("') OR 1=1 OR ('"))]),
+            "SELECT * FROM t WHERE a = 'x :b y' AND b = ''') OR 1=1 OR ('''"
+        );
+        assert_eq!(
+            substituted("WHERE tenant = :tenant AND f = :tenantFilter AND d = :sinceDays AND s = :since", &[("tenant", Some("silubi")), ("tenantFilter", Some("F")), ("since", Some("S")), ("sinceDays", Some("30"))]),
+            "WHERE tenant = 'silubi' AND f = 'F' AND d = '30' AND s = 'S'"
+        );
+        assert_eq!(substituted("WHERE a = :a AND b = :b", &[("b", Some("2 :a")), ("a", Some("1 :b"))]), "WHERE a = '1 :b' AND b = '2 :a'");
+        let sql = "-- :since default 30\nSELECT 1 /* :since here */ FROM t WHERE e LIKE ':res.partner:%' AND s = :since AND r = :res";
+        assert_eq!(substituted(sql, &[("res", Some("R"))]), "-- :since default 30\nSELECT 1 /* :since here */ FROM t WHERE e LIKE ':res.partner:%' AND s = '30' AND r = 'R'");
+        assert_eq!(substituted("SELECT :x::text, y::int, 'a'::text FROM t WHERE x = :x", &[("x", Some("1"))]), "SELECT '1'::text, y::int, 'a'::text FROM t WHERE x = '1'");
+        assert_eq!(substituted("WHERE n = :n AND v IS :v", &[("n", Some("O'Brien")), ("v", None)]), "WHERE n = 'O''Brien' AND v IS NULL");
+        assert_eq!(substituted("WHERE a = :a", &[("a", Some("'; DROP TABLE t; --"))]), "WHERE a = '''; DROP TABLE t; --'");
+        assert_eq!(substituted("SELECT :nobody, 'x' FROM t WHERE a = :a", &[("a", Some("A"))]), "SELECT :nobody, 'x' FROM t WHERE a = 'A'");
+        assert_eq!(substituted("SELECT :nobody", &[]), "SELECT :nobody");
+        let sql = "-- :tenant default all\n-- :since default 1970-01-01\nWHERE t = :tenant AND s = :since";
+        assert_eq!(substituted(sql, &[("tenant", Some("silubi"))]), "-- :tenant default all\n-- :since default 1970-01-01\nWHERE t = 'silubi' AND s = '1970-01-01'");
+    }
+
     #[test]
     fn defaults_are_declared_a_line_each() {
         let sql = "-- :id default 1\n--:t   default   none  \n  -- :indented default 1\n-- :two default a b\n-- :none default\nselect 1 -- :late default 2\n-- :depth default 100";

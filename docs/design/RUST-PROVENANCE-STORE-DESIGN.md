@@ -452,6 +452,7 @@ Differences from the Java service, all deliberate:
 |---|---|---|
 | A parameter as a piece of SQL (a column's name, a keyword) | not possible either: the value is always a quoted literal | the same |
 | A literal that PostgreSQL's grammar wants written, not computed (`interval :x`, `date :d`) | works | a syntax error; write `:x::interval` |
+| A parameter given as null where the grammar wants the word (`v IS :v`) | `v IS NULL` | a syntax error; write `:v::text IS NULL`, or `IS NOT DISTINCT FROM :v` |
 | A parameter without value and without default | PostgreSQL's syntax error at `:` | the same error, with the parameters concerned named |
 | A value that is an object or an array | Java's writing of the map (`{k=[1, 2]}`) | refused |
 | A column of a type without JSON form (an array, an interval, a range) | an error of serialisation for an array; the driver's object for an interval | refused, the column and its type named, before the query is run |

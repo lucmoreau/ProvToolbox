@@ -68,7 +68,7 @@ A provenance store written in Rust that:
 |---|---|
 | D1 | Yes, absolutely. |
 | D2 | Yes: generic, like the Java one. |
-| D3 | Open: Luc asked for the options. |
+| D3 | The generic typed trait (§4.3), with the JSON call underneath and the adapter to the existing generated traits. The options not taken: JSON only; the existing traits alone, which cannot report an error; generated code per template. |
 | D4 | Not ruled yet. |
 | D5 | Yes, if it is the same approach as Java. It is, for the Java service configured with a connection pool (`jdbc.pool.size`). |
 | D6 | Yes. |

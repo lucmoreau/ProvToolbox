@@ -21,6 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T70 | The page tests of the archetype (T53) cover only string, int, double, boolean and dateTime: test, and where needed support, the other types the compiler declares (long, float, decimal, date, json). | ⬜ BACKLOG | Template compiler / Archetype / Tests | [T70 section](#-t70-the-other-data-types-in-the-page-tests) |
 | T67 | What T53 left: `forms.html` and the template library still run JavaScript made by JSweet; the compiler's own JavaScript writes a float as `16`, not `16.0`; the library's JavaScript is checked by hand, not by a test. | ⬜ BACKLOG | Template compiler / JavaScript, Archetype | [T67 section](#-t67-what-t53-left-jsweet-numbers-and-a-test-of-the-librarys-javascript) |
 | T66 | The service for a one-template catalogue made with the plugin's goals stores a record but none of its relations (text identifiers written without quotes in SQL), and its Browser tab calls `search_records_for_<relation>`, which the catalogue's SQL does not define. | 🟡 MEDIUM | Service / SQL | [T66 section](#-t66-a-one-template-catalogues-service-stores-no-relations-and-its-browser-tab-fails) |
 | T65 | A JSON submission with records of several templates stores them all as records of the first one's template, or fails. | 🔴 HIGH | Service / Integrity | [T65 section](#-t65-a-json-submission-with-several-templates-stores-all-its-records-under-the-first-one) |
@@ -103,6 +104,25 @@ and is not on Maven Central yet.
 name the user, bearer tokens, refusals.
 
 **Not done.** GitHub itself (it needs an account).
+
+---
+
+### ⬜ T70: The other data types in the page tests
+
+**Priority**: ⬜ BACKLOG (not yet ruled).  **Category**: Template compiler / Archetype / Tests.  **Filed 2026-12-23**, by T53, at Luc's request.
+
+The test catalogue of the archetype's page tests (T53) starts with the five types a template can store today: `xsd:string`,
+`xsd:int`, `xsd:double` (with `@sql.type: "double precision"`), `xsd:boolean` and `xsd:dateTime`. The compiler also maps
+`xsd:long` (Long), `xsd:float` (Float), `xsd:decimal` and `xsd:date` (their text, T49) and `json` (`CompilerUtil.getClassForType`),
+but the SQL side does not: `CompilerTypeConverter.convertToMethod` knows `string`, `int`/`integer`, `double precision`,
+`timestamptz` and `boolean` only, so a template with `xsd:float` fails to compile ("Unexpected value: Float", found by T53).
+
+**Fix (proposed).** For each of long, float, decimal, date and json: its SQL type and getter in `CompilerTypeConverter`
+(`bigint`/`getObject`, `real`, `numeric`, `date`, `jsonb`...), its reading in the converters (a number given as text or not,
+T53/T67), then a template of each in the test catalogue and its cases in the page tests (Composer, CSV, JSON, hash,
+Browser, Navigator, Slicer).
+
+**DoD.** The test catalogue has a variable of every type `getClassForType` declares, and the page tests pass with them.
 
 ---
 

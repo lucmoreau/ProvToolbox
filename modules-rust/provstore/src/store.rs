@@ -439,7 +439,17 @@ impl Inner {
                 let (id, index): (i32, i32) = (row.get(0), row.get(1));
                 let values = self.read_simple(connection, simple, id).await?.ok_or_else(|| Error::Catalogue(format!("{template}: the record {id} just inserted is not in its table")))?;
                 let hashed = line::hash_simple(id, &line::line(template, simple, &values).map_err(unsupported)?);
-                relations::write(connection, template, simple, &[(id, &values)]).await?;
+                // A unique value that is registered again is answered with the record of its first registration: its relations are
+                // there already, and are not written again. The record's other rows of record_index tell: this statement sees those
+                // of the registrations that ended before it, and a registration made at the same time ended before the insert
+                // function answered this one.
+                let registered = simple.variables.iter().any(|v| v.unique && v.stored) && {
+                    let earlier: i64 = connection.query("SELECT count(*) FROM record_index WHERE key = $1 AND table_name = $2 AND id <> $3", &[&id, &simple.name, &index]).await?[0].get(0);
+                    earlier > 0
+                };
+                if !registered {
+                    relations::write(connection, template, simple, &[(id, &values)]).await?;
+                }
                 self.keep_hash(connection, index, &hashed).await?;
                 Ok(Recorded { outputs: answer(template, simple, id, &values)?, id, hash: Some(hashed.hash), replayed: false, differs: false })
             }

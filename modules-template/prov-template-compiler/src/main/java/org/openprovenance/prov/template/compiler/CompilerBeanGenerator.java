@@ -694,6 +694,8 @@ public class CompilerBeanGenerator {
                 .RETURNS(T())
                 .addTypeVariables(T())
                 .PARAMETER(processorClassType(template,processorPackage,beanDirection), PROCESSOR_PARAMETER_NAME);
+        // Rust only: a variable of text without a value is passed on as absent (None), not as the empty text
+        method.ANNOTATION(new org.openprovenance.prov.template.compiler.past.annotations.AbsentText());
 
         List<String> actualFieldNames;
         if (elements!=null) {

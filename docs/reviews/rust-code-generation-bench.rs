@@ -61,7 +61,7 @@ fn main() {
     measure("PleadFilteringInputs::new()", 1_000_000, || PleadFilteringInputs::new());
     measure("PleadFilteringOutputs::new()", 1_000_000, || PleadFilteringOutputs::new());
     measure("inputs.clone()", 1_000_000, || b.clone());
-    measure("inputs.to_json() (pretty)", 300_000, || b.to_json().unwrap());
+    measure("inputs.to_json()", 300_000, || b.to_json().unwrap());
     measure("serde_json::to_string(&inputs)", 300_000, || serde_json::to_string(&b).unwrap());
     let json = serde_json::to_string(&b).unwrap();
     measure("serde_json::from_str::<Inputs>", 300_000, || serde_json::from_str::<PleadFilteringInputs>(&json).unwrap());

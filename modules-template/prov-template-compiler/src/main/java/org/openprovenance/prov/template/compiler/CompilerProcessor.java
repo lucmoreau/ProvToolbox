@@ -56,6 +56,8 @@ public class CompilerProcessor {
         Method mbuilder=METHOD(Constants.PROCESS_METHOD_NAME)
                 .MODIFIERS(Modifier.PUBLIC, Modifier.ABSTRACT)
                 .RETURNS(T());
+        // Rust only: a variable of text without a value is absent (None), not the empty text
+        mbuilder.ANNOTATION(new org.openprovenance.prov.template.compiler.past.annotations.AbsentText());
 
 
         Map<String, List<Descriptor>> theVar=bindingsSchema.getVar();

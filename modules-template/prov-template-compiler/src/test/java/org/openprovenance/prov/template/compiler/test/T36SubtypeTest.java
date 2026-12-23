@@ -528,7 +528,7 @@ public class T36SubtypeTest extends T36Fixture {
                 "pub fn from_general(general: ApprovalInputs) -> ApprovalBigInputs", "pub const REFINES: &str = \"t31.Approval\";")) {
             assertTrue(f + " in " + rust, rust.contains(f));
         }
-        assertTrue("it derives, as the other beans do: " + rust, rust.contains("#[derive(Debug, Clone, Serialize, Deserialize)]"));
+        assertTrue("it derives, as the other beans do: " + rust, rust.contains("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]"));
         assertFalse("says nothing of missing conversions: " + rust, rust.contains("are not in Rust"));
         assertTrue("the runtime is beside the generated files", Files.exists(rustDir.resolve("json_text.rs")) && Files.exists(rustDir.resolve("json_text_serde.rs")));
         assertTrue("the dispatcher is in Rust", Files.walk(rustDir).anyMatch(p -> p.getFileName().toString().equals("subtypes.rs")));

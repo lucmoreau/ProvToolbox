@@ -82,7 +82,7 @@ public class T36PerformativeTest extends T36Fixture {
                 "pub extra_other: Option<Object>", "pub fn copy_into(&self, mut typed: RepriceInputs) -> RepriceInputs", "pub fn of(typed: RepriceInputs) -> RepriceRequest")) {
             assertTrue(f + " in " + request, request.contains(f));
         }
-        assertTrue("it derives, as the other beans do: " + request, request.contains("#[derive(Debug, Clone, Serialize, Deserialize)]"));
+        assertTrue("it derives, as the other beans do: " + request, request.contains("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]"));
         assertFalse("no map of other keys of the carrier the service also writes in", request.contains("customer_hash_other"));
         String[] r = cargoTestGenerated(rustDir, "t36-rust-perf", RES.replace("t31/", "t36/") + "rust-bean/convert_request_reply.rs");
         if (r == null) {

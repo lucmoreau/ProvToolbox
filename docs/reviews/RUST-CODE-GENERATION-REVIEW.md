@@ -1,6 +1,6 @@
 # Review of the Rust code generation
 
-**Date**: 2026-12-23 · **Status**: for Luc's reading; nothing in the compiler has been changed by this review.
+**Date**: 2026-12-23 · **Status**: the review is §1–§11, written before any change; a first round of changes to the emitter followed on the branch `claude/rust-generation-idiom` and is reported in §12.
 
 **Reviewed**: the Rust emitter ([Rust.java](../../modules-template/prov-template-compiler/src/main/java/org/openprovenance/prov/template/compiler/past/emitter/Rust.java), 4,914 lines, with its registry and its notes `RUST_*.md`), the PAST builders that feed it (the `Compiler*` classes), and the Rust it generates for three catalogues: `plead` (4,170 lines in 72 files), `datatypes` (2,400 lines) and the `t36` flow fixture (4,561 lines).
 
@@ -266,3 +266,71 @@ If for tests only, M8 and E3–E6 can wait and the work reduces to the faults an
 - **Catalogues other than the three named**: `ptm` and `pg` were generated but not read.
 - **Whether each proposed annotation can be implemented in the emitter as it stands.** `Rust.java` is one class of 4,914 lines with some 210 tests on types and names; the proposals were not prototyped.
 - **`cargo clippy` at the `pedantic` level.**
+
+---
+
+## 12. First round of changes (2026-12-23, branch `claude/rust-generation-idiom`)
+
+Luc's rulings on §10: the classes of Q1 stay if a Rust client needs them; signatures may change, with great care where another serialisation would be affected; the layout is flattened later, as recommended; the in-memory classes are for tests. He asked for the low-hanging fruit, without changing how PAST is built beyond annotations for Rust alone.
+
+**On Q1**: the store uses none of `BeanCompleter2`, `Getter`, `TemplateInvoker`. The Rust client that the compiler ships (`web_template_invoker.rs`, `main.rs`) uses `TemplateInvoker` and the completers. They are kept.
+
+### What changed
+
+Everything is in [Rust.java](../../modules-template/prov-template-compiler/src/main/java/org/openprovenance/prov/template/compiler/past/emitter/Rust.java), except one new annotation and the two lines that attach it.
+
+| Item | Change |
+|---|---|
+| R1 | The `#![allow]` line is written once. `clippy::too_many_arguments` is added to it: a processor takes one argument for each variable. |
+| R2 | No `.clone()` on a `Copy` value read through a reference (`Option<i32>`). |
+| R3, M1, M2 | No clone of a value just made by a constructor or returned by a `process` method, nor of a variable the method owns at its last use. `add_elements` pushes its argument; `BeanHistory` boxes its bean without copying it. |
+| R6 | `impl Default` beside each `new()` without parameters; beans derive `PartialEq`. |
+| R7 (part) | `i += 1`; `!x` for `x == false`; a fallible call returned as it is, not `Ok(x?)`; `&x` not written when `x` is already a reference; `outer` for `outer: outer`. |
+| R8 | `to_json()` is compact; `to_json_pretty()` is beside it. |
+| R9 | Doc comments: `@param x: text` is a list item, the placeholder `@return` and `TODO doc.` are left out, HTML entities are the characters. |
+| R11 | A struct's own method that could only be `unimplemented!` (`get_map`) is not emitted. |
+| C2, R12 | A processor's text is `Option<&str>`: new annotation [`rust:@AbsentText`](../../modules-template/prov-template-compiler/src/main/java/org/openprovenance/prov/template/compiler/past/annotations/AbsentText.java), attached to the processor's `process` in `CompilerProcessor` and to the bean's method that calls it in `CompilerBeanGenerator`. |
+
+### Effect
+
+| | Before | After |
+|---|---:|---:|
+| clippy warnings, `plead` | 246 | 21 |
+| clippy warnings, `datatypes` | 155 | 16 |
+| `.clone()` in `plead` | 103 | 40 |
+| `BeanHistory`, one bean: allocations | 14 | 8 |
+| `BeanHistory`, one bean: time | 369 ns | 229 ns |
+| Enactor, composite of 100: allocations | 918 | 718 |
+| Enactor, composite of 100: time | 35.4 µs | 30.6 µs |
+| `BeanHistory`, composite of 100: allocations | 2,330 | 1,327 |
+| `BeanHistory`, composite of 100: time | 61.5 µs | 41.7 µs |
+
+The 21 warnings left in `plead` are `&bean` passed to a generic parameter (7), `as usize` (6), `&Vec<T>` parameters (4), an `else { if }` (2) and `vec![v]` for a captured counter (2).
+
+### What it breaks for code written against the generated Rust
+
+- **Processor traits**: each text parameter of `XProcessor::process` is `Option<&str>`, where it was `&str`. No generated code and no test implements these traits.
+- **`to_json()`** returns one line. The JSON is the same; code that wants the indented text calls `to_json_pretty()`.
+- **`BeanCompleter2::get_map`** is gone. It always panicked.
+
+`PartialEq` and `Default` are additions. The JSON written and read is unchanged, and so is the SQL.
+
+### The other emitters
+
+No change was made to how PAST is built, apart from the two `.ANNOTATION(new AbsentText())` lines. The Java, Python and JavaScript emitters read a method's annotations by their own types and pass over any other; their output was not compared file by file before and after.
+
+### Checks
+
+- `mvn -o test` of `prov-template-compiler`: 328 tests, 0 failures (3 assertions on the derive line were updated for `PartialEq`); 3 tests of the new behaviour were then added to `RustEmitterTest` and pass. This compiles and runs the `t36` crates with cargo.
+- `cargo check` and `cargo clippy` on the four crates of `prov-template-library` (`plead`, `datatypes`, `ptm`, `pg`), with the feature `store`: no error.
+- `modules-rust`: `cargo test --workspace --locked` and the typed tests of `catalogue-tests` (4) pass against the regenerated crates.
+
+### Not done, and why
+
+- **C1, a bean accepts another template's name.** Refusing it in Rust alone would make Rust read differently from the other languages. It needs one decision for all of them.
+- **C3 and C4, panics for refusals.** They need `Result` in signatures built by PAST, hence the proposed `rust:@Fallible`; not low-hanging.
+- **R4, an element cloned to be read** (`let mut in1 = bean.elements[i].clone()`). It needs to know that every later use only reads. One clone of this kind remains in each enactor, and is most of what separates 718 allocations from 113.
+- **R5, plain fields where never absent.** 57 places in the emitter assume "no initialiser means `Option`"; it is a piece of work of its own.
+- **R10, `id` for `i_d`.** A template may have a variable named `id`; the rename needs a rule for the clash first.
+- **`&[T]` for `&Vec<T>`**, `let` without `mut`, `as usize`: left.
+- **Everything of §6 and §8 that changes how PAST is built** (`Iterator`, `ZIP`, "get or insert", `@Owned`, `@Required`, `@Constant`, `@OneOf`, `@Functions`), and the layout of the crate.

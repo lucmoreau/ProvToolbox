@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T72** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T73) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T73** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T74) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T73 | A `@unique` value registered again without a submission key: the service kept one more row of `record_index` each time and a hash that was not the record's. Now one row for each principal, the hash of the one record, the relations once. Changed in the service; its test with a unique template is still to write. | 🟠 MEDIUM | Service / Store | [T73 section](#-t73-a-unique-value-registered-again-one-row-of-record_index-for-each-principal) |
 | T72 | The provenance store in Rust (`modules-rust`): built to its board, on its branch; what is left before and after its merge. | ⬜ BACKLOG | Store / Rust | [T72 section](#-t72-the-provenance-store-in-rust-what-is-left) |
 | T71 | The service's traversals (`recursiveTraversal`, `sliceTraversal`) answer every connection to every principal: the condition of access is in the `ON` of a `LEFT JOIN`, where it filters nothing. | 🔴 HIGH | Service / Security | [T71 section](#-t71-the-services-traversals-are-not-filtered-by-access) |
 | T70 | The page tests of the archetype (T53) cover only string, int, double, boolean and dateTime: test, and where needed support, the other types the compiler declares (long, float, decimal, date, json). | ⬜ BACKLOG | Template compiler / Archetype / Tests | [T70 section](#-t70-the-other-data-types-in-the-page-tests) |
@@ -106,6 +107,47 @@ and is not on Maven Central yet.
 name the user, bearer tokens, refusals.
 
 **Not done.** GitHub itself (it needs an account).
+
+---
+
+### 🟠 T73: A unique value registered again: one row of record_index for each principal
+
+**Priority**: 🟠 MEDIUM (proposed).  **Category**: Service / Store.  **Filed 2026-12-23**; ruled the same day: one row for each
+distinct principal. Design of the Rust store, Q25 (and Q19, Q20).
+
+**The defect.** The insert function of a template with a `@unique` variable answers a value already registered with the record
+of its first registration. The service then added a row to `record_index` all the same, at each registration. From there:
+`TemplateLogic.submitPostProcessing` read the record through a join with `record_index`, once for each row; more than one row
+was taken to be a composite; the hash kept was that of a composite of the repeated lines, different at each registration, and
+`updateHash` wrote it in every row of the record. `/rehash` could not verify such a record. The relations were written once,
+but only because that branch skips them. A client that gives its registrations a submission key met none of this.
+
+**Done in the service** (branch `claude/rust-provenance-store`):
+- `TemplateQuery.registeredAgain`: for a template with a unique variable only, counts the record's rows of `record_index`, and
+  removes the row just added if the principal had one already (a row that carries a grant is kept). No statement for the other
+  templates.
+- `TemplateLogic.submitPostProcessing`: a record that is not a composite is hashed as one record, whatever the number of rows
+  through which the principal reads it; its relations are written at its first registration only.
+- The Rust store does the same (`provstore/src/store.rs`), with a test: the same principal again, another principal, twenty at
+  once.
+
+**Checked.** The service module's tests and the conformance tests of the Rust store against the Java service pass: nothing
+changes for a template without unique variable. The two statements of `registeredAgain` were run by hand on a scratch database.
+
+**Not done.**
+- **No test of the service with a unique template**: no catalogue on the service's test classpath has one. To add: a catalogue
+  with a `@unique` variable for the conformance driver, then the same script to both stores (same principal again, another
+  principal, with and without a key), and the tables compared.
+- The row is added by the generated insert statement and removed after: two statements. To do it in one, the generated
+  statement (`CompilerQueryInvokerWithPrincipal.insertAccessControlSimple`) would insert the row only when the principal has
+  none; it then has to answer the identifier without the row, and it changes the generated code of every catalogue. Not done
+  for that reason.
+- Two registrations of a new value by one principal at the same moment, on a service without transactions around a
+  submission, could each keep its row. With a transaction for each submission the second waits for the first.
+- Rows left by earlier registrations in a store in use are removed, for a principal, at that principal's next registration of
+  the value; their hash is then rewritten with the record's. No migration is written for the others.
+
+**DoD.** The test above passes on both stores; `/rehash` verifies a record registered several times.
 
 ---
 

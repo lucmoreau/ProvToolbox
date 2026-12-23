@@ -1,0 +1,414 @@
+# A provenance store in Rust: design
+
+Status: **proposed 2026-12-23, awaiting approval.** Nothing is built. The questions for Luc are numbered Q1–Q12 in §13, each with
+a recommendation; the design below is written as if every recommendation were accepted.
+Companion: [RUST-PROVENANCE-STORE-BOARD.md](RUST-PROVENANCE-STORE-BOARD.md), the stages, their tests and the branch rule.
+Grounded in `development2_0` at 11b50b501. §12 says what was tried and what was not.
+
+Abbreviated paths:
+`compiler/` is `modules-template/prov-template-compiler/src/main/java/org/openprovenance/prov/template/compiler/`;
+`service/` is `modules-services2/service-templates-core/src/main/java/org/openprovenance/prov/service/core/`.
+
+## 1. Goal and scope
+
+A provenance store written in Rust that:
+
+1. **records templates**: takes the beans that the template compiler generates in Rust, and stores them;
+2. **answers a set of core queries** about what it stored: records, searches, traversals, named SQL queries.
+
+**In scope**
+
+- Every template that the compiler can compile, simple or composite, with its shared ids, `@unique` keys, SQL types and privacy
+  annotations.
+- Use as a **library**, inside a Rust program, and as a **server**, over HTTP.
+- The compiler changes that this needs.
+
+**Out of scope**
+
+- The endpoints that exist for the interactive pages (`forms.html`, `form2.html`): visualisations, plots, activity counters.
+- Explanations.
+- The expansion of a record into a PROV document (PROV-N, JSON-LD, SVG). It needs PROV documents in Rust, which ProvToolbox does
+  not have (Q8).
+- CSV submissions (Q9).
+- Replacing the Java service. It stays, and the two can work on the same database.
+
+## 2. The design in one page
+
+```
+   catalogue (templates + configuration)
+        │  prov-template-compiler
+        ├────────────► SQL script            (as today, one correction: §6.3)
+        ├────────────► Rust beans            (as today, in a crate that compiles: §4.1)
+        ├────────────► catalogue descriptor  (NEW, JSON: §4.2)
+        └────────────► impl TemplateInput    (NEW, Rust: §4.3)
+
+   Rust program ──typed beans──►┌──────────────────────┐
+                                │  provstore (library) │──bound parameters──► PostgreSQL
+   HTTP client ──JSON──►┌───────┴──────┐               │                         ▲
+                        │ provstore-   │  recording    │                         │ same schema,
+                        │ server       │  queries      │                         │ same functions
+                        └──────────────┴───────────────┘                    Java service
+```
+
+| | Decision | Section |
+|---|---|---|
+| D1 | PostgreSQL, with the schema and the functions that the compiler already generates. No second schema. | §3 |
+| D2 | The store is **generic**: it is driven by a catalogue descriptor written by the compiler, not by code generated per template. | §4.2 |
+| D3 | The Rust API is **typed** by a small generated trait, and **fallible**: every call returns a `Result`. | §4.3, §5 |
+| D4 | Every value is a **bound parameter**. No value is ever written into the text of a statement. | §6.1 |
+| D5 | A submission is **one transaction**: record, index, hash and relations are committed together or not at all. | §6 |
+| D6 | The elements of a composite are answered **in the order they were sent**. Today's SQL does not ensure it. | §6.3 |
+| D7 | The hash of a record is **the one the Java service computes**. | §6.5 |
+| D8 | The server speaks the Java service's protocol for the endpoints it has. | §8 |
+| D9 | The traversal SQL has **one source**, read by both stores. | §7.3 |
+
+## 3. Storage: the compiler's PostgreSQL schema (D1)
+
+The compiler writes one SQL script per catalogue. It creates a table and an insert function for each template
+(`insert_<template>`), and for each composite an array insert, a linker table and `insert_<composite>_and_linker`; it also
+creates `record_index` (owner, submission key, hash), `access_control`, and the search functions. The Rust store loads that script
+and calls those functions.
+
+Why not a schema of its own, or an embedded database:
+
+- The rules for allocating and sharing identifiers are in those functions. A second implementation would drift from the first.
+- The Java and the Rust store can open the **same database**, so the Java service is the reference in the tests (§10).
+- The traversals and all named queries are PostgreSQL.
+
+What the script does not create is created today by the Java service when it starts. The Rust store must do the same:
+
+| Object | Today | Rust store |
+|---|---|---|
+| `__PROV_DERIVATION`, `__PROV_GENERATION`, … | `service-templates-core/src/main/sql/utils.sql` | same file |
+| Unique indexes for `@unique` | `TemplateQuery.generateUniqueIndexes` | from the descriptor. **Required**: the insert function of a `@unique` template has an `ON CONFLICT` clause that fails without its index |
+| `predecessor_table`, `backward_dispatch`, traversal functions and indexes | `TemplateQuery` | §7.3 |
+| `record_index.signature` | `ALTER TABLE`, when signing is configured | not created (Q10) |
+
+**Installing is explicit**: `store.install()` in the library, `provstore-server install` or `--install` for the server. A store that is
+only opened changes no definition; it checks that the objects it needs exist and names those that are missing. A program must be
+able to run with a database role that cannot create tables.
+
+## 4. What the compiler must provide
+
+### 4.1 A Rust crate that compiles
+
+With `rust_dir` set, the compiler writes Rust beans. Around them, `RustProjectGenerator` writes a project that works for one
+catalogue only: the output directory is fixed (`target/generated-rust`, whatever `rust_dir` says), the crate is always
+`transport_template_library`, only the first catalogue of a JVM gets a project, and `Cargo.toml` declares a `src/main.rs` that is
+not written for other catalogues. For the *plead* catalogue of `prov-template-library`, `cargo` stops there:
+
+```
+couldn't read `src/main.rs`: No such file or directory
+```
+
+With the `[[bin]]` section removed, the same generated code compiles as a library (§12). So the beans are sound and the project
+around them is not. The correction: the project is written in `rust_dir`; the crate is named after the catalogue, or by a new
+optional entry `rust_crate`; it is a library; each catalogue of a run gets its own; the example `main.rs` is written only for the
+catalogue it belongs to; and `cargo` is not run by the generator unless asked.
+
+### 4.2 The catalogue descriptor (D2)
+
+One JSON document per catalogue, written next to the SQL script and embedded in the generated crate. It says what a generic
+store must know, and nothing that it can compute. For a template:
+
+```json
+{
+  "descriptor_version": 1,
+  "catalogue": "plead",
+  "templates": {
+    "org.openprovenance.prov.template.library.plead.PleadTransforming": {
+      "table": "plead_transforming",
+      "columns": [
+        {"name": "filename", "sql": "filename", "direction": "input",  "type": "string", "sql_type": "nullableTEXT"},
+        {"name": "file",     "sql": "file",     "direction": "input",  "type": "int",    "relation": "file"},
+        {"name": "transformed_file", "sql": "transformed_file", "direction": "output", "type": "int", "relation": "file"},
+        {"name": "start",    "sql": "_start",   "direction": "input",  "type": "string", "sql_type": "timestamptz"}
+      ],
+      "unique": [],
+      "log": ["filename", "file", "transformed_file", "start"],
+      "relations": {"...": "the table that getRelation0 returns today"},
+      "typed_successors": {"...": "the table that getTypedSuccessors returns today"},
+      "semantic_type": null,
+      "composite": null
+    }
+  }
+}
+```
+
+A composite has `"composite": {"of": "<element template>", "linker": "<table>", "shared": ["transformed_file", "transforming"]}`.
+
+- **Columns** are in the order of the insert function's parameters. A variable that a privacy annotation keeps out of the store
+  has no column and is listed under `not_stored`, so that the store can refuse or drop it as the Java code does.
+- **`log`** is the ordered list for the CSV line that the hash covers (§6.5).
+- `CompilerCatalogueDispatcher` already receives most of this at compile time (`getInputOutputMaps`, `getUniqueMap`,
+  linkers, short names). The relations and the successors are computed in `compiler/common/CompilerCommon.java`, from the template's
+  bindings and its indexed document, and must be collected as they are generated.
+
+Why a descriptor and not generated Rust code per template, as in Java: the logic exists once, is tested once, and does not grow
+with the catalogue. A server can also read it when it starts, so **one server binary serves any catalogue** without a Rust
+compiler.
+
+### 4.3 The generated trait (D3)
+
+The one thing generated per template is the link from an input bean to its output bean:
+
+```rust
+impl TemplateInput for PleadTransformingInputs {
+    type Outputs = PleadTransformingOutputs;
+    const TEMPLATE: &'static str = "org.openprovenance.prov.template.library.plead.PleadTransforming";
+}
+```
+
+`TemplateInput` must be known to both the generated crate and the store. It lives in a very small crate, `provstore-api`, with the
+descriptor's types and no dependency but `serde`. The generated crate depends on it under a cargo feature, `store`, so a program
+that only wants the beans takes nothing more.
+
+## 5. The library
+
+Three crates (names: Q3):
+
+| Crate | Content |
+|---|---|
+| `provstore-api` | the trait, the descriptor's types |
+| `provstore` | the store: open, install, record, query |
+| `provstore-server` | the HTTP server, a thin layer on `provstore` |
+
+```rust
+let store = Store::connect(config, Catalogue::from_json(plead_catalogue::DESCRIPTOR)?).await?;
+
+let made: Recorded<PleadTransformingOutputs> = store
+    .record(&inputs, &Submission::by("joe").key("order-17"))
+    .await?;
+
+made.outputs.i_d;      // the record's id
+made.replayed;         // true if the key had been used: this is the first answer again
+made.hash;             // the digest stored with it
+```
+
+- **Untyped entry**: `record_json(&Value, …)`, for a bean that arrives as JSON. The typed call goes through the same path, so there
+  is one implementation of recording.
+- **Several records in one transaction**: `store.transaction(…)`. The typed and untyped calls exist on it too.
+- **Asynchronous**, on `tokio`, with a blocking façade for programs that are not (Q4).
+- **The generated traits** `InputOutputProcessor` and `TemplateInvoker` return an output and no `Result`; a store behind them can
+  only panic when the database fails. An adapter is provided for the code that already uses them, its behaviour is documented,
+  and new code uses `record` (Q5).
+
+Errors are one enum, whose cases a caller can act on:
+
+| Error | Meaning | HTTP |
+|---|---|---|
+| `UnknownTemplate` | `isA` names no template of the catalogue | 400 |
+| `Invalid` | a value of the wrong type, a missing text that is declared `nonNullableTEXT`, an unknown field | 400 |
+| `ReshapedResend` | the key names a composite with another number of elements | 409 |
+| `NotFound` | no such record, or not visible to this principal (not distinguished, so as not to reveal it) | 404 |
+| `Database` | PostgreSQL refused or is unreachable; carries the SQLSTATE | 500 / 503 |
+
+## 6. Recording
+
+### 6.1 Values (D4)
+
+The Java code composes the text of each insert, value by value. The Rust store sends the values as parameters:
+
+- **Simple template**: `insert_<t>($1::text::int, $2::text::timestamptz, …)`. A value travels as text and PostgreSQL converts it
+  to the declared type, so a date is read by the same parser as in Java.
+- **Composite**: one JSON parameter, turned into the `<t>_type[]` that the function takes, with
+  `jsonb_populate_record` and an explicit order. One parameter whatever the number of elements: PostgreSQL accepts at most 65,535.
+
+The conversion rules are those of `sqlConversionFor` in the compiler: a missing text is stored as an empty one, unless it is
+declared `nonNullableTEXT`, which is an error; a missing number or date is null.
+
+### 6.2 One submission
+
+In one transaction (D5):
+
+1. call the insert function; it allocates the ids and returns the outputs;
+2. insert the `record_index` rows: for a composite, one per element, and one for the composite, which carries the submission key;
+3. read the record back, compute its hash (§6.5), store it;
+4. insert its PROV relations in the `__PROV_*` tables, by the rules of `RelationMapping`.
+
+Steps 1 and 2 are one statement, as in Java.
+
+### 6.3 The order of a composite's elements (D6): a defect to correct first
+
+A client sends a composite's elements in an order and reads the answer by position: the generated Java completer does so
+(`BeanCompleter2Composite`), and so did the Rust prototype. **The generated SQL does not keep that order.** `insert_<composite>_array`
+joins the elements to their newly allocated shared ids, without an `ORDER BY`, and inserts in whatever order the join produces.
+
+Measured on the generated SQL of `plead_transforming_composite`, PostgreSQL 14:
+
+| Elements | Tokens | Answers out of place | Linker rows out of place |
+|---|---|---|---|
+| 3 | -7, -9, -8 | 2 | not measured |
+| 200 | all distinct, in descending order | 0 | not measured |
+| 200 | one for all | 0 | not measured |
+| 5,000 | shuffled, repeated | **5,000** | **5,000** |
+
+So the client is told that element 2 got the id of element 3. No error is raised, and the records themselves are right; it is the
+correspondence that is lost. The answer to a repeated submission is read in the linker's order, so it is wrong in the same way.
+Often the order is kept by luck, which is why it can go unnoticed.
+
+The correction is in the compiler (`CompilerSqlComposer.generateSQLInsertArrayFunction`): number the elements with
+`unnest(…) WITH ORDINALITY`, order the joined rows by that number before inserting. Applied by hand to the generated function, it
+gave 0 out of place in every case above, answers and linker. **It corrects the Java service as well**, once the SQL is
+regenerated and loaded. It is proposed as a stage of its own, which can be taken separately (Q2).
+
+Correspondences already recorded wrongly cannot be repaired by this, and are not visible in the store.
+
+### 6.4 Submission keys
+
+A submission may carry a key. `record_index` has a unique index on it, so a repeat fails with SQLSTATE 23505 on
+`record_index_submission_key`, and the transaction is rolled back. The store then reads the first record by its key and
+returns the first answer, marked `replayed`.
+
+As in Java, the key is trusted: a repeat whose *values* differ is answered with the first record, except that a composite of another
+size is refused. Comparing the values is possible, and would be stricter than the Java service (Q6).
+
+A `@unique` template has its own idempotence in SQL: registering a known key returns the existing record. The behaviour is the
+SQL's, so it is the same.
+
+### 6.5 The hash (D7)
+
+SHA3-512 of `<id>,` followed by the record's CSV line; for a composite, of a header with its id, name and number of elements, and then the
+elements' lines. The line comes from the values **read back** from the database.
+
+Two stores that hash the same record differently would each find the other's records altered. The rules that must be reproduced
+exactly:
+
+- the escaping of texts (`RecordCsv`), an empty text being written as a missing one;
+- a date as `Instant.toString` writes it: UTC, with 0, 3, 6 or 9 decimals;
+- a double as Java writes it (`1.0E10`, `0.1`, `100.0`), which is not how Rust does;
+- the columns left out by a privacy annotation, which stay as empty fields.
+
+A file of records with their hashes, **written by the Java code**, is the test (board, stage 4). If a type cannot be reproduced, the store refuses
+to hash it rather than write another digest.
+
+### 6.6 The size of transactions
+
+The insert functions allocate shared ids with sequences. A transaction that is rolled back leaves gaps in them, as in Java. No code may
+assume that ids are consecutive.
+
+## 7. Core queries
+
+### 7.1 The list
+
+| Query | Library | HTTP: the Java service's path, or "new" |
+|---|---|---|
+| A record, with typed or JSON values | `get(template, id)` | `GET /template/{template}/{id}.csv`, the line that the hash covers; as JSON: new (Q7) |
+| A composite and its elements, in order | `get(template, id)` | same |
+| The last *n* records of a template | `recent(template, n)` | `GET /template/{t}/last/{n}.json`, `/records/{n}.json` |
+| Search by base relation, dates, limit | `search(…)` | `POST /templates/records` |
+| The records that mention a node | `mentioning(relation, id)` | new (Q7). Java's `GET /live/{relation}/{id}` answers a PROV document |
+| Backward, forward, and slice between two nodes | `backward`, `forward`, `slice` | new (Q7). Java's `POST /templates/slice` answers a drawing (SVG) |
+| The hash of a record, stored and recomputed | `hash`, `verify` | `GET /hash/template/{t}/{id}`, `/rehash/…` |
+| A named SQL query | `query(name, params)` | `POST /query/{name}/post` |
+| The list of named queries | `queries()` | `GET /query/list-of-queries` |
+
+Where the Java service answers a question only as a PROV document or a drawing, which are out of scope (§1), the Rust server answers the
+records themselves, as JSON, under a path of its own.
+
+### 7.2 Access
+
+As `RecordAccess`: a principal sees the records it owns (`record_index.principal`), those granted to it (`access_control`), or all if it is
+a configured reader. The library takes the principal as an argument of every call. Named queries are SQL that the operator wrote:
+the store applies no filter to them, as in Java.
+
+### 7.3 Traversals (D9)
+
+A traversal is done by PostgreSQL, by functions installed when the Java service starts. Their text, thousands of lines, is in Java
+string constants in `service/TemplateQuery.java`; most of it does not depend on the catalogue. Copying it into the Rust store would make two
+sources of the hardest SQL in the project.
+
+It is moved into resource files under `service-templates-core/src/main/sql/`, which the Java service reads and the Rust store embeds. The
+move changes no SQL: a test compares what the service installs before and after, character for character. The part that does depend on the
+catalogue (`predecessor_table`, `backward_dispatch`, the indexes, the wrappers by semantic type) is computed from
+the descriptor, and is compared with what Java computes for the same catalogue.
+
+Every traversal has limits of depth and of nodes, with the Java defaults (100 and 2,000), and its answer says whether it was cut. A
+truncated answer must never pass for a complete one.
+
+### 7.4 Named queries
+
+`.sql` files on a configured path, with `:name` parameters and `-- :name default value` headers. The Java service substitutes the
+values in the text, with care for literals, comments and casts. The Rust store finds the parameters by the same rules, and then **binds** them. One
+difference follows: a parameter can only stand for a value, not for a piece of SQL such as a column name. A query that needs that is
+refused with a message that says so. How many of the project's own query files need it is to be counted in stage 8.
+
+The result is that of the Java service: a JSON array of rows, the first being the column names.
+
+## 8. The server (D8)
+
+- Reads its configuration from a file and the environment: database, descriptor, query path, listening address, pool size, limits,
+  readers.
+- **`POST /statements`**: content type and `Accept` are `application/vnd.kcl.prov-template+json`; one JSON bean or an array, of one or several templates; `Idempotency-Key`, for a single bean, as in Java. The answers are those
+  of the Java service, field by field, and the tests compare them.
+- **Array submissions**: Java commits each record of an array separately, so an error in the middle leaves the first ones stored. The Rust server
+  does the same by default; one transaction for all can be asked for (Q11).
+- The queries of §7.1; `GET /health`, which also checks the database.
+- **Authentication**: the server has no login. It listens on the loopback address by default, and takes the principal from a header set by a proxy, only
+  when that is configured. Without it, the principal is `nil`, as in Java (Q12).
+- It logs the template, id, duration and outcome of a request, never the values of a record.
+
+## 9. Where it goes
+
+A Cargo workspace, `modules-rust/`, beside the Maven modules. `mvn install` neither needs `cargo` nor builds it, unless the
+profile `rust` is active. The compiler changes are in the existing modules and are tested by the ordinary build; the tests that need
+`cargo` or PostgreSQL are skipped, and say so, where those are absent.
+
+Main dependencies: `tokio`, `tokio-postgres` and a pool, `serde`, `serde_json`, `sha3`, `axum` (server only). All SQL is composed by
+the store: no object-relational layer, and no macro that needs a database to compile.
+
+## 10. How it is tested
+
+1. **Unit tests**: conversion, CSV line, hash, parameters of named queries. No database.
+2. **Against PostgreSQL**: a throwaway cluster per run; never an existing database.
+3. **Against the Java service** (conformance), the test that matters most: the same submissions are sent to both, each on its
+   own empty database, and the tables and the answers are compared, apart from times of creation. Then the two on **one** database: each reads what the other wrote,
+   verifies its hashes, and answers its repeated submissions.
+
+The catalogues are the library's own (*plead*, *ptm*, *pg*) and *datatypes*, the test catalogue of T53 (`tp_datatypes.json`), which has every data type, records that
+chain and join, and composites.
+
+## 11. Risks
+
+| Risk | Answer |
+|---|---|
+| The hash differs for some value | reference file written by Java; refuse rather than differ (§6.5) |
+| The descriptor and the generated Java disagree | a test compiles the Java dispatcher and compares its tables with the descriptor's |
+| Moving the traversal SQL changes the Java service | character-for-character comparison (§7.3); done as a separate commit |
+| The SQL correction (§6.3) slows a large composite | measured in its stage, on 5,000 elements, before and after |
+| A `cargo` build in the Maven build is unwelcome | optional profile (§9) |
+
+## 12. What was tried, and what was not
+
+**Tried**, on 2026-12-23, with PostgreSQL 14 and Rust 1.92, on the *plead* catalogue, with throwaway code:
+
+- The generated project does not build as generated; without its `[[bin]]` section it compiles as a library.
+- Generated beans were recorded through a generic function, with the trait of §4.3 and bound parameters: a simple record, with a text
+  containing quotes, a line break and SQL, stored unaltered; a composite through one JSON parameter.
+- A repeated key was refused with 23505 on `record_index_submission_key`, and left one record, not two.
+- The elements' order, before and after the correction (§6.3), directly in SQL and from Rust.
+- 500 simple records, one after the other, took 0.09 to 0.16 s, `record_index` row included, hash and relations not. An indication, on a local
+  database, not a benchmark.
+
+**Not tried**: the hash; the relations; the traversals; `@unique`, `json`, `long`, `decimal` and privacy annotations from Rust; ids that are not
+integers; concurrent submissions with the same key; other versions of PostgreSQL; the correction of §6.3 on composites other than
+`plead_transforming_composite`, or through the Java service.
+
+## 13. Questions for Luc
+
+Each has a recommendation, which the board assumes.
+
+| | Question | Recommendation | Alternative |
+|---|---|---|---|
+| **Q1** | PostgreSQL only? | **Yes** (§3). | An embedded database as well: a second implementation of id allocation and traversals. |
+| **Q2** | The order of composite elements (§6.3) also affects the Java service. Correct it as stage 1 on this branch? | **Yes, as a separate commit**, so that it can be taken earlier. By the branch rule it reaches `development2_0` only with the rest, unless you say otherwise. | Correct it now on `development2_0`, on its own. Worth considering if composites are in use with shared ids. |
+| **Q3** | Names and place? | `modules-rust/`, crates `provstore-api`, `provstore`, `provstore-server`; not published on crates.io for now. | Your choice of names; cheap now, costly later. |
+| **Q4** | Asynchronous? | **Yes, with a blocking façade.** | Blocking only: simpler, but the server would need threads. |
+| **Q5** | The generated Rust traits cannot report an error. Change them? | **Leave them**; provide the adapter, and `record` for new code. | Make them return `Result`: cleaner, but breaks existing Rust code. |
+| **Q6** | A repeated key with other values: return the first answer, as Java does? | **As Java**, and log it. | Refuse with 409; stricter, and different from the Java service. |
+| **Q7** | HTTP for what the Java service answers only as a PROV document or a drawing: a record, the records that mention a node, and the three traversals, as JSON? | **Add them under new paths**, settled in stage 9 and documented as additions; never give an existing path another meaning. | Library only. |
+| **Q8** | PROV documents (template expansion) in Rust? | **Not in this work.** A separate design if wanted. | Include it: it needs a PROV model and its serialisations, probably as much work as the store. |
+| **Q9** | CSV submissions? | **Not now**; JSON only, CSV is answered with 415. | Add a CSV reader driven by the descriptor. |
+| **Q10** | Signed receipts? | **Not now.** The hash is stored, so a signature can be added later. | Add them in the server stage, with the format of `ReceiptSigner`. |
+| **Q11** | An array of records: one transaction each? | **Each its own**, as Java, with an option for all in one. | All in one by default: safer, but different from Java. |
+| **Q12** | Authentication in the server? | **None of its own**; loopback by default, principal from a trusted proxy. | Verify JSON Web Tokens in the server. |

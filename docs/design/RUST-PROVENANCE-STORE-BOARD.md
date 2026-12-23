@@ -1,0 +1,174 @@
+# A provenance store in Rust: implementation board
+
+Status: **proposed 2026-12-23. No stage may start before Luc approves the design and this board.**
+Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sections are cited as §, questions as Q).
+
+## Rules
+
+- **Branch.** All the work, design included, is on `claude/rust-provenance-store`. It is merged into `development2_0` **only when the
+  design is approved and every stage below is complete**. `development2_0` is merged into the branch from time to time, so that the last
+  merge is small.
+- **A stage is complete** when its "Done when" is met, its tests pass, the ordinary Maven build passes for the modules it touches, and this board says
+  so, with what was not verified.
+- **The Java service does not change behaviour**, except for the correction of stage 1.
+- **Databases.** Tests create their own PostgreSQL cluster. They never connect to one that was there before.
+- **A question met on the way** is added to §13 of the design, with a recommendation, and noted here. If it does not block, the work
+  goes on with the recommendation.
+- One commit or more per stage, each naming its stage (`RS1`, …).
+
+## Stages
+
+| | Stage | Needs | Size | Status |
+|---|---|---|---|---|
+| RS1 | The order of a composite's elements, in the generated SQL | – | S | ⬜ |
+| RS2 | Generated Rust that compiles, for any catalogue | – | M | ⬜ |
+| RS3 | The catalogue descriptor and the generated trait | RS2 | L | ⬜ |
+| RS4 | The workspace, values, CSV line and hash | RS3 | M | ⬜ |
+| RS5 | Recording: simple and composite, submission keys | RS1, RS4 | L | ⬜ |
+| RS6 | Relations, installation, conformance with the Java service | RS5 | L | ⬜ |
+| RS7 | Record queries and access | RS6 | M | ⬜ |
+| RS8 | Named queries | RS5 | M | ⬜ |
+| RS9 | Traversals | RS6 | L | ⬜ |
+| RS10 | The server | RS7, RS8, RS9 | L | ⬜ |
+| RS11 | Documentation, packaging, final check | all | M | ⬜ |
+
+Sizes compare the stages with each other (S, M, L); they are not durations. After RS6 the first aim is met: templates compiled to Rust can be recorded. After RS9 the second is met, as a
+library; RS10 offers both over HTTP.
+
+---
+
+### RS1. The order of a composite's elements (§6.3, Q2)
+
+**What**: `insert_<composite>_array` numbers its elements and inserts them in that order, so that the answer and the linker follow the order
+sent.
+
+**Touches**: `CompilerSqlComposer.generateSQLInsertArrayFunction`, `QueryBuilder` (an `ORDER BY`, `WITH ORDINALITY`), the expected SQL of existing
+tests.
+
+**Tests**: a test on PostgreSQL that fails on today's SQL: three elements with tokens -7, -9, -8, and 5,000 shuffled; answers and linker both in order; every composite of the
+library's catalogues; the time for 5,000 elements, before and after. Through the Java service: a composite is answered in order, and so is its repeat.
+
+**Done when**: no element is out of place, and existing composite tests pass.
+
+### RS2. Generated Rust that compiles, for any catalogue (§4.1)
+
+**What**: the project is written in `rust_dir`; the crate is named by the catalogue (or `rust_crate`); it is a library; every catalogue of a run has its own;
+the generator does not run `cargo` unless asked.
+
+**Touches**: `RustProjectGenerator`, `SpecificationFile.compileRustProject`, `TemplatesProjectConfiguration`, the resources under `/rs`.
+
+**Tests**: `cargo check` on *plead*, *ptm*, *pg* and *datatypes* (the test catalogue of T53); two catalogues in one run; the transport example still builds and runs. JSON written by the Java beans is read by the Rust
+beans and written back unchanged, for every template of these catalogues.
+
+**Done when**: each of these catalogues compiles without a manual change.
+
+### RS3. The catalogue descriptor and the generated trait (§4.2, §4.3)
+
+**What**: the compiler writes the descriptor for every catalogue that has SQL, a JSON schema that describes it, and, with `rust_dir`, the `impl TemplateInput` and the embedded
+descriptor.
+
+**Touches**: `ConfigProcessor`, `CompilerCommon` (the relations and successors, collected as they are generated), a new `CompilerCatalogueDescriptor`, a Rust emitter
+for the trait.
+
+**Tests**: for each test catalogue, every table of the descriptor equals the one that the generated Java `CatalogueDispatcher` returns; the column order equals the parameters of the insert
+functions as PostgreSQL reports them (`pg_proc`); privacy annotations: a variable that is not stored has no column.
+
+**Done when**: these comparisons pass, and two runs of the compiler write the same bytes.
+
+### RS4. The workspace, values, CSV line and hash (§5, §6.1, §6.5, §9)
+
+**What**: `modules-rust/` with its crates and the optional Maven profile; the reading and checking of the descriptor; the conversion of values; the CSV line; the
+hash.
+
+**Tests**: a reference file, **written by a Java test**, of records with their lines and hashes: every type, empty and missing texts, quotes, commas, line breaks, text outside ASCII,
+dates with 0, 3 and 6 decimals and with other offsets, small, large and negative doubles, composites. The Java test fails if the file is out of date.
+
+**Done when**: every line and every hash of the file is reproduced.
+
+### RS5. Recording (§6.1, §6.2, §6.4)
+
+**What**: `connect`, `record`, `record_json`, `transaction`; simple and composite; `record_index`; the hash; submission keys and replay; the errors of §5; the blocking façade; the adapter to the
+generated traits.
+
+**Tests**: every template of the test catalogues, typed and as JSON; SQL in every text field; each error; a failure after the insert leaves nothing behind; the same key from 20 connections at
+once makes one record and 20 equal answers; a composite of 10,000 elements; a repeated composite of another size; `@unique` registered twice.
+
+**Done when**: these pass.
+
+### RS6. Relations, installation, conformance (§3, §6.2, §10)
+
+**What**: the rows of the `__PROV_*` tables; `install` and the check made on opening; the conformance tests.
+
+**Tests**: the same submissions to the Java service and to the Rust store: equal tables, equal answers, apart from times of creation. Both on one database: each verifies the other's hashes, and answers the
+other's repeated keys. Installing twice changes nothing. Opening an incomplete database names what is missing.
+
+**Done when**: no difference remains, or each that remains is listed in the design with its reason.
+
+### RS7. Record queries and access (§7.1, §7.2)
+
+**What**: `get`, `recent`, `search`, `mentioning`, `hash`, `verify`, with the principal.
+
+**Tests**: each compared with what the Java service returns for the same question (its endpoint, or its `TemplateQuery` method where the endpoint answers a PROV document); for an owner, a principal with a grant, a reader and a stranger; a record altered in the database is reported by `verify`.
+
+**Done when**: the answers are equal for the four principals.
+
+### RS8. Named queries (§7.4)
+
+**What**: the reading of the `.sql` files, their parameters and defaults; bound parameters; the list of queries.
+
+**Tests**: the Java cases for literals, comments and casts, run on both; a value containing SQL has no effect; a missing parameter is an error. All query files of this repository are read, and those that
+cannot be run with bound parameters are counted and listed here.
+
+**Done when**: every query file of the repository gives the Java service's answer, or is in that list.
+
+### RS9. Traversals (§7.3)
+
+**What**: in two commits: (a) the traversal SQL moves from Java constants to resource files, with no change to what is installed; (b) the Rust store installs it, computes the tables that depend on the
+catalogue, and offers `backward`, `forward` and `slice`.
+
+**Tests**: (a) the statements that the service sends at start, captured before and after, are identical; its traversal tests pass. (b) `predecessor_table` and `backward_dispatch` equal the Java service's; the traversals of the
+T53 records, which chain and join, equal its answers; the limits: an answer cut by depth or by nodes says so.
+
+**Done when**: both hold.
+
+### RS10. The server (§8)
+
+**What**: `provstore-server`: configuration, `POST /statements`, the queries of §7.1, `/health`, orderly stop.
+
+**Tests**: the conformance tests of RS6 and RS7 again, over HTTP, comparing status and body; bodies that are malformed or too large; the database stopped and restarted under it; no value of a record in the
+logs; the header of the principal ignored unless configured.
+
+**Done when**: a client of the Java service that uses only these endpoints works unchanged with the other server.
+
+### RS11. Documentation, packaging, final check
+
+**What**: a guide (from a catalogue to a first record and a first traversal), the API's documentation, a container image for the server, entries in `TODO.md` and `DONE.md`; the design document corrected to
+what was built.
+
+**Tests**: the guide followed literally on a fresh checkout; the full Maven build, with the profile `rust` and without `cargo`; `cargo clippy` and `cargo audit`; the time to record, compared with the Java service on the same
+machine.
+
+**Done when**: these pass, every "not verified" of the board is resolved or accepted by Luc, and Luc approves the merge into `development2_0`.
+
+---
+
+## Decisions that the board assumes
+
+The recommendations of Q1–Q12. A different answer changes:
+
+| Question | Stages |
+|---|---|
+| Q1 another database | all from RS4 |
+| Q2 correct the order separately | RS1 leaves this board |
+| Q3 names | RS2, RS4 |
+| Q4, Q5 asynchronous, traits | RS5 (and RS2 for Q5) |
+| Q6 changed repeats | RS5, RS6 |
+| Q7 new paths; Q11 arrays; Q12 authentication | RS10 |
+| Q8 PROV documents | a new design |
+| Q9 CSV; Q10 signatures | one more stage each, after RS10 |
+
+## Log
+
+| Date | |
+|---|---|
+| 2026-12-23 | Design and board written. Prototype: §12 of the design. |

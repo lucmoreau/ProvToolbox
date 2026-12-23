@@ -280,6 +280,18 @@ pub(crate) fn defaults(sql: &str) -> Vec<(String, String)> {
     found
 }
 
+/// How the refusal of a query that wrote begins; a query asked by its name is named in it.
+const TRIED_TO_WRITE: &str = "the query tried to write";
+
+/// The line by which a query declares that it makes temporary tables.
+pub const TEMPORARY_TABLES: &str = "@temporary-tables";
+
+/// Whether a query declares that it makes temporary tables, by a line of its own: `-- @temporary-tables`. A comment to the Java
+/// service, which runs every query in a transaction that may write.
+pub(crate) fn temporary_tables(sql: &str) -> bool {
+    sql.lines().any(|line| line.strip_prefix("--").is_some_and(|rest| rest.trim() == TEMPORARY_TABLES))
+}
+
 /// The pieces of a query: its text, and the placeholders of the names that have a value.
 pub(crate) fn read(sql: &str, has_value: &dyn Fn(&str) -> bool) -> Reading {
     let chars: Vec<char> = sql.chars().collect();
@@ -415,6 +427,7 @@ impl Store {
         let sql = self.query_text(name)?;
         self.query_sql(&sql, parameters).await.map_err(|e| match e {
             Error::Database { sqlstate, message } => Error::Database { sqlstate, message: format!("in the query {name}: {message}") },
+            Error::Unsupported(message) if message.starts_with(TRIED_TO_WRITE) => Error::Unsupported(format!("the query {name}{}", &message["the query".len()..])),
             other => other,
         })
     }
@@ -444,6 +457,11 @@ impl Store {
                     "{message}; the query has :{}, with no value given and no default declared",
                     reading.without_value.join(", :")
                 )),
+                // PostgreSQL refuses a write in a transaction that is read only: creating a temporary table is one
+                Error::Database { sqlstate: Some(state), message } if state == "25006" => Error::Unsupported(format!(
+                    "{TRIED_TO_WRITE} ({message}), and a query is run in a transaction that is read only. A query that makes temporary tables says so by a line \
+                     `-- {TEMPORARY_TABLES}`: it is then run in a transaction that may write, and that is rolled back at its end"
+                )),
                 other => other,
             }
         };
@@ -457,7 +475,10 @@ impl Store {
             )));
         }
         let arguments: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = bound.iter().map(|v| v as &(dyn tokio_postgres::types::ToSql + Sync)).collect();
-        connection.batch("BEGIN READ ONLY").await?;
+        // Read only, so that a query cannot change the store. PostgreSQL has no transaction that may write temporary tables only:
+        // a query that declares them is run in one that may write, and nothing of it stays, since it is rolled back (T75 for
+        // what a rollback does not undo).
+        connection.batch(if temporary_tables(sql) { "BEGIN" } else { "BEGIN READ ONLY" }).await?;
         connection.discard = true;
         let rows = connection.try_query(&text, &arguments).await;
         connection.batch("ROLLBACK").await?;
@@ -567,6 +588,15 @@ mod tests {
     fn defaults_are_declared_a_line_each() {
         let sql = "-- :id default 1\n--:t   default   none  \n  -- :indented default 1\n-- :two default a b\n-- :none default\nselect 1 -- :late default 2\n-- :depth default 100";
         assert_eq!(defaults(sql), [("id".to_string(), "1".to_string()), ("t".into(), "none".into()), ("depth".into(), "100".into())]);
+    }
+
+    #[test]
+    fn temporary_tables_are_declared_by_a_line() {
+        assert!(temporary_tables("-- The state\n--   @temporary-tables  \nselect * from f()"));
+        assert!(temporary_tables("select 1\n--@temporary-tables"));
+        for sql in ["select 1", "-- uses @temporary-tables here\nselect 1", "select '\n@temporary-tables'", "  -- @temporary-tables\nselect 1", "select 1 -- @temporary-tables"] {
+            assert!(!temporary_tables(sql), "{sql}");
+        }
     }
 
     #[test]

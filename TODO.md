@@ -591,8 +591,23 @@ JavaScript the compiler writes itself, through PAST (`past/emitter/JavaScript.ja
   record requests failing, every row shows "not checked", and a sort checks them again; the menus of a forward search list
   inputs and outputs, marked, and the Navigator and the Slicer walk from `file_init_1`'s output `entity`.
 
+- *Querier and Instantiater (Luc, 2026-12-23).* Tried in `form2.html` of the fs service (the archetype's page, line for line).
+  Neither tab uses the generated classes, and their code is the same in `forms.html`. **Querier**: the service needs
+  `TPL_QUERY_CONFIG` (a folder of `name.sql`, and `name.plotly.json` for a chart); with two queries there, the menu lists
+  them, a query gives its JSON, its table and its bar chart; a parameter takes its declared default or the value given,
+  and a value with quotes stays a value (no rows); an unknown query and bad JSON are reported. **Instantiater**: the
+  example template and bindings fill the form, and jsonld, json, provn and svg give the instantiated binaryop (the form
+  posted by a click too, `documents/r9.svg` drawn). Found on the way, in both pages or in the service:
+  - With the index `"memory"` the Instantiater always fails, 500: `ExtendedDocumentResourceIndexFactory.getIndex()`
+    returns `null`, and `ActionExpand` closes it. With Redis it works.
+  - The template's address is the page's origin plus its path (`provservice.js`, `updateRootURLInputBox`), which the
+    service fetches itself: behind a port mapping or a proxy it cannot reach it ("Connection refused", 400).
+  - The bindings menu's Clear calls `updateBindingsBoxupdateBindingsBox('')`, which does not exist.
+  - Querier: after an error the Table tab keeps the columns of the query before; a query without `.plotly.json` shows
+    a 404 in the Plot tab.
+
 **Left.** The plugin-only catalogue's service faults, T66 (relations not stored, Browser tab, black cells); JSweet, the `.0` of
-floats and a test of the library's JavaScript, T67. Not tried: the Querier and Instantiater tabs past their menus.
+floats and a test of the library's JavaScript, T67; the four faults above. None of the page checks is automated yet.
 
 ---
 

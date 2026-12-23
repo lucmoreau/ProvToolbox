@@ -41,6 +41,8 @@ pub enum Template {
 pub struct Simple {
     /// The short name: the template's table, and the suffix of its insert function.
     pub name: String,
+    /// The Java class of the bean of outputs; none for a catalogue without `integrator`.
+    pub outputs_class: Option<String>,
     /// In the order of the record: of the table's type, of the CSV line.
     pub variables: Vec<Variable>,
     /// The positions of the variables that are nodes.
@@ -61,6 +63,8 @@ pub struct Simple {
 #[serde(deny_unknown_fields)]
 pub struct Composite {
     pub name: String,
+    /// The Java class of the bean of outputs; none for a catalogue without `integrator`.
+    pub outputs_class: Option<String>,
     /// The fully qualified name of the template of the elements.
     pub consists_of: String,
     /// The output variables whose identifiers the elements share: equal tokens in the request get one identifier.

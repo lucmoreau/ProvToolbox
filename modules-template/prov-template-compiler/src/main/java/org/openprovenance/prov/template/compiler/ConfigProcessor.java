@@ -1126,7 +1126,7 @@ public class ConfigProcessor implements Constants {
 
 
                 if (configs.sqlFile!=null) compilerSQL.generateSQLInsertFunction(jsonschema + SQL_INTERFACE, templateName, templateFullyQualifiedName, locations, consistsOf, cli_src_dir + "/../sql", bindingsSchema, sharing, getInputOutputMaps(), configs.search);
-                if (catalogueDescriptor!=null) catalogueDescriptor.composite(templateName, templateFullyQualifiedName, consistsOf, sharing, templateName + LINKER_SUFFIX);   // RS3
+                if (catalogueDescriptor!=null) catalogueDescriptor.composite(templateName, templateFullyQualifiedName, catalogueDescriptor.outputsClass(configs, locations, templateName, templateFullyQualifiedName), consistsOf, sharing, templateName + LINKER_SUFFIX);   // RS3
 
                 SimpleTemplateCompilerConfig config = new SimpleTemplateCompilerConfig();
                 config.name = compositeBeanNameClass;

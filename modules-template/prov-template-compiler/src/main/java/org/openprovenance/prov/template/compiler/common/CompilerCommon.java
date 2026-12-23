@@ -143,7 +143,7 @@ public class CompilerCommon {
 
             successorTable=getTypedSuccessors(allVars, bindingsSchema, indexed);
             if (catalogueDescriptor != null) {   // RS3: the same tables as the builder's static fields
-                catalogueDescriptor.simple(templateName, templateFullyQualifiedName, bindingsSchema,
+                catalogueDescriptor.simple(templateName, templateFullyQualifiedName, catalogueDescriptor.outputsClass(configs, locations, templateName, templateFullyQualifiedName), bindingsSchema,
                         getRelations(allVars, bindingsSchema, indexed), generateSucccessorMap(allVars, bindingsSchema, indexed), successorTable);
             }
 

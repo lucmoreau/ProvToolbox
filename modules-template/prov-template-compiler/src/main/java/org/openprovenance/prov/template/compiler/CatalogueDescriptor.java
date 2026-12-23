@@ -47,7 +47,7 @@ public class CatalogueDescriptor {
     }
 
     /** A simple template: its variables, in the order of its record, and its tables of relations and successors. */
-    public void simple(String name, String fullyQualifiedName, TemplateBindingsSchema schema,
+    public void simple(String name, String fullyQualifiedName, String outputsClass, TemplateBindingsSchema schema,
                        Map<String, Map<String, int[]>> relations, Map<Integer, int[]> successors, Map<Integer, List<Integer>> typedSuccessors) {
         Map<String, List<Descriptor>> var = schema.getVar();
         List<Map<String, Object>> variables = new ArrayList<>();
@@ -79,6 +79,7 @@ public class CatalogueDescriptor {
         Map<String, Object> t = new LinkedHashMap<>();
         t.put("name", name);
         t.put("kind", "simple");
+        t.put("outputs_class", outputsClass);
         t.put("variables", variables);
         t.put("nodes", nodes);
         t.put("semantic_type", semanticType);
@@ -89,10 +90,11 @@ public class CatalogueDescriptor {
     }
 
     /** A composite: the template of its elements, the variables whose ids its elements share, and the table that links it to them. */
-    public void composite(String name, String fullyQualifiedName, String consistsOf, List<String> sharing, String linker) {
+    public void composite(String name, String fullyQualifiedName, String outputsClass, String consistsOf, List<String> sharing, String linker) {
         Map<String, Object> t = new LinkedHashMap<>();
         t.put("name", name);
         t.put("kind", "composite");
+        t.put("outputs_class", outputsClass);
         t.put("consists_of", consistsOf);
         t.put("sharing", sharing == null ? List.of() : sharing);
         t.put("linker", linker);
@@ -107,6 +109,16 @@ public class CatalogueDescriptor {
 
     private static Map<Integer, int[]> sortedArrays(Map<Integer, int[]> table) {
         return table == null ? new TreeMap<>() : new TreeMap<>(table);
+    }
+
+    /**
+     * The Java class of the bean of outputs of a template, which the answer to a composite names for its elements ({@code consistsOf});
+     * null for a catalogue without {@code integrator}, which has no such bean.
+     */
+    public String outputsClass(TemplatesProjectConfiguration configs, org.openprovenance.prov.template.compiler.configuration.Locations locations, String name, String fullyQualifiedName) {
+        if (!configs.integrator) return null;
+        return locations.getBeansPackage(fullyQualifiedName, org.openprovenance.prov.template.compiler.common.BeanDirection.OUTPUTS)
+                + "." + compilerUtil.beanNameClass(name, org.openprovenance.prov.template.compiler.common.BeanDirection.OUTPUTS);
     }
 
     public Map<String, Object> toMap(TemplatesProjectConfiguration configs) {

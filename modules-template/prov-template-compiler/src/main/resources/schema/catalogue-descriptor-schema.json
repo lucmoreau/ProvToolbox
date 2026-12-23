@@ -24,10 +24,11 @@
         "simple": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "kind", "variables", "nodes", "semantic_type", "relations", "successors", "typed_successors"],
+            "required": ["name", "kind", "outputs_class", "variables", "nodes", "semantic_type", "relations", "successors", "typed_successors"],
             "properties": {
                 "name": { "type": "string", "description": "The short name: the template's table, and the suffix of its insert function." },
                 "kind": { "const": "simple" },
+                "outputs_class": { "type": ["string", "null"], "description": "The Java class of the bean of outputs; null for a catalogue without integrator." },
                 "variables": { "type": "array", "items": { "$ref": "#/definitions/variable" }, "description": "In the order of the record." },
                 "nodes": { "$ref": "#/definitions/positions", "description": "The positions of the variables that are nodes." },
                 "semantic_type": { "type": ["string", "null"] },
@@ -43,10 +44,11 @@
         "composite": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "kind", "consists_of", "sharing", "linker"],
+            "required": ["name", "kind", "outputs_class", "consists_of", "sharing", "linker"],
             "properties": {
                 "name": { "type": "string" },
                 "kind": { "const": "composite" },
+                "outputs_class": { "type": ["string", "null"] },
                 "consists_of": { "type": "string", "description": "The fully qualified name of the template of the elements." },
                 "sharing": { "type": "array", "items": { "type": "string" }, "description": "The output variables whose identifiers the elements share." },
                 "linker": { "type": "string", "description": "The table that links the composite to its elements." }

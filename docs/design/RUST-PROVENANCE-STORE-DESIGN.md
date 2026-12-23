@@ -139,6 +139,7 @@ this section first had used other names.)*
     "org.openprovenance.prov.template.library.plead.PleadTransforming": {
       "name": "plead_transforming",
       "kind": "simple",
+      "outputs_class": "org.openprovenance.prov.template.library.plead.client.integrator.Plead_transformingOutputs",
       "variables": [
         {"name": "transformed_file", "sql": "transformed_file", "input": false, "output": true, "node": true,
          "type": "Integer", "sql_type": "INT", "conversion": null, "table": "file",
@@ -174,6 +175,8 @@ this section first had used other names.)*
 - **`conversion`** is how a text is stored (`nullableTEXT`, `nonNullableTEXT`, `timestamptz`, `date`, `json`).
 - `relations`, `successors` and `typed_successors` are the tables of the generated builders (`__relations`, `__successors`,
   `__successors2`), collected in `CompilerCommon` as the builders are generated.
+- **`outputs_class`** is the Java class of the template's bean of outputs: the answer to a composite names it for its elements
+  (`consistsOf`), as the Java store's answer does. Null for a catalogue without `integrator`.
 - A reader refuses a descriptor of another version, one with a field it does not know, and a composite whose elements' template is
   not in the catalogue.
 

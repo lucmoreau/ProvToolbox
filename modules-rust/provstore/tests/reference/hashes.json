@@ -12,6 +12,7 @@
         "org.openprovenance.prov.template.library.datatypes.DtCombining" : {
           "name" : "dt_combining",
           "kind" : "simple",
+          "outputs_class" : "org.openprovenance.prov.template.library.datatypes.client.integrator.Dt_combiningOutputs",
           "variables" : [ {
             "name" : "combined",
             "sql" : "combined",
@@ -164,6 +165,7 @@
         "org.openprovenance.prov.template.library.datatypes.DtDeriving" : {
           "name" : "dt_deriving",
           "kind" : "simple",
+          "outputs_class" : "org.openprovenance.prov.template.library.datatypes.client.integrator.Dt_derivingOutputs",
           "variables" : [ {
             "name" : "derived",
             "sql" : "derived",
@@ -297,6 +299,7 @@
         "org.openprovenance.prov.template.library.datatypes.DtMeasuring" : {
           "name" : "dt_measuring",
           "kind" : "simple",
+          "outputs_class" : "org.openprovenance.prov.template.library.datatypes.client.integrator.Dt_measuringOutputs",
           "variables" : [ {
             "name" : "measurement",
             "sql" : "measurement",
@@ -498,6 +501,7 @@
         "org.openprovenance.prov.template.library.datatypes.DtMeasuringComposite" : {
           "name" : "dt_measuring_composite",
           "kind" : "composite",
+          "outputs_class" : "org.openprovenance.prov.template.library.datatypes.client.integrator.Dt_measuring_compositeOutputs",
           "consists_of" : "org.openprovenance.prov.template.library.datatypes.DtMeasuring",
           "sharing" : [ "measuring" ],
           "linker" : "dt_measuring_composite_linker"
@@ -515,6 +519,7 @@
         "org.openprovenance.prov.template.library.plead.PleadApproving" : {
           "name" : "plead_approving",
           "kind" : "simple",
+          "outputs_class" : "org.openprovenance.prov.template.library.plead.client.integrator.Plead_approvingOutputs",
           "variables" : [ {
             "name" : "approved_pipeline",
             "sql" : "approved_pipeline",
@@ -761,6 +766,7 @@
         "org.openprovenance.prov.template.library.plead.PleadFiltering" : {
           "name" : "plead_filtering",
           "kind" : "simple",
+          "outputs_class" : "org.openprovenance.prov.template.library.plead.client.integrator.Plead_filteringOutputs",
           "variables" : [ {
             "name" : "filtered_file",
             "sql" : "filtered_file",
@@ -999,6 +1005,7 @@
         "org.openprovenance.prov.template.library.plead.PleadSplitting" : {
           "name" : "plead_splitting",
           "kind" : "simple",
+          "outputs_class" : "org.openprovenance.prov.template.library.plead.client.integrator.Plead_splittingOutputs",
           "variables" : [ {
             "name" : "split_file1",
             "sql" : "split_file1",
@@ -1300,6 +1307,7 @@
         "org.openprovenance.prov.template.library.plead.PleadTraining" : {
           "name" : "plead_training",
           "kind" : "simple",
+          "outputs_class" : "org.openprovenance.prov.template.library.plead.client.integrator.Plead_trainingOutputs",
           "variables" : [ {
             "name" : "pipeline",
             "sql" : "pipeline",
@@ -1491,6 +1499,7 @@
         "org.openprovenance.prov.template.library.plead.PleadTransforming" : {
           "name" : "plead_transforming",
           "kind" : "simple",
+          "outputs_class" : "org.openprovenance.prov.template.library.plead.client.integrator.Plead_transformingOutputs",
           "variables" : [ {
             "name" : "transformed_file",
             "sql" : "transformed_file",
@@ -1729,6 +1738,7 @@
         "org.openprovenance.prov.template.library.plead.PleadTransformingComposite" : {
           "name" : "plead_transforming_composite",
           "kind" : "composite",
+          "outputs_class" : "org.openprovenance.prov.template.library.plead.client.integrator.Plead_transforming_compositeOutputs",
           "consists_of" : "org.openprovenance.prov.template.library.plead.PleadTransforming",
           "sharing" : [ "transformed_file", "transforming" ],
           "linker" : "plead_transforming_composite_linker"
@@ -1736,6 +1746,7 @@
         "org.openprovenance.prov.template.library.plead.PleadValidating" : {
           "name" : "plead_validating",
           "kind" : "simple",
+          "outputs_class" : "org.openprovenance.prov.template.library.plead.client.integrator.Plead_validatingOutputs",
           "variables" : [ {
             "name" : "score",
             "sql" : "score",

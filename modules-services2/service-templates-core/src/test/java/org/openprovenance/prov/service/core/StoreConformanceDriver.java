@@ -31,9 +31,16 @@ import java.util.function.Function;
  * The script is a JSON array of steps:
  * {@code {"op": "submit", "principal": p, "key": k or null, "body": [beans]}}, answered by {@code {"ok": [answers], "hashes": [hash records]}} or by
  * {@code {"error": class, "message": m}}; and {@code {"op": "hash", "template": t, "id": n, "principal": p}}, answered by
- * {@code {"hash": h}}, the hash of the record as its table holds it now.</p>
+ * {@code {"hash": h}}, the hash of the record as its table holds it now. The other steps are the questions of the service's
+ * reading endpoints, each named in the code beside its step: {@code readers}, {@code csv}, {@code last}, {@code records},
+ * {@code search}, {@code live}, {@code stored_hash}, {@code rehash}.</p>
  */
 public class StoreConformanceDriver {
+
+    /** A value as the service's mapper writes it in a response. */
+    private static Object viaMapper(ObjectMapper om, Object value) {
+        return om.readValue(om.writeValueAsString(value), Object.class);
+    }
 
     public static void main(String[] args) throws Exception {
         String jdbcUrl = args[0], user = args[1], cataloguePackage = args[2];
@@ -77,7 +84,8 @@ public class StoreConformanceDriver {
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> step : steps) {
             Map<String, Object> answer = new LinkedHashMap<>();
-            principalManager.setPrincipal((String) step.get("principal"));
+            String principal = (String) step.get("principal");
+            principalManager.setPrincipal(principal);
             try {
                 if ("submit".equals(step.get("op"))) {
                     @SuppressWarnings("unchecked")
@@ -105,6 +113,55 @@ public class StoreConformanceDriver {
                             : records.size() > 1 ? templateQuery.computeHash(template, id, records) : templateQuery.computeHash(template, id, records.get(0));
                     answer.put("hash", hash == null ? null : hash.get(TemplateQuery.SHA_3_512));
                     answer.put("records", records.size());
+                } else if ("readers".equals(step.get("op"))) {
+                    @SuppressWarnings("unchecked")
+                    List<String> readers = (List<String>) step.get("readers");
+                    templateQuery.setReaders(readers);
+                    answer.put("readers", readers);
+                } else if ("csv".equals(step.get("op"))) {
+                    // GET /template/{template}/{id}.csv
+                    List<String> lines = new ArrayList<>();
+                    for (Object[] record : templateQuery.query((String) step.get("template"), ((Number) step.get("id")).intValue(), false, principal)) {
+                        lines.add(RecordCsv.line(dispatcher.getCsvConverter(), record));
+                    }
+                    answer.put("lines", lines);
+                } else if ("last".equals(step.get("op"))) {
+                    // GET /template/{relation}/last/{count}.json
+                    answer.put("ids", templateQuery.queryIds4MostRecentTemplatesRecords((String) step.get("relation"), ((Number) step.get("count")).intValue(), principal));
+                } else if ("records".equals(step.get("op"))) {
+                    // GET /template/{relation}/records/{count}.json
+                    answer.put("rows", viaMapper(om, templateQuery.queryMostRecentTemplatesRecords((String) step.get("relation"), ((Number) step.get("count")).intValue(), principal)));
+                } else if ("search".equals(step.get("op"))) {
+                    // POST /templates/records
+                    org.openprovenance.prov.service.core.readers.SearchConfig config = new org.openprovenance.prov.service.core.readers.SearchConfig();
+                    config.base_relation = (String) step.get("base_relation");
+                    config.from_date = (String) step.get("from_date");
+                    config.to_date = (String) step.get("to_date");
+                    config.limit = step.get("limit") == null ? null : ((Number) step.get("limit")).intValue();
+                    answer.put("entries", viaMapper(om, templateQuery.queryTemplatesRecords(config, principal, Boolean.TRUE.equals(step.get("composite")))));
+                } else if ("live".equals(step.get("op"))) {
+                    // the records of GET /live/{relation}/{id}
+                    Integer limit = step.get("limit") == null ? null : ((Number) step.get("limit")).intValue();
+                    answer.put("entries", viaMapper(om, templateQuery.queryTemplatesRecordsById((String) step.get("relation"), ((Number) step.get("id")).intValue(), limit, principal)));
+                } else if ("stored_hash".equals(step.get("op"))) {
+                    // GET /hash/template/{template}/{id}
+                    answer.put("hash", templateQuery.retrieveHash((String) step.get("template"), ((Number) step.get("id")).intValue(), principal));
+                } else if ("rehash".equals(step.get("op"))) {
+                    // GET /rehash/template/{template}/{id}, as the service computes it
+                    String template = (String) step.get("template");
+                    int id = ((Number) step.get("id")).intValue();
+                    List<Object[]> records = templateQuery.query(template, id, false, principal);
+                    if (records.size() != 1) {
+                        answer.put("not_found", records.size());
+                    } else {
+                        Map<String, String> hash = templateQuery.computeHash(template, id, records.get(0));
+                        Map<String, String> stored = templateQuery.retrieveHash(template, id, principal);
+                        for (String key : stored.keySet()) {
+                            if (key.equals("csv")) continue;
+                            hash.put(key + ".check", String.valueOf(stored.get(key).equals(hash.get(key))));
+                        }
+                        answer.put("rehash", hash);
+                    }
                 } else {
                     throw new IllegalArgumentException("unknown op " + step.get("op"));
                 }

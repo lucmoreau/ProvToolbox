@@ -381,6 +381,31 @@ As `RecordAccess`: a principal sees the records it owns (`record_index.principal
 a configured reader. The library takes the principal as an argument of every call. Named queries are SQL that the operator wrote:
 the store applies no filter to them, as in Java.
 
+**As built (RS7).** Every call of `query.rs` takes the principal, and the principal is a bound parameter. The readers are part of
+the store's configuration (`StoreConfig::readers`). A record that the principal may not see is answered as a record that does not
+exist: the two are not told apart, in the Java service nor here. The names that go into the text of a query (a table, a base
+relation) are checked against the catalogue before, not only for their characters: `recent("record_index", …)` is refused.
+
+What the comparison with the Java store showed of its rules, all reproduced, and one question on them (Q21):
+
+| Question | Who is answered, in the Java store and in the Rust store |
+|---|---|
+| `get`, `search`, `mentioning` | who made the record, who has a grant for it, a reader |
+| `recent`, `recent_records` | who made the record only: a grant or being a reader gives nothing |
+| `hash` (the hash kept) | who made the record only |
+| `verify` | who may `get` the record; the hash kept is compared only for who made it, so a reader or a grantee has `kept: None`, and `intact()` is false for them |
+| a composite | the composite must be visible, and then each element by itself: a grant for a composite without grants for its elements shows no element |
+
+`verify` reads the record and hashes it again; for a composite, all its elements in their order, which the Java service's
+`/rehash` does not do (it answers "not found" for a record that reads as other than one line). `Store::audit` (RS6) is the same
+without a principal, for the operator.
+
+The entries of a search are the Java service's `RecordEntry2`, field for field. With `include_composite`, the Java service looks for
+the composite of a record in the first composite of the catalogue only that has the record's key in its linker, whatever the
+record's template; the Rust store composes the same query, and so has the same answer, right or wrong, for a catalogue with several
+composites (the library's catalogues have one each, where it is right). The records that mention a node come in no stated order,
+and their `limit` cuts them in no stated order either; the comparison sorts them.
+
 ### 7.3 Traversals (D9)
 
 A traversal is done by PostgreSQL, by functions installed when the Java service starts. Their text, thousands of lines, is in Java
@@ -472,6 +497,21 @@ records its templates (RS5), alone. A catalogue with a unique variable: the Java
 catalogue that has one (Q20). What the Java service installs when it starts beyond the catalogue's SQL (the traversal functions,
 `predecessor_table`): RS9.
 
+### 10.2 The comparison of the questions, as built (RS7)
+
+The driver of §10.1 also answers the questions of the reading endpoints, by the methods that the endpoints call: `csv`
+(`/template/{t}/{id}.csv`), `last` and `records` (`/template/{relation}/last|records/{n}.json`), `search` (`POST /templates/records`),
+`live` (the records of `/live/{relation}/{id}`), `stored_hash` (`/hash/…`), `rehash` (`/rehash/…`), and `readers`, which sets the
+readers. One test, on *plead*, *ptm* and *datatypes*: records made by the Java store and by the Rust store, of two principals (joe
+and ann); grants to bob of a simple record of joe, of a composite without its elements, and of a composite with them, written into
+`access_control`; rita a reader; zoe a stranger. Then every question about every record, every table and every base relation, for
+each of the five (1,620, 690 and 1,020 questions): the two stores' answers are equal. Of the questions, those answered with
+something: joe and ann about half, bob the few of his grants (22, 2 and 17), rita more than anyone, zoe none. Last, a value of a
+record is changed in its table behind the stores: both stores answer `false` for the check of its hash.
+
+Not in the comparison: the HTTP form of the answers (RS10); dates of a search other than two fixed instants; a catalogue with
+several composites.
+
 ## 11. Risks
 
 | Risk | Answer |
@@ -528,3 +568,4 @@ Each has a recommendation, which the board assumes.
 | **Q18** | (added 2026-12-23, RS6) In the Java store, the first answer for a composite has `count`, `type` and `consistsOf`; the answer to its key used again (`recoverBySubmissionKey`) has `isA`, `ID` and `__elements` only. A client that reads `count` of a replayed answer finds nothing. The Rust store does the same, for D8. | **Make the replayed answer the same as the first, in both stores, later.** | Leave as it is. |
 | **Q19** | (added 2026-12-23, RS6) `TemplateQuery.updateHash` sets the hash in every row of `record_index` that has the record's key, table and principal. With a unique variable, a value registered again has several such rows, one for each registration; twenty registrations at once, each in its transaction, then wait for each other's rows: PostgreSQL reported deadlocks when the Rust store did the same. The Rust store now sets the hash in the one row that its submission made, which gives the same table. The Java service with a pool of connections is exposed to the same deadlock. | **Correct the Java service likewise** (update by the row's own `id`), when unique variables are used with a pool. | Leave it: without a pool, the Java service runs one statement at a time. |
 | **Q20** | (added 2026-12-23, RS6) Two observations on unique variables. (a) `TemplateQuery.generateUniqueIndexes` names the column by the variable's name, not by its column's: for a variable whose column is renamed (`order`, stored as `_order`), its `CREATE UNIQUE INDEX … (order)` is not valid SQL, and the insert function's `ON CONFLICT` then has no index. The Rust store uses the column's name. For a variable that is not renamed the two make the same index, under the same name. (b) Registering a unique value again answers with its first record, and writes one more row of `record_index` and the relations once more, in both stores: the insert function says nothing of whether it inserted. | **(a) Correct the Java service**, one line. **(b) Leave**: harmless, and the same in both stores. | (b) Have the insert function say whether it inserted, and write nothing more for a value already registered: a change of the generated SQL. |
+| **Q21** | (added 2026-12-23, RS7) In the Java store, the latest records (`/template/{relation}/last/…`, `/records/…`) and the hash kept (`/hash/…`, and the check of `/rehash/…`) are those of who made the record: a principal with a grant, and a reader, read the record but not its hash, and do not find it among the latest. The Rust store does the same, so that the two answer alike. Is it meant? A reader who audits records would need the hash kept; the store's `audit`, without principal, gives it to the operator. Recommended: leave it, and decide with authentication (Q12). |

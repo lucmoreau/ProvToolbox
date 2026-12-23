@@ -372,3 +372,166 @@ async fn on_one_database_each_store_reads_what_the_other_wrote() {
         eprintln!("[provstore tests] {name}, one database: {} records by the Java store and {} by the Rust store, {} keys sent again to each; every hash verified by the other store", java_records.len(), rust_records.len(), again.len());
     }
 }
+
+/// The questions of the reading endpoints, about some records, for a principal.
+fn questions(catalogue: &Catalogue, about: &[(String, i64, String)], principal: &str) -> Vec<Json> {
+    let mut steps = Vec::new();
+    for (template, id, _) in about {
+        steps.push(json!({"op": "csv", "template": template, "id": id, "principal": principal}));
+        steps.push(json!({"op": "stored_hash", "template": template, "id": id, "principal": principal}));
+        steps.push(json!({"op": "rehash", "template": template, "id": id, "principal": principal}));
+    }
+    for template in catalogue.templates.values() {
+        if let Template::Simple(simple) = template {
+            for count in [0, 3] {
+                steps.push(json!({"op": "last", "relation": simple.name, "count": count, "principal": principal}));
+                steps.push(json!({"op": "records", "relation": simple.name, "count": count, "principal": principal}));
+            }
+        }
+    }
+    for relation in &catalogue.search {
+        for composite in [false, true] {
+            steps.push(json!({"op": "search", "base_relation": relation, "from_date": null, "to_date": null, "limit": 1000, "composite": composite, "principal": principal}));
+        }
+        steps.push(json!({"op": "search", "base_relation": relation, "from_date": "2000-01-01T00:00:00Z", "to_date": "2100-01-01T00:00:00+01:00", "limit": 5, "composite": true, "principal": principal}));
+        steps.push(json!({"op": "search", "base_relation": relation, "from_date": "2100-01-01T00:00:00Z", "to_date": null, "limit": 5, "composite": false, "principal": principal}));
+        for id in [1, 2, 7, 40, 100_000] {
+            steps.push(json!({"op": "live", "relation": relation, "id": id, "limit": 30, "principal": principal}));
+        }
+    }
+    steps
+}
+
+/// The same questions to the Rust store, answered in the form of the Java driver's answers.
+async fn ask(store: &Store, steps: &[Json]) -> Vec<Json> {
+    let mut answers = Vec::new();
+    for step in steps {
+        let principal = step["principal"].as_str().unwrap();
+        let text = |field: &str| step[field].as_str().unwrap();
+        let number = |field: &str| step[field].as_i64().unwrap();
+        answers.push(match text("op") {
+            "csv" => json!({"lines": store.get(text("template"), number("id") as i32, principal).await.unwrap().map_or(Vec::new(), |r| r.records.into_iter().map(|r| r.line).collect())}),
+            "stored_hash" => match store.hash(text("template"), number("id") as i32, principal).await.unwrap() {
+                Some(hash) => json!({"hash": {"SHA3-512": hash}}),
+                None => json!({"hash": {}}),
+            },
+            // the Java service rehashes a record that it reads as one line: a simple record, or a composite of one element
+            "rehash" => match store.get(text("template"), number("id") as i32, principal).await.unwrap() {
+                Some(read) if read.records.len() == 1 => {
+                    let verification = store.verify(text("template"), number("id") as i32, principal).await.unwrap().unwrap();
+                    let mut rehash = json!({"SHA3-512": verification.computed, "csv": verification.csv});
+                    if verification.kept.is_some() {
+                        rehash["SHA3-512.check"] = json!(verification.intact().to_string());
+                    }
+                    json!({"rehash": rehash})
+                }
+                other => json!({"not_found": other.map_or(0, |r| r.records.len())}),
+            },
+            "last" => json!({"ids": store.recent(text("relation"), number("count"), principal).await.unwrap()}),
+            "records" => json!({"rows": store.recent_records(text("relation"), number("count"), principal).await.unwrap().iter().map(|r| r.row()).collect::<Vec<_>>()}),
+            "search" => {
+                let search = provstore::Search {
+                    base_relation: text("base_relation").into(),
+                    from_date: step["from_date"].as_str().map(String::from),
+                    to_date: step["to_date"].as_str().map(String::from),
+                    limit: step["limit"].as_i64(),
+                };
+                json!({"entries": store.search(&search, principal, step["composite"].as_bool().unwrap()).await.unwrap()})
+            }
+            "live" => json!({"entries": store.mentioning(text("relation"), number("id") as i32, step["limit"].as_i64(), principal).await.unwrap()}),
+            "readers" => json!({"readers": step["readers"]}),
+            other => panic!("{other}"),
+        });
+    }
+    answers
+}
+
+/// The entries of the records that mention a node come in no stated order: sorted, to be compared.
+fn in_order(mut answer: Json, op: &str) -> Json {
+    if op == "live" {
+        if let Some(entries) = answer.get_mut("entries").and_then(Json::as_array_mut) {
+            entries.sort_by_key(|e| e.to_string());
+        }
+    }
+    answer
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_same_questions_have_equal_answers_for_each_principal() {
+    for name in ["plead", "ptm", "datatypes"] {
+        let database = format!("questions_{name}");
+        let Some((config, catalogue)) = common::installed(&database, common::library(name)) else { return };
+        // records of joe and of ann, made by the Java store and by the Rust store
+        let (java_steps, rust_steps) = (script(&catalogue, "java"), script(&catalogue, "rust"));
+        let Some(java_first) = java(&database, name, &java_steps) else { return };
+        let store = Store::connect(config.readers(["rita"]), catalogue.clone()).await.unwrap();
+        let rust_first = rust(&store, &rust_steps).await;
+        let mut made = records(&java_steps, &java_first);
+        made.extend(records(&rust_steps, &rust_first));
+
+        // Grants to bob, of records of joe: a simple record; a composite, without its elements; a composite with its elements.
+        let client = common::client(&database).await;
+        let table_of = |fqn: &str| catalogue.templates[fqn].name().to_string();
+        let grant = |fqn: String, id: i64| {
+            let (client, table) = (&client, table_of(&fqn));
+            async move {
+                let granted = client.execute("INSERT INTO access_control(record, authorized) SELECT id, 'bob' FROM record_index WHERE table_name = $1 AND key = $2", &[&table, &(id as i32)]).await.unwrap();
+                assert!(granted >= 1, "{fqn} {id}");
+            }
+        };
+        let templates = &catalogue.templates;
+        let of_joe = |composite: bool| -> Vec<(String, i64, String)> {
+            made.iter().filter(|(fqn, _, p)| p == "joe" && matches!(templates[fqn], Template::Composite(_)) == composite).cloned().collect()
+        };
+        let simple = of_joe(false).remove(0);
+        grant(simple.0.clone(), simple.1).await;
+        let composites = of_joe(true);
+        let mut granted = 1;
+        if let Some((fqn, id, _)) = composites.first() {
+            grant(fqn.clone(), *id).await;
+            granted += 1;
+        }
+        if let Some((fqn, id, _)) = composites.get(1) {
+            grant(fqn.clone(), *id).await;
+            let Template::Composite(c) = &catalogue.templates[fqn] else { unreachable!() };
+            let elements = client.query(&format!("SELECT simple FROM {} WHERE composite = $1", c.linker), &[&(*id as i32)]).await.unwrap();
+            for element in &elements {
+                grant(c.consists_of.clone(), element.get::<_, i32>(0) as i64).await;
+            }
+            granted += 1 + elements.len();
+        }
+
+        // The questions: for the two who made records, for the one with grants, for the reader, and for a stranger.
+        let mut steps = vec![json!({"op": "readers", "readers": ["rita"], "principal": "rita"})];
+        for principal in ["joe", "ann", "bob", "rita", "zoe"] {
+            steps.extend(questions(&catalogue, &made, principal));
+        }
+        let by_java = java(&database, name, &json!(steps)).unwrap();
+        let by_rust = ask(&store, &steps).await;
+        let mut answered: std::collections::BTreeMap<&str, (usize, usize)> = Default::default();
+        for ((step, j), r) in steps.iter().zip(&by_java).zip(&by_rust) {
+            let op = step["op"].as_str().unwrap();
+            assert_eq!(in_order(j.clone(), op), in_order(r.clone(), op), "{name}: {step}\n the Java store: {j}\n the Rust store: {r}");
+            let count = answered.entry(step["principal"].as_str().unwrap()).or_default();
+            count.0 += 1;
+            // an answer with something in it: a line, an identifier, an entry, a hash
+            count.1 += usize::from(j.to_string().len() > 30);
+        }
+        // each kind of principal was answered something, the stranger nothing, and the reader more than anyone
+        assert_eq!(answered["zoe"].1, 0, "{name}");
+        assert!(answered["joe"].1 > 0 && answered["ann"].1 > 0 && answered["bob"].1 >= granted.min(3) && answered["rita"].1 > answered["bob"].1, "{name}: {answered:?}");
+        eprintln!("[provstore tests] {name}: {} questions about {} records, equal answers from the two stores; questions and those answered with something, by principal: {answered:?}", steps.len() - 1, made.len());
+
+        // A record changed behind the stores: both say so.
+        let Template::Simple(changed) = &catalogue.templates[&simple.0] else { unreachable!() };
+        let column = changed.variables.iter().find(|v| v.input && v.stored && v.java_type == "Integer").map(|v| v.sql.to_lowercase()).unwrap();
+        client.execute(&format!("UPDATE {} SET {column} = coalesce({column}, 0) + 1 WHERE id = $1", changed.name), &[&(simple.1 as i32)]).await.unwrap();
+        let rehash = [json!({"op": "rehash", "template": simple.0, "id": simple.1, "principal": "joe"})];
+        let (j, r) = (java(&database, name, &json!(rehash)).unwrap(), ask(&store, &rehash).await);
+        assert_eq!(j, r);
+        assert_eq!(r[0]["rehash"]["SHA3-512.check"], "false", "{name}: {}", r[0]);
+        let verification = store.verify(&simple.0, simple.1 as i32, "joe").await.unwrap().unwrap();
+        assert!(!verification.intact() && verification.kept.is_some());
+        assert!(!store.audit(&simple.0, simple.1 as i32).await.unwrap().unwrap().intact());
+    }
+}

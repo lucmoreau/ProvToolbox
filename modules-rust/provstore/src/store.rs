@@ -27,13 +27,21 @@ const SAVEPOINT: &str = "provstore_record";
 pub struct StoreConfig {
     pub postgres: tokio_postgres::Config,
     pub connections: usize,
+    /// The principals that may read every record.
+    pub readers: Vec<String>,
 }
 
 impl StoreConfig {
     /// From a PostgreSQL connection string: `host=localhost port=5432 user=... dbname=...`, or a `postgresql://` URL.
     pub fn new(connection: &str) -> Result<StoreConfig> {
         let postgres = connection.parse().map_err(|e| Error::Invalid(format!("the connection string is not one: {e}")))?;
-        Ok(StoreConfig { postgres, connections: 8 })
+        Ok(StoreConfig { postgres, connections: 8, readers: Vec::new() })
+    }
+
+    /// The principals that may read every record, whoever made it. None by default.
+    pub fn readers<S: Into<String>>(mut self, readers: impl IntoIterator<Item = S>) -> StoreConfig {
+        self.readers = readers.into_iter().map(Into::into).collect();
+        self
     }
 
     pub fn connections(mut self, connections: usize) -> StoreConfig {
@@ -78,11 +86,12 @@ pub struct Recorded<T> {
     pub differs: bool,
 }
 
-struct Inner {
-    catalogue: Catalogue,
+pub(crate) struct Inner {
+    pub(crate) catalogue: Catalogue,
     /// A template's table to its fully qualified name.
-    by_table: HashMap<String, String>,
-    pool: Arc<Pool>,
+    pub(crate) by_table: HashMap<String, String>,
+    pub(crate) readers: std::collections::HashSet<String>,
+    pub(crate) pool: Arc<Pool>,
 }
 
 /// What [`Store::audit`] answers.
@@ -103,7 +112,7 @@ impl Audit {
 /// A provenance store, for one catalogue, on one database. Cheap to clone; to be shared.
 #[derive(Clone)]
 pub struct Store {
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
 /// Several submissions in one transaction: all are recorded when it is committed, none if it is dropped before.
@@ -163,7 +172,7 @@ impl Store {
                 Template::Composite(c) => identifier("the linker table", &c.linker)?,
             }
         }
-        let inner = Arc::new(Inner { catalogue, by_table, pool: Pool::new(config.postgres, config.connections) });
+        let inner = Arc::new(Inner { catalogue, by_table, readers: config.readers.into_iter().collect(), pool: Pool::new(config.postgres, config.connections) });
         let mut connection = inner.pool.get().await?;
         install::verify(&mut connection, &inner.catalogue).await?;
         drop(connection);
@@ -534,13 +543,10 @@ impl Inner {
         Ok(())
     }
 
-    fn columns(simple: &Simple, alias: &str) -> String {
-        simple.variables.iter().filter(|v| v.stored).map(|v| format!("{alias}.{}", v.sql.to_lowercase())).collect::<Vec<_>>().join(", ")
-    }
 
     /// The values of a record, in the order of its template's variables; none if there is no such record.
     pub(crate) async fn read_simple(&self, connection: &mut Pooled, simple: &Simple, id: i32) -> Result<Option<Vec<Value>>> {
-        let sql = format!("SELECT {} FROM {} t WHERE t.id = $1", Self::columns(simple, "t"), simple.name);
+        let sql = format!("SELECT {} FROM {} t WHERE t.id = $1", columns(simple, "t"), simple.name);
         let rows = connection.query(&sql, &[&id]).await?;
         rows.first().map(|row| values(row, simple, 0)).transpose()
     }
@@ -549,7 +555,7 @@ impl Inner {
     pub(crate) async fn read_elements(&self, connection: &mut Pooled, composite: &Composite, element: &Simple, id: i32) -> Result<Vec<(i32, Vec<Value>)>> {
         let sql = format!(
             "SELECT t.id, {} FROM {} t JOIN {} l ON l.simple = t.id WHERE l.composite = $1 ORDER BY l.id",
-            Self::columns(element, "t"),
+            columns(element, "t"),
             element.name,
             composite.linker
         );
@@ -564,12 +570,17 @@ fn one<'a>(rows: &'a [Row], template: &str) -> Result<&'a Row> {
     }
 }
 
-fn unsupported(e: crate::value::ValueError) -> Error {
+pub(crate) fn unsupported(e: crate::value::ValueError) -> Error {
     Error::Unsupported(e.to_string())
 }
 
 /// The values of a row, in the order of the template's variables; a variable that is not stored has none.
-fn values(row: &Row, simple: &Simple, first: usize) -> Result<Vec<Value>> {
+/// The stored columns of a template, in the order of its variables, as columns of `alias`.
+pub(crate) fn columns(simple: &Simple, alias: &str) -> String {
+    simple.variables.iter().filter(|v| v.stored).map(|v| format!("{alias}.{}", v.sql.to_lowercase())).collect::<Vec<_>>().join(", ")
+}
+
+pub(crate) fn values(row: &Row, simple: &Simple, first: usize) -> Result<Vec<Value>> {
     let mut column = first;
     let mut values = Vec::with_capacity(simple.variables.len());
     for v in &simple.variables {

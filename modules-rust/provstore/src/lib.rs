@@ -9,6 +9,7 @@ pub mod error;
 mod install;
 pub mod line;
 mod pool;
+pub mod query;
 mod relations;
 pub mod sha3;
 pub mod store;
@@ -18,4 +19,5 @@ pub use provstore_api::descriptor;
 pub use provstore_api::TemplateInput;
 
 pub use error::{Error, Result};
+pub use query::{Entry, Recent, Record, Retrieved, Search, Verification};
 pub use store::{Audit, Recorded, Store, StoreConfig, Submission, Transaction};

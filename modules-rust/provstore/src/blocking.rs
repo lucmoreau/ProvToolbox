@@ -59,6 +59,41 @@ impl Store {
         })
     }
 
+    /// See [`crate::Store::get`].
+    pub fn get(&self, template: &str, id: i32, principal: &str) -> Result<Option<crate::Retrieved>> {
+        self.runtime.block_on(self.store.get(template, id, principal))
+    }
+
+    /// See [`crate::Store::recent`].
+    pub fn recent(&self, table: &str, count: i64, principal: &str) -> Result<Vec<i32>> {
+        self.runtime.block_on(self.store.recent(table, count, principal))
+    }
+
+    /// See [`crate::Store::recent_records`].
+    pub fn recent_records(&self, table: &str, count: i64, principal: &str) -> Result<Vec<crate::Recent>> {
+        self.runtime.block_on(self.store.recent_records(table, count, principal))
+    }
+
+    /// See [`crate::Store::search`].
+    pub fn search(&self, search: &crate::Search, principal: &str, include_composite: bool) -> Result<Vec<crate::Entry>> {
+        self.runtime.block_on(self.store.search(search, principal, include_composite))
+    }
+
+    /// See [`crate::Store::mentioning`].
+    pub fn mentioning(&self, relation: &str, id: i32, limit: Option<i64>, principal: &str) -> Result<Vec<crate::Entry>> {
+        self.runtime.block_on(self.store.mentioning(relation, id, limit, principal))
+    }
+
+    /// See [`crate::Store::hash`].
+    pub fn hash(&self, template: &str, id: i32, principal: &str) -> Result<Option<String>> {
+        self.runtime.block_on(self.store.hash(template, id, principal))
+    }
+
+    /// See [`crate::Store::verify`].
+    pub fn verify(&self, template: &str, id: i32, principal: &str) -> Result<Option<crate::Verification>> {
+        self.runtime.block_on(self.store.verify(template, id, principal))
+    }
+
     /// This store for one principal, as a [`Recorder`]: what a catalogue's `StoreProcessor` takes, to be the catalogue's own
     /// `InputOutputProcessor`. Its submissions have no key: each bean processed is a record.
     pub fn recorder(&self, principal: impl Into<String>) -> StoreRecorder {

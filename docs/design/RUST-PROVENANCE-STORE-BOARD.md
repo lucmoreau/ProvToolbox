@@ -27,7 +27,7 @@ Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sect
 | RS4 | The workspace, values, CSV line and hash | RS3 | M | ✅ 2026-12-23 |
 | RS5 | Recording: simple and composite, submission keys | RS1, RS4 | L | ✅ 2026-12-23 |
 | RS6 | Relations, installation, conformance with the Java service | RS5 | L | ✅ 2026-12-23 |
-| RS7 | Record queries and access | RS6 | M | ⬜ |
+| RS7 | Record queries and access | RS6 | M | ✅ 2026-12-23 |
 | RS8 | Named queries | RS5 | M | ⬜ |
 | RS9 | Traversals | RS6 | L | ⬜ |
 | RS10 | The server | RS7, RS8, RS9 | L | ⬜ |
@@ -220,6 +220,18 @@ lines `[provstore tests] … equal in the two stores` do.
 
 **Done when**: the answers are equal for the four principals.
 
+**Built 2026-12-23.** `provstore/src/query.rs`: `get` (a record, or a composite's elements in the order sent; values by variable, and the line that the hash covers),
+`recent` and `recent_records`, `search`, `mentioning`, `hash`, `verify`; each takes the principal, bound as a parameter; the readers are in the store's configuration.
+The same calls for a program that is not asynchronous (`blocking::Store`). The Java driver answers the questions of the reading endpoints (design, §10.2).
+The comparison, `conformance.rs`, on *plead*, *ptm* and *datatypes*: records of two principals made by both stores, grants to a third (a simple record, a composite without
+its elements, a composite with them), a reader, a stranger; 1,620, 690 and 1,020 questions, every answer equal in the two stores; the stranger is answered nothing; a record
+changed in its table is reported by both. `provstore/tests/queries.rs`, 3 tests, on what the answers say: values, line, hash; a stranger and a missing record answered alike;
+a composite in its order; names that are not of the catalogue, and a date that is not one, refused; the latest, a search with its limit, the records of a node; the
+blocking calls.
+The Java store's rules of access, as found and reproduced, are in the design's §7.2; one question on them, Q21.
+**Not verified**: the HTTP form of the answers (RS10). A search between dates other than two fixed instants around the records. `include_composite` on a catalogue with
+several composites, where the Java query looks at the first only (design §7.2). The order of the records that mention a node, which neither store states. *pg*, as for RS6.
+
 ### RS8. Named queries (§7.4)
 
 **What**: the reading of the `.sql` files, their parameters and defaults; bound parameters; the list of queries.
@@ -284,3 +296,4 @@ The recommendations of Q1–Q12. A different answer changes:
 | 2026-12-23 | RS1, RS2, RS2b and RS3 built; see each stage. |
 | 2026-12-23 | RS4 and RS5 built. Questions Q14, Q15, Q16 added to the design. |
 | 2026-12-23 | RS6 built: the Rust store and the Java store make equal answers and equal tables. Four findings on the Java service: Q17 (security), Q18, Q19, Q20. |
+| 2026-12-23 | RS7 built: the reading questions, equal answers from the two stores for who made a record, who has a grant, a reader and a stranger. Q21 added. |

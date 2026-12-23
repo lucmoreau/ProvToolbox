@@ -29,18 +29,26 @@ pub struct StoreConfig {
     pub connections: usize,
     /// The principals that may read every record.
     pub readers: Vec<String>,
+    /// The directories of the named queries, in the order they are looked in; none, and the store has no named queries.
+    pub queries: Option<Vec<std::path::PathBuf>>,
 }
 
 impl StoreConfig {
     /// From a PostgreSQL connection string: `host=localhost port=5432 user=... dbname=...`, or a `postgresql://` URL.
     pub fn new(connection: &str) -> Result<StoreConfig> {
         let postgres = connection.parse().map_err(|e| Error::Invalid(format!("the connection string is not one: {e}")))?;
-        Ok(StoreConfig { postgres, connections: 8, readers: Vec::new() })
+        Ok(StoreConfig { postgres, connections: 8, readers: Vec::new(), queries: None })
     }
 
     /// The principals that may read every record, whoever made it. None by default.
     pub fn readers<S: Into<String>>(mut self, readers: impl IntoIterator<Item = S>) -> StoreConfig {
         self.readers = readers.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// The directories of the named queries (`.sql` files), in the order they are looked in.
+    pub fn queries<P: Into<std::path::PathBuf>>(mut self, directories: impl IntoIterator<Item = P>) -> StoreConfig {
+        self.queries = Some(directories.into_iter().map(Into::into).collect());
         self
     }
 
@@ -91,6 +99,9 @@ pub(crate) struct Inner {
     /// A template's table to its fully qualified name.
     pub(crate) by_table: HashMap<String, String>,
     pub(crate) readers: std::collections::HashSet<String>,
+    pub(crate) queries: Option<Vec<std::path::PathBuf>>,
+    /// The text that is run for a named query, by its text with its places open.
+    pub(crate) named: std::sync::Mutex<HashMap<String, String>>,
     pub(crate) pool: Arc<Pool>,
 }
 
@@ -172,7 +183,7 @@ impl Store {
                 Template::Composite(c) => identifier("the linker table", &c.linker)?,
             }
         }
-        let inner = Arc::new(Inner { catalogue, by_table, readers: config.readers.into_iter().collect(), pool: Pool::new(config.postgres, config.connections) });
+        let inner = Arc::new(Inner { catalogue, by_table, readers: config.readers.into_iter().collect(), queries: config.queries, named: Default::default(), pool: Pool::new(config.postgres, config.connections) });
         let mut connection = inner.pool.get().await?;
         install::verify(&mut connection, &inner.catalogue).await?;
         drop(connection);

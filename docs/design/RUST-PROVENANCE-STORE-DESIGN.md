@@ -429,6 +429,40 @@ refused with a message that says so. How many of the project's own query files n
 
 The result is that of the Java service: a JSON array of rows, the first being the column names.
 
+**As built (RS8)**, `named.rs`. The text of a query is read as `QueryService.substituteParams` reads it: a literal, a comment and
+a cast `::` are passed over, a name matches whole, a name without value is left where it is. Each place of a parameter then becomes
+a bound parameter of its own, so that one parameter can stand at places of two types, as a literal can.
+
+*The type of a place.* The Java service writes `'value'`, a literal of no type, which PostgreSQL reads in the type that its place
+asks for: an integer in `WHERE id = :id`, a time in `:d::date`. A bound text would not be read so (`integer = text` is an error).
+The store therefore asks PostgreSQL once for the types it deduces for the places left open, and writes each place as
+`CAST($n::text AS that type)`; a place of which nothing says the type (`SELECT :a`) is a text, as a literal there is. The
+conversion from text is the one PostgreSQL applies to a literal. The text so written is kept, by the text of the query; a file
+that changes is read again.
+
+*The answer.* `Table { columns, rows }`, of cells of the types that the Java service answers; `Table::body()` is the body of
+the Java service's answer, character for character: a `numeric` in the digits of Java's `BigDecimal` (`12.50`, `1E-8`), a double
+as Java writes it (`2.5E10`, `100.0`), `NaN` and the infinities as texts, a time with zone as milliseconds since 1970, a `json`
+or `jsonb` as the object that the Java service makes of it (`{"type":"jsonb","value":"…","null":true}`, the driver's object,
+by accident rather than by design: Q22), a `bytea` in base 64.
+
+Differences from the Java service, all deliberate:
+
+| | Java service | Rust store |
+|---|---|---|
+| A parameter as a piece of SQL (a column's name, a keyword) | not possible either: the value is always a quoted literal | the same |
+| A literal that PostgreSQL's grammar wants written, not computed (`interval :x`, `date :d`) | works | a syntax error; write `:x::interval` |
+| A parameter without value and without default | PostgreSQL's syntax error at `:` | the same error, with the parameters concerned named |
+| A value that is an object or an array | Java's writing of the map (`{k=[1, 2]}`) | refused |
+| A column of a type without JSON form (an array, an interval, a range) | an error of serialisation for an array; the driver's object for an interval | refused, the column and its type named, before the query is run |
+| A `timestamp` without zone, a `date` | milliseconds, read in the time zone of the Java machine | milliseconds, read as UTC |
+| A query that writes | writes | refused (SQLSTATE 25006): the query runs in a transaction that is read only (Q22) |
+| The name of a query | any text, joined to the path's directory | letters, digits, `_`, `-`, `.` and blanks, not starting with `.`: a name cannot lead out of the path |
+| The list of queries | in the order of the directories' listing, with repeats | in order of name, each once |
+
+Of the project's own query files (three, in the archetype's page tests), none needs a parameter as a piece of SQL; two are in
+the comparison, and the third, `ancestors.sql`, calls the traversal functions and is compared with them (RS9).
+
 ## 8. The server (D8)
 
 - Reads its configuration from a file and the environment: database, descriptor, query path, listening address, pool size, limits,
@@ -512,6 +546,20 @@ record is changed in its table behind the stores: both stores answer `false` for
 Not in the comparison: the HTTP form of the answers (RS10); dates of a search other than two fixed instants; a catalogue with
 several composites.
 
+### 10.3 The comparison of named queries, as built (RS8)
+
+The driver's step `query` is the Java service's `/query/{query}/post` from the text of a file: `substituteParams`, the query, and
+the body as the service's mapper writes it. One test, on *plead* with records in it: 30 queries with their parameters (every type
+that the two stores answer, among them 14 numerics and 8 floating-point numbers at the edges of Java's writing; texts with quotes,
+control characters and other alphabets; parameters with a quote, with SQL, with the name of another parameter; a parameter as an
+integer, a date, an array, a limit, and at two places of two types; defaults used, replaced, and used for a parameter given as
+null; two of the project's own files; whole tables of records): the bodies are equal, character for character. Three queries
+that the Java service fails are refused by the Rust store too.
+
+Not in the comparison: a `timestamp` without zone and a `date` (the Java answer depends on the machine's time zone; tested for
+UTC on the Rust side only); the paths, the list and the answers when there is no such query, which are tested on the Rust side
+with the Java service's messages, and compared over HTTP in RS10.
+
 ## 11. Risks
 
 | Risk | Answer |
@@ -569,3 +617,4 @@ Each has a recommendation, which the board assumes.
 | **Q19** | (added 2026-12-23, RS6) `TemplateQuery.updateHash` sets the hash in every row of `record_index` that has the record's key, table and principal. With a unique variable, a value registered again has several such rows, one for each registration; twenty registrations at once, each in its transaction, then wait for each other's rows: PostgreSQL reported deadlocks when the Rust store did the same. The Rust store now sets the hash in the one row that its submission made, which gives the same table. The Java service with a pool of connections is exposed to the same deadlock. | **Correct the Java service likewise** (update by the row's own `id`), when unique variables are used with a pool. | Leave it: without a pool, the Java service runs one statement at a time. |
 | **Q20** | (added 2026-12-23, RS6) Two observations on unique variables. (a) `TemplateQuery.generateUniqueIndexes` names the column by the variable's name, not by its column's: for a variable whose column is renamed (`order`, stored as `_order`), its `CREATE UNIQUE INDEX … (order)` is not valid SQL, and the insert function's `ON CONFLICT` then has no index. The Rust store uses the column's name. For a variable that is not renamed the two make the same index, under the same name. (b) Registering a unique value again answers with its first record, and writes one more row of `record_index` and the relations once more, in both stores: the insert function says nothing of whether it inserted. | **(a) Correct the Java service**, one line. **(b) Leave**: harmless, and the same in both stores. | (b) Have the insert function say whether it inserted, and write nothing more for a value already registered: a change of the generated SQL. |
 | **Q21** | (added 2026-12-23, RS7) In the Java store, the latest records (`/template/{relation}/last/…`, `/records/…`) and the hash kept (`/hash/…`, and the check of `/rehash/…`) are those of who made the record: a principal with a grant, and a reader, read the record but not its hash, and do not find it among the latest. The Rust store does the same, so that the two answer alike. Is it meant? A reader who audits records would need the hash kept; the store's `audit`, without principal, gives it to the operator. Recommended: leave it, and decide with authentication (Q12). |
+| **Q22** | (added 2026-12-23, RS8) Two choices for named queries. (a) The Rust store runs a named query in a read-only transaction, so that a query file cannot write (temporary tables excepted); the Java service does not. A query file that writes on purpose would be refused. Recommended: keep read only; say if such files exist. (b) The Java service answers a `json` or `jsonb` column as the JDBC driver's object, `{"type":"jsonb","value":"<text>","null":true}`; the Rust store answers the same, for the same wire. The JSON value itself would be the natural answer. Recommended: keep the same wire now; change both stores together if wanted. |

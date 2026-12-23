@@ -28,7 +28,7 @@ Design: [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md) (sect
 | RS5 | Recording: simple and composite, submission keys | RS1, RS4 | L | ✅ 2026-12-23 |
 | RS6 | Relations, installation, conformance with the Java service | RS5 | L | ✅ 2026-12-23 |
 | RS7 | Record queries and access | RS6 | M | ✅ 2026-12-23 |
-| RS8 | Named queries | RS5 | M | ⬜ |
+| RS8 | Named queries | RS5 | M | ✅ 2026-12-23 |
 | RS9 | Traversals | RS6 | L | ⬜ |
 | RS10 | The server | RS7, RS8, RS9 | L | ⬜ |
 | RS11 | Documentation, packaging, final check | all | M | ⬜ |
@@ -241,6 +241,18 @@ cannot be run with bound parameters are counted and listed here.
 
 **Done when**: every query file of the repository gives the Java service's answer, or is in that list.
 
+**Built 2026-12-23.** `provstore/src/named.rs`: `queries()`, `query(name, parameters)`, `query_sql`; the path of the queries in the store's configuration
+(`StoreConfig::queries`), none by default. The text read as the Java service reads it; each place bound, as a text converted to the type that PostgreSQL deduces for the
+place (design §7.4); the answer a `Table`, whose `body()` is the Java service's body. The same calls on `blocking::Store`. A new kind of error, `NoSuchQuery` (404), with
+the Java service's two messages.
+The comparison, `conformance.rs`: 30 queries with parameters on *plead*, bodies equal character for character (design §10.3). `tests/named.rs`, 2 tests: the first file
+of a name on a path of three directories, one missing; defaults; 8 hostile values of a parameter, each only a value; a query again from the text kept, on every
+connection; names that lead out of the path, refused; a parameter without value, named in the error; a value not of its place's type; a query that writes, refused, and
+nothing written; a column of an array, refused by name; a file changed, read again. Unit tests of the reading of the text, of the defaults and of the writing of numerics.
+Parameters as pieces of SQL in the project's own query files: none (three files).
+**Not verified**: `ancestors.sql`, with RS9. A `timestamp` without zone and a `date` against the Java service (design §7.4). `/query.plot/…` and `/query/configure`
+of the Java service are not built: the first serves a file for drawings, the second changes the path at run time. Questions: Q22.
+
 ### RS9. Traversals (§7.3)
 
 **What**: in two commits: (a) the traversal SQL moves from Java constants to resource files, with no change to what is installed; (b) the Rust store installs it, computes the tables that depend on the
@@ -296,4 +308,5 @@ The recommendations of Q1–Q12. A different answer changes:
 | 2026-12-23 | RS1, RS2, RS2b and RS3 built; see each stage. |
 | 2026-12-23 | RS4 and RS5 built. Questions Q14, Q15, Q16 added to the design. |
 | 2026-12-23 | RS6 built: the Rust store and the Java store make equal answers and equal tables. Four findings on the Java service: Q17 (security), Q18, Q19, Q20. |
+| 2026-12-23 | RS8 built: named queries, their answers equal to the Java service's character for character. Q22 added. |
 | 2026-12-23 | RS7 built: the reading questions, equal answers from the two stores for who made a record, who has a grant, a reader and a stranger. Q21 added. |

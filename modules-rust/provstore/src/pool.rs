@@ -66,7 +66,7 @@ impl Pooled {
         self.connection.as_mut().expect("a connection, until dropped")
     }
 
-    async fn statement(&mut self, sql: &str) -> std::result::Result<Statement, tokio_postgres::Error> {
+    pub(crate) async fn statement(&mut self, sql: &str) -> std::result::Result<Statement, tokio_postgres::Error> {
         let connection = self.connection();
         if let Some(s) = connection.statements.get(sql) {
             return Ok(s.clone());
@@ -74,6 +74,11 @@ impl Pooled {
         let s = connection.client.prepare(sql).await?;
         connection.statements.insert(sql.to_string(), s.clone());
         Ok(s)
+    }
+
+    /// A statement prepared to learn of it, and not kept.
+    pub(crate) async fn prepare(&mut self, sql: &str) -> std::result::Result<Statement, tokio_postgres::Error> {
+        self.connection().client.prepare(sql).await
     }
 
     /// A query, with the error PostgreSQL gave: for the caller that tells a violated constraint from another failure.

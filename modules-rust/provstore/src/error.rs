@@ -14,6 +14,8 @@ pub enum Error {
     ReshapedResend(String),
     /// No such record, or not one this principal may see: the two are not told apart, so as not to reveal the record.
     NotFound,
+    /// No named query of this name, or no named queries at all: the message is the Java service's.
+    NoSuchQuery(String),
     /// The template has a value of a type that this store does not write as the Java store does; it records nothing of it,
     /// rather than a record whose hash would differ.
     Unsupported(String),
@@ -30,7 +32,7 @@ impl Error {
     pub fn http_status(&self) -> u16 {
         match self {
             Error::UnknownTemplate(_) | Error::Invalid(_) => 400,
-            Error::NotFound => 404,
+            Error::NotFound | Error::NoSuchQuery(_) => 404,
             Error::ReshapedResend(_) => 409,
             Error::Unsupported(_) => 501,
             Error::Catalogue(_) => 500,
@@ -59,7 +61,7 @@ impl From<tokio_postgres::Error> for Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::UnknownTemplate(m) | Error::Invalid(m) | Error::ReshapedResend(m) | Error::Unsupported(m) | Error::Catalogue(m) => f.write_str(m),
+            Error::UnknownTemplate(m) | Error::Invalid(m) | Error::ReshapedResend(m) | Error::Unsupported(m) | Error::Catalogue(m) | Error::NoSuchQuery(m) => f.write_str(m),
             Error::NotFound => f.write_str("no such record"),
             Error::Database { sqlstate: Some(s), message } => write!(f, "the database refused ({s}): {message}"),
             Error::Database { sqlstate: None, message } => write!(f, "the database cannot be reached: {message}"),

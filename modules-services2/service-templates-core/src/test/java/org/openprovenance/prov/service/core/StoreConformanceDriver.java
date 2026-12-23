@@ -33,7 +33,7 @@ import java.util.function.Function;
  * {@code {"error": class, "message": m}}; and {@code {"op": "hash", "template": t, "id": n, "principal": p}}, answered by
  * {@code {"hash": h}}, the hash of the record as its table holds it now. The other steps are the questions of the service's
  * reading endpoints, each named in the code beside its step: {@code readers}, {@code csv}, {@code last}, {@code records},
- * {@code search}, {@code live}, {@code stored_hash}, {@code rehash}.</p>
+ * {@code search}, {@code live}, {@code stored_hash}, {@code rehash}, and {@code query}, a named query from its text.</p>
  */
 public class StoreConformanceDriver {
 
@@ -113,6 +113,15 @@ public class StoreConformanceDriver {
                             : records.size() > 1 ? templateQuery.computeHash(template, id, records) : templateQuery.computeHash(template, id, records.get(0));
                     answer.put("hash", hash == null ? null : hash.get(TemplateQuery.SHA_3_512));
                     answer.put("records", records.size());
+                } else if ("query".equals(step.get("op"))) {
+                    // POST /query/{query}/post, from the text of the query's file: the body of the service's answer
+                    org.openprovenance.prov.service.core.readers.QueryParameters parameters = new org.openprovenance.prov.service.core.readers.QueryParameters();
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> given = (Map<String, Object>) step.get("parameters");
+                    if (given != null) given.forEach(parameters::put);
+                    String sql = QueryService.substituteParams((String) step.get("sql"), parameters);
+                    answer.put("sql", sql);
+                    answer.put("body", tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().writeValueAsString(templateQuery.queryFromSql(sql, true)));
                 } else if ("readers".equals(step.get("op"))) {
                     @SuppressWarnings("unchecked")
                     List<String> readers = (List<String>) step.get("readers");

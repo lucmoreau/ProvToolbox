@@ -535,3 +535,73 @@ async fn the_same_questions_have_equal_answers_for_each_principal() {
         assert!(!store.audit(&simple.0, simple.1 as i32).await.unwrap().unwrap().intact());
     }
 }
+
+/// Named queries: the body of the answer, character for character.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_named_query_has_the_same_answer_character_for_character() {
+    let database = "named_plead";
+    let Some((config, catalogue)) = common::installed(database, common::library("plead")) else { return };
+    let steps = script(&catalogue, "java");
+    if java(database, "plead", &steps).is_none() {
+        return;
+    }
+    let store = Store::connect(config, catalogue).await.unwrap();
+    let files = common::repository().join("modules-tools/prov-template-archetype/src/main/resources/archetype-resources/__rootArtifactId__-docker/src/test/pages/queries");
+    let file = |name: &str| std::fs::read_to_string(files.join(name)).unwrap();
+    let queries: Vec<(String, Json)> = vec![
+        // every type that the two stores answer
+        ("select 1::int2 a, 2::int4 b, 3::int8 c, 1.5::float4 d, 2.5e10::float8 e, true f, 'x'::text g, 'y'::varchar h, 'z'::char(3) i, null j, 'n'::name k".into(), json!({})),
+        ("select 12.50::numeric a, 0.00000001::numeric b, 123456789012345678901234567890.123::numeric c, 1000::numeric d, -0.5::numeric e, 'NaN'::numeric f, 0::numeric g, 0.000::numeric(10,3) h, 1e20::numeric i, 0.00000000::numeric j, -12345.678900::numeric k, 0.0001::numeric l, 10000.0001::numeric m, 0.000000123456789::numeric n".into(), json!({})),
+        ("select timestamptz '2024-03-01 10:20:30.123456+00' a, timestamptz '1969-12-31 23:59:59.9995+00' b, timestamptz '2024-03-01 10:20:30+05' c".into(), json!({})),
+        ("select time '10:20:30' a, time '23:59:59.999' b".into(), json!({})),
+        ("select '{\"a\":1, \"b\": \"q\\\"uote\"}'::jsonb a, '[1,2]'::json b, null::jsonb c".into(), json!({})),
+        ("select '11111111-2222-3333-4444-555555555555'::uuid a, 5::oid b, 'ab'::bytea c, ''::bytea d, 'abc'::bytea e".into(), json!({})),
+        ("select 'NaN'::float8 a, 'Infinity'::float8 b, 1e-5::float8 c, 100::float8 d, 1.0e7::float8 e, 0.1::float4 f, '-Infinity'::float4 g, 123456.7::float4 h".into(), json!({})),
+        ("select E'tab\\there \"quoted\" back\\\\slash\\nline \\u0001 café 日本 /' a".into(), json!({})),
+        ("select 1 a, 2 a, 3 \"A b\"".into(), json!({})),
+        ("select 1 where false".into(), json!({})),
+        ("select n, n * 1.5 half, n::text t from generate_series(1, 5) n order by n desc".into(), json!({})),
+        // parameters: a quote, a number, a cast, no value, a literal and a comment that look like parameters
+        ("select :a x, :b y, :c::int z, :d w, ':e' v -- :f\n, :g u".into(), json!({"a": "it's", "b": 5, "c": "7", "d": null, "g": 1.0, "e": "E"})),
+        ("select :t t, :u u, :i i, :neg n".into(), json!({"t": true, "u": 1e10, "i": 12345678901234_i64, "neg": -0.5})),
+        ("select :a a".into(), json!({"a": "'; DROP TABLE record_index; --"})),
+        ("select :a a, :b b".into(), json!({"a": ":b", "b": "'"})),
+        // a parameter where its place says its type: an integer, a time, a number; twice with two types
+        ("select id from plead_transforming where id = :id".into(), json!({"id": "1"})),
+        ("select count(*) from plead_transforming where id < :n and n_rows < :n".into(), json!({"n": 100})),
+        ("select :d::date + 1 > now() a, :d || 'x' b, length(:d) c".into(), json!({"d": "2024-03-01"})),
+        ("select id from plead_transforming where id = any(:ids::int[]) order by id limit :l".into(), json!({"ids": "{1,2,3}", "l": 2})),
+        ("select 1.5 + :x a, :x::numeric(10,3) b, :x::float8 c".into(), json!({"x": "2.25"})),
+        ("select coalesce(:nothing, 'none') a, :nothing is null b".into(), json!({"nothing": null})),
+        // defaults: used, replaced, and used for a parameter given without value
+        ("-- :n default 3\nselect :n::int + 1 a".into(), json!({})),
+        ("-- :n default 3\nselect :n::int + 1 a".into(), json!({"n": 10})),
+        ("-- :n default 3\nselect :n::int + 1 a".into(), json!({"n": null})),
+        ("-- :n default 3\nselect :n::int + 1 a, :other b".into(), json!({"other": "o", "unused": "u"})),
+        // the project's own queries
+        (file("columns_named.sql"), json!({})),
+        (file("columns_named.sql"), json!({"column": "simple"})),
+        (file("relations.sql"), json!({})),
+        ("select table_name, key, principal, hash ->> 'SHA3-512' h from record_index order by id".into(), json!({})),
+        ("select * from plead_transforming order by id".into(), json!({})),
+    ];
+    let steps: Vec<Json> = queries.iter().map(|(sql, parameters)| json!({"op": "query", "sql": sql, "parameters": parameters, "principal": "joe"})).collect();
+    let by_java = java(database, "plead", &json!(steps)).unwrap();
+    for ((sql, parameters), j) in queries.iter().zip(&by_java) {
+        let body = j["body"].as_str().unwrap_or_else(|| panic!("{sql}: the Java store answered {j}"));
+        let table = store.query_sql(sql, parameters.as_object().unwrap()).await.unwrap_or_else(|e| panic!("{sql}: {e}"));
+        assert_eq!(table.body(), body, "{sql} with {parameters}");
+    }
+    eprintln!("[provstore tests] plead: {} named queries, their answers equal in the two stores, character for character", queries.len());
+    // nothing was dropped by a value
+    assert!(common::count(&common::client(database).await, "record_index").await > 0);
+
+    // what the Java store does not answer, or answers with an error, and what the Rust store says
+    let refused: Vec<(&str, Json)> = vec![("select :n::int + 1 a, :m b", json!({"n": 1})), ("select array[1,2] a", json!({})), ("select nothing from nowhere", json!({}))];
+    let steps: Vec<Json> = refused.iter().map(|(sql, parameters)| json!({"op": "query", "sql": sql, "parameters": parameters, "principal": "joe"})).collect();
+    let by_java = java(database, "plead", &json!(steps)).unwrap();
+    for ((sql, parameters), j) in refused.iter().zip(&by_java) {
+        assert!(j.get("error").is_some(), "{sql}: {j}");
+        assert!(store.query_sql(sql, parameters.as_object().unwrap()).await.is_err(), "{sql}");
+    }
+}

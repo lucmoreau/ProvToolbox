@@ -59,6 +59,16 @@ impl Store {
         })
     }
 
+    /// See [`crate::Store::queries`].
+    pub fn queries(&self) -> Vec<String> {
+        self.store.queries()
+    }
+
+    /// See [`crate::Store::query`].
+    pub fn query(&self, name: &str, parameters: &serde_json::Map<String, serde_json::Value>) -> Result<crate::Table> {
+        self.runtime.block_on(self.store.query(name, parameters))
+    }
+
     /// See [`crate::Store::get`].
     pub fn get(&self, template: &str, id: i32, principal: &str) -> Result<Option<crate::Retrieved>> {
         self.runtime.block_on(self.store.get(template, id, principal))

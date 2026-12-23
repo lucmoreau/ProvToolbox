@@ -208,10 +208,16 @@ async fn a_unique_value_is_registered_once() {
     }
     assert_eq!(ids.len(), 1);
     assert_eq!(common::count(&client, "approval").await, 3);
-    // each registration has its row of record_index, with the hash of the one record
-    let rows = client.query("SELECT count(*), count(DISTINCT hash ->> 'SHA3-512'), count(hash) FROM record_index WHERE table_name = 'approval' GROUP BY key ORDER BY key", &[]).await.unwrap();
-    let counts: Vec<(i64, i64, i64)> = rows.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect();
-    assert_eq!(counts, [(2, 1, 2), (1, 1, 1), (20, 1, 20)]);
+    // registered by another principal: the same record, and that principal's own row of record_index, which lets them read it
+    let by_amy = store.record_json(&approval("17", "3"), &Submission::by("amy")).await.unwrap();
+    let amy_again = store.record_json(&approval("17", "3"), &Submission::by("amy").key("amy's")).await.unwrap();
+    assert_eq!((by_amy.id, &by_amy.hash, amy_again.id), (first.id, &first.hash, first.id));
+    // a record has one row of record_index for each principal who registered it, with the hash of the one record
+    let rows = client.query("SELECT count(*), count(DISTINCT principal), count(DISTINCT hash ->> 'SHA3-512'), count(hash) FROM record_index WHERE table_name = 'approval' GROUP BY key ORDER BY key", &[]).await.unwrap();
+    let counts: Vec<(i64, i64, i64, i64)> = rows.iter().map(|r| (r.get(0), r.get(1), r.get(2), r.get(3))).collect();
+    assert_eq!(counts, [(2, 2, 1, 2), (1, 1, 1, 1), (1, 1, 1, 1)]);
+    let kept: String = client.query_one("SELECT hash ->> 'SHA3-512' FROM record_index WHERE table_name = 'approval' AND key = $1 AND principal = 'joe'", &[&first.id]).await.unwrap().get(0);
+    assert_eq!(Some(kept), first.hash);
     // the relations of a record are written once, however many times its value is registered: one row for each of the three records
     assert_eq!(common::count(&client, "__prov_usage").await, 3);
     let copies: i64 = client.query_one("SELECT count(*) FROM __prov_usage WHERE template_id = $1", &[&first.id]).await.unwrap().get(0);

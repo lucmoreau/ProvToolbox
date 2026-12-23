@@ -371,7 +371,14 @@ public class TemplateLogic {
         logger.debug("postProcessing " + id + " " + templateFullyQualifiedName);
 
         String principal=principalManager.getPrincipal();
+        // a unique value registered again is the record of its first registration (T73): one row of record_index for each
+        // principal, its relations written once, and its hash that of the one record
+        boolean registeredAgain = templateQuery.registeredAgain(shortNames.get(templateFullyQualifiedName), id, principal);
         List<Object[]> records = templateQuery.query(templateFullyQualifiedName, id, false, principal);
+        if (records.size() > 1 && !templateQuery.isComposite(templateFullyQualifiedName)) {
+            // a record that is not a composite, read once for each row of record_index that lets this principal read it
+            records = records.subList(0, 1);
+        }
 
         logger.debug("PROV_API " + provAPI);
         logger.debug("records " + records.size() + " " + records.stream().map(Arrays::toString).collect(Collectors.joining(",")));
@@ -382,7 +389,9 @@ public class TemplateLogic {
             } else {
                 Object[] record = records.get(0);
                 hash = templateQuery.computeHash(templateFullyQualifiedName, id, record);
-                templateQuery.getRelationMapping().mapGraphToRelations(templateFullyQualifiedName,id,record);
+                if (!registeredAgain) {
+                    templateQuery.getRelationMapping().mapGraphToRelations(templateFullyQualifiedName,id,record);
+                }
             }
             String location = location(templateFullyQualifiedName, id);
             String signature = (receiptSigner == null) ? null

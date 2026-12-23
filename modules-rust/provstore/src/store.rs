@@ -440,17 +440,27 @@ impl Inner {
                 let values = self.read_simple(connection, simple, id).await?.ok_or_else(|| Error::Catalogue(format!("{template}: the record {id} just inserted is not in its table")))?;
                 let hashed = line::hash_simple(id, &line::line(template, simple, &values).map_err(unsupported)?);
                 // A unique value that is registered again is answered with the record of its first registration: its relations are
-                // there already, and are not written again. The record's other rows of record_index tell: this statement sees those
-                // of the registrations that ended before it, and a registration made at the same time ended before the insert
-                // function answered this one.
-                let registered = simple.variables.iter().any(|v| v.unique && v.stored) && {
-                    let earlier: i64 = connection.query("SELECT count(*) FROM record_index WHERE key = $1 AND table_name = $2 AND id <> $3", &[&id, &simple.name, &index]).await?[0].get(0);
-                    earlier > 0
+                // there already, and are not written again; and it has one row of record_index for each principal who registered
+                // it, so the row just made is removed if this principal had one. The record's other rows tell: this statement sees
+                // those of the registrations that ended before it, and a registration made at the same time ended before the
+                // insert function answered this one.
+                let (registered, has_row) = if simple.variables.iter().any(|v| v.unique && v.stored) {
+                    let earlier = connection
+                        .query("SELECT count(*), count(*) FILTER (WHERE principal = $4::text) FROM record_index WHERE key = $1 AND table_name = $2 AND id <> $3", &[&id, &simple.name, &index, principal])
+                        .await?;
+                    let (all, own): (i64, i64) = (earlier[0].get(0), earlier[0].get(1));
+                    (all > 0, own > 0)
+                } else {
+                    (false, false)
                 };
                 if !registered {
                     relations::write(connection, template, simple, &[(id, &values)]).await?;
                 }
-                self.keep_hash(connection, index, &hashed).await?;
+                if has_row {
+                    connection.execute("DELETE FROM record_index WHERE id = $1", &[&index]).await?;
+                } else {
+                    self.keep_hash(connection, index, &hashed).await?;
+                }
                 Ok(Recorded { outputs: answer(template, simple, id, &values)?, id, hash: Some(hashed.hash), replayed: false, differs: false })
             }
             Prepared::Composite { template, composite, element, elements } => {
@@ -574,7 +584,7 @@ impl Inner {
     }
 
     /// Keeps the hash of a record in the row of `record_index` that this submission made, and in no other: a unique value that is
-    /// registered again has a row for each registration, and two submissions that wrote each other's rows would wait for each other.
+    /// registered by several principals has a row for each, and two submissions that wrote each other's rows would wait for each other.
     async fn keep_hash(&self, connection: &mut Pooled, index: i32, hashed: &Hashed) -> Result<()> {
         let updated = connection.execute("UPDATE record_index SET hash = $1::text::jsonb WHERE id = $2", &[&hashed.record().to_string(), &index]).await?;
         if updated != 1 {

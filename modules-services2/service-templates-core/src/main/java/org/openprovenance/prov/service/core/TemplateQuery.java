@@ -3052,6 +3052,36 @@ public class TemplateQuery {
     /** The column of the signed receipts, added to the table of an existing store, whatever the version of its catalogue. */
     static final String ADD_SIGNATURE_COLUMN = "ALTER TABLE record_index ADD COLUMN IF NOT EXISTS signature TEXT";
 
+    /**
+     * For a template with a {@code @unique} variable, whose insert function answers a value already registered with the record
+     * of its first registration (T73): says whether the record had been registered before this submission, and leaves one row
+     * of {@code record_index} for each principal who registered it. The submission has just added its row; it is removed if
+     * the principal had one already (a row that carries a grant is kept). For any other template, false, and no statement.
+     */
+    public boolean registeredAgain(String shortName, int id, String principal) {
+        Set<String> unique = (uniqueMap == null) ? null : uniqueMap.get(shortName);
+        if (unique == null || unique.isEmpty()) return false;
+        int[] rows = querier.do_query(new int[1],
+                null,
+                (sb, data) -> sb.append("SELECT count(*) FROM record_index WHERE key=").append(id)
+                        .append(" AND table_name='").append(shortName).append("'"),
+                (rs, data) -> {
+                    while (rs.next()) {
+                        data[0] = rs.getInt(1);
+                    }
+                });
+        if (rows[0] <= 1) return false;
+        querier.do_statements(null,
+                null,
+                (sb, data) -> sb.append("DELETE FROM record_index a USING record_index b")
+                        .append(" WHERE a.key=").append(id)
+                        .append(" AND a.table_name='").append(shortName).append("'")
+                        .append(" AND a.principal=").append(sqlText(principal))
+                        .append(" AND b.key=a.key AND b.table_name=a.table_name AND b.principal=a.principal AND b.id<a.id")
+                        .append(" AND NOT EXISTS (SELECT 1 FROM access_control ac WHERE ac.record=a.id)"));
+        return true;
+    }
+
     /** Keeps the hash of a record and, unless {@code signature} is null, its signed receipt. */
     public void updateHash(String shortName, int id, Map<String,String> hash, String signature, String principal) {
         querier.do_statements(null,
@@ -3509,7 +3539,7 @@ public class TemplateQuery {
         }
     }
 
-    private boolean isComposite(String template) {
+    public boolean isComposite(String template) {
         return compositeLinker.containsKey(template);
     }
 

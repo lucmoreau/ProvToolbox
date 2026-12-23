@@ -147,15 +147,15 @@ A JSON object; each value can be given, or replaced, by a variable of the enviro
 | `listen` | `127.0.0.1:7071` | |
 | `connections` | 8 | connections to PostgreSQL |
 | `queries` | none | directories of named queries |
-
-A named query is run in a transaction that is read only, and rolled back: a query file cannot change the store. A query that
-makes temporary tables (PostgreSQL takes that for a write) says so by a line of its own, `-- @temporary-tables`; it is then run
-in a transaction that may write, rolled back all the same. A query that writes without that line is refused (501).
 | `readers` | none | principals who read every record |
 | `principal_header` | none | see *Who asks* |
 | `max_body` | 16777216 | the largest body of a request, in bytes |
 | `public_url` | empty | what the `Location` of an answer starts with |
 | `all_or_nothing` | false | the records of one request all recorded, or none; by default each is recorded or not on its own, as by the Java service |
+
+A named query is run in a transaction that is read only, and rolled back: a query file cannot change the store. A query that
+makes temporary tables (PostgreSQL takes that for a write) says so by a line of its own, `-- @temporary-tables`; it is then run
+in a transaction that may write, rolled back all the same. A query that writes without that line is refused (501).
 
 The server ends in order at `SIGTERM` or `SIGINT`: it takes no new connection and lets the requests under way end. It logs, on
 its standard error, one line a request (the endpoint, the template and identifier, the status, the time), and no value of a record.

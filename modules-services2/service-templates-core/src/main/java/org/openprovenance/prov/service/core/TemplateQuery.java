@@ -3011,7 +3011,14 @@ public class TemplateQuery {
         return selectedVizKinds;
     }
 
-    final DigestUtils sha512 = new DigestUtils(DigestUtils.getSha3_512Digest());
+    /**
+     * The SHA3-512 of a record's line, in hexadecimal. A digest of its own for each call: a {@code MessageDigest} holds
+     * the state of one computation, and one shared by the request threads gave two records submitted at the same moment
+     * a hash that was neither's, or failed inside the digest.
+     */
+    static String sha3_512Hex(String line) {
+        return DigestUtils.sha3_512Hex(line);
+    }
 
     public Map<String, String> computeHash(String template, int id, Object[] record) {
 
@@ -3021,7 +3028,7 @@ public class TemplateQuery {
         }
 
         String csv = RecordCsv.hashed(id, line);
-        String hash2=sha512.digestAsHex(csv);
+        String hash2=sha3_512Hex(csv);
         Map<String,String> map=new LinkedHashMap<>();
         map.put(SHA_3_512, hash2);
         map.put("csv", csv);
@@ -3031,7 +3038,7 @@ public class TemplateQuery {
     /** Whether {@code hash} is that of the record's line as ProvToolbox wrote it before 2.6.1, by the catalogue's converter alone (T60). */
     public boolean isUnescapedHash(int id, Object[] record, String hash) {
         Function<Object[], String> converter = templateDispatcher.getCsvConverter().get((String) record[0]);
-        return converter != null && sha512.digestAsHex(id + "," + converter.apply(record)).equals(hash);
+        return converter != null && sha3_512Hex(id + "," + converter.apply(record)).equals(hash);
     }
 
     public Map<String, String> computeHash(String templateFullyQualifiedName, int id, List<Object[]> records) {
@@ -3041,7 +3048,7 @@ public class TemplateQuery {
         }
 
         String csv = RecordCsv.hashed(id, templateFullyQualifiedName, lines);
-        String hash2=sha512.digestAsHex(csv);
+        String hash2=sha3_512Hex(csv);
         Map<String,String> map=new LinkedHashMap<>();
         map.put(SHA_3_512, hash2);
         map.put("csv", csv);

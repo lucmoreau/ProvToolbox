@@ -61,6 +61,8 @@ pub struct Bearer {
     principal_claim: String,
     leeway: u64,
     refresh: Duration,
+    /// How long keys are kept when they cannot be fetched again.
+    pub max_age: Duration,
     /// The least time between two fetches of the keys, so that tokens of an unknown key cannot make the server ask the issuer
     /// at each request.
     pub retry: Duration,
@@ -218,7 +220,9 @@ impl Bearer {
             roles_claim: config.bearer_roles_claim.clone(),
             principal_claim: config.bearer_principal_claim.clone(),
             leeway: config.bearer_leeway,
-            refresh: Duration::from_secs(config.bearer_keys_refresh),
+            // (keys that are too old to be kept are old enough to be fetched again)
+            refresh: Duration::from_secs(config.bearer_keys_refresh.min(config.bearer_keys_max_age)),
+            max_age: Duration::from_secs(config.bearer_keys_max_age),
             retry: Duration::from_secs(60),
             source,
             keys: Mutex::new(keys),
@@ -237,6 +241,7 @@ impl Bearer {
     }
 
     /// The keys to check a token with; fetched if there are none yet, if they are old, or if none has the token's identifier.
+    /// Keys that could not be fetched again are kept until they are too old.
     async fn keys(&self, kid: Option<&str>) -> Result<Vec<Key>, Refusal> {
         if let Source::File = self.source {
             return Ok(self.keys.lock().unwrap().set.clone());
@@ -259,14 +264,17 @@ impl Bearer {
                         keys.set = set;
                         keys.fetched = keys.tried;
                     }
-                    // the keys fetched before, if any, are kept
+                    // the keys fetched before, if any, are kept, for a time
                     Err(message) => log::warn!("the keys of the issuer could not be fetched: {message}"),
                 }
             }
         }
         let keys = self.keys.lock().unwrap();
-        if keys.fetched.is_none() {
-            return Err(Refusal::Unavailable("the keys to check a token with could not be fetched from the issuer".into()));
+        match keys.fetched {
+            None => return Err(Refusal::Unavailable("the keys to check a token with could not be fetched from the issuer".into())),
+            // a key that the issuer withdrew is not trusted for as long as the issuer cannot be reached
+            Some(at) if at.elapsed() > self.max_age => return Err(Refusal::Unavailable("the keys to check a token with are too old, and could not be fetched again from the issuer".into())),
+            Some(_) => {}
         }
         Ok(keys.set.clone())
     }

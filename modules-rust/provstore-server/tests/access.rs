@@ -295,6 +295,18 @@ async fn the_keys_of_the_issuer_are_fetched_and_fetched_again() {
     assert_eq!(issuer.asked("/keys"), 4);
     assert_eq!(checked(&bearer, &by_second).await.unwrap(), "ann");
 
+    // keys that could not be fetched again are kept for a time, and no longer
+    let mut ageing = Bearer::new(&configuration(json!({"bearer_keys": format!("{address}/ageing"), "bearer_keys_refresh": 0}))).unwrap().unwrap();
+    (ageing.retry, ageing.max_age) = (Duration::from_millis(0), Duration::from_millis(400));
+    issuer.serve("/ageing", Some(json!({"keys": [first.jwk("a")]})));
+    assert_eq!(checked(&ageing, &by_first).await.unwrap(), "joe");
+    issuer.serve("/ageing", None);
+    assert_eq!(checked(&ageing, &by_first).await.unwrap(), "joe");
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    assert_eq!(checked(&ageing, &by_first).await, Err(Refusal::Unavailable("the keys to check a token with are too old, and could not be fetched again from the issuer".into())));
+    issuer.serve("/ageing", Some(json!({"keys": [first.jwk("a")]})));
+    assert_eq!(checked(&ageing, &by_first).await.unwrap(), "joe");
+
     // keys that are old are fetched again, whatever the token
     let mut renewing = Bearer::new(&configuration(json!({"bearer_keys": format!("{address}/renewed"), "bearer_keys_refresh": 0}))).unwrap().unwrap();
     renewing.retry = Duration::from_millis(0);
@@ -357,13 +369,14 @@ async fn the_paths_are_under_the_prefix_that_the_configuration_names_() {
     let (fqn, simple) = catalogue.templates.iter().find_map(|(fqn, t)| if let Template::Simple(s) = t { Some((fqn.clone(), s)) } else { None }).unwrap();
     let headers = [("Content-Type", TEMPLATE_JSON), ("Accept", TEMPLATE_JSON)];
     // (written with a slash at its end, which is not part of it)
-    let mut running = support::start(config.clone(), &catalogue, configuration(json!({"path_prefix": "/x/provapi/", "public_url": "https://store.example/x/provapi"}))).await;
+    let mut running = support::start(config.clone(), &catalogue, configuration(json!({"path_prefix": "/x/provapi/", "public_url": "https://store.example"}))).await;
     let address = running.address.clone();
 
     let answer = call(&address, "POST", "/x/provapi/statements", &headers, &bean(&fqn, simple, 1, false).to_string()).await;
     assert_eq!(answer.status, 200, "{}", answer.body);
     let id = answer.json()[0]["ID"].as_i64().unwrap();
-    // the address of the record is what the configuration says it starts with, and the path as without a prefix
+    // the address of the record is where the record is read: what the configuration says it starts with, the prefix, the path
+    assert_eq!(call(&address, "GET", &format!("/x/provapi/template/{fqn}/{id}.csv"), &[], "").await.status, 200);
     assert_eq!(answer.header("Location"), Some(format!("https://store.example/x/provapi/template/{fqn}/{id}").as_str()));
     for path in [format!("/template/{fqn}/{id}.csv"), format!("/hash/template/{fqn}/{id}"), format!("/rehash/template/{fqn}/{id}"), format!("/record/{fqn}/{id}"), "/query/list-of-queries".to_string(), format!("/mentioning/activity/{id}?limit=3")] {
         let under = call(&address, "GET", &format!("/x/provapi{path}"), &[], "").await;

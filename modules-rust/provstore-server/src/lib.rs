@@ -47,6 +47,9 @@ fn default_leeway() -> u64 {
 fn default_keys_refresh() -> u64 {
     3600
 }
+fn default_keys_max_age() -> u64 {
+    24 * 3600
+}
 
 /// The configuration: a JSON file, of which each value can be replaced by a variable of the environment, `PROVSTORE_` and the
 /// name in capitals (a list as its items separated by `:`).
@@ -81,7 +84,8 @@ pub struct Config {
     #[serde(default)]
     pub all_or_nothing: bool,
     /// What every path of the server starts with (`/x/provapi`): the paths are then served under it, and nowhere else, but
-    /// `/health`, which is answered at the root too. Empty: the paths are at the root.
+    /// `/health`, which is answered at the root too; the `Location` of an answer has it after `public_url`. Empty: the paths
+    /// are at the root.
     #[serde(default)]
     pub path_prefix: String,
     /// The issuer of the bearer tokens: the `iss` that a token must have. Named without `bearer_keys`, the keys are those the
@@ -114,6 +118,10 @@ pub struct Config {
     /// The seconds after which keys that were fetched are fetched again.
     #[serde(default = "default_keys_refresh")]
     pub bearer_keys_refresh: u64,
+    /// The seconds for which keys that were fetched are kept when they cannot be fetched again; after that, no token is
+    /// checked until the issuer answers.
+    #[serde(default = "default_keys_max_age")]
+    pub bearer_keys_max_age: u64,
 }
 
 impl Config {
@@ -122,7 +130,7 @@ impl Config {
         let mut json: Map<String, Json> = if text.trim().is_empty() { Map::new() } else { serde_json::from_str(text).map_err(|e| format!("the configuration is not a JSON object: {e}"))? };
         for (name, kind) in [
             ("database", 's'), ("descriptor", 's'), ("listen", 's'), ("connections", 'n'), ("queries", 'l'), ("readers", 'l'), ("principal_header", 's'), ("max_body", 'n'), ("public_url", 's'), ("all_or_nothing", 'b'), ("path_prefix", 's'),
-            ("bearer_issuer", 's'), ("bearer_keys", 's'), ("bearer_audience", 'c'), ("bearer_clients", 'c'), ("bearer_role", 's'), ("bearer_roles_claim", 's'), ("bearer_principal_claim", 's'), ("bearer_leeway", 'n'), ("bearer_keys_refresh", 'n'),
+            ("bearer_issuer", 's'), ("bearer_keys", 's'), ("bearer_audience", 'c'), ("bearer_clients", 'c'), ("bearer_role", 's'), ("bearer_roles_claim", 's'), ("bearer_principal_claim", 's'), ("bearer_leeway", 'n'), ("bearer_keys_refresh", 'n'), ("bearer_keys_max_age", 'n'),
         ] {
             if let Some(value) = environment(&format!("PROVSTORE_{}", name.to_uppercase())) {
                 let value = match kind {
@@ -437,7 +445,7 @@ impl Server {
         let mut response = Response::new(200, TEMPLATE_JSON, body.to_string().into_bytes());
         // the receipts: where the last record is, and, if asked, the hash of each
         if let (Some(last), Some(template)) = (recorded.last(), beans.last().and_then(|b| b.get("isA")).and_then(Json::as_str)) {
-            response = response.header("Location", &format!("{}/template/{template}/{}", self.config.public_url, last.id));
+            response = response.header("Location", &format!("{}{}/template/{template}/{}", self.config.public_url, self.config.path_prefix, last.id));
         }
         if request.header("accept-prov-hash").is_some() {
             let hashes: Vec<String> = recorded.iter().filter_map(|r| r.hash.as_ref()).map(|h| base64(json!({"SHA3-512": h}).to_string().as_bytes())).collect();
@@ -607,7 +615,7 @@ mod tests {
         // nothing said: no prefix, no check, and the defaults of a check
         let plain = read("").unwrap();
         assert_eq!((plain.path_prefix.as_str(), &plain.bearer_issuer, &plain.bearer_keys), ("", &None, &None));
-        assert_eq!((plain.bearer_roles_claim.as_str(), plain.bearer_principal_claim.as_str(), plain.bearer_leeway, plain.bearer_keys_refresh), ("realm_access.roles", "preferred_username", 30, 3600));
+        assert_eq!((plain.bearer_roles_claim.as_str(), plain.bearer_principal_claim.as_str(), plain.bearer_leeway, plain.bearer_keys_refresh, plain.bearer_keys_max_age), ("realm_access.roles", "preferred_username", 30, 3600, 86400));
         for (written, kept) in [("/x/provapi", "/x/provapi"), ("/x/provapi/", "/x/provapi"), (" /x ", "/x"), ("/", ""), ("", "")] {
             assert_eq!(read(&format!(r#", "path_prefix": "{written}""#)).unwrap().path_prefix, kept, "{written}");
         }

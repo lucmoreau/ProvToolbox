@@ -607,8 +607,7 @@ guide; here, what was decided in building, for Luc to confirm (Q26, Q27).
 
 *The prefix.* `path_prefix` (`PROVSTORE_PATH_PREFIX`), as `/x/provapi`: every path is served under it and answered 404 outside
 it. `GET /health` is answered under the prefix and at the root too, since what watches a server is seldom told a prefix. The
-`Location` of a submission is unchanged: `public_url`, then the path without prefix; `public_url` is given the prefix by who
-configures the server. The log names the endpoint without the prefix.
+`Location` of a submission is `public_url`, the prefix, then the path: where the record is read. The log names the endpoint without the prefix.
 
 *The token.* On when `bearer_issuer` or `bearer_keys` is named; `principal_header` is then refused in the configuration, so
 that there is one source of the principal, and a header that a client sends is never believed beside a token.
@@ -624,6 +623,7 @@ that there is one source of the principal, and a header that a client sends is n
 | `bearer_principal_claim` | `preferred_username` | the Java service's (`TemplateService`) |
 | `bearer_leeway` | 30 | seconds, on `exp` and `nbf` |
 | `bearer_keys_refresh` | 3600 | seconds |
+| `bearer_keys_max_age` | 86400 | seconds for which keys are kept when they cannot be fetched again |
 
 - Signatures: RS256/384/512, PS256/384/512 (keys of 2048 bits at least), ES256, ES384, EdDSA (Ed25519). `none` and the `HS`
   algorithms are refused before any key is looked at. A key of the set is used for the algorithm of its type only, for `alg` if
@@ -632,10 +632,11 @@ that there is one source of the principal, and a header that a client sends is n
 - Keys by address: fetched at the first token, not at start (the server starts whether or not the issuer answers); again when
   older than `bearer_keys_refresh`, and when a token names a key that is not in the set; never more often than once a minute,
   one fetch at a time; five seconds for the issuer to answer, one megabyte at most, no redirection followed. A fetch that fails
-  keeps the keys fetched before, without limit of age.
+  keeps the keys fetched before for `bearer_keys_max_age`; after that no token is checked (503) until a fetch succeeds, so that
+  a key the issuer withdrew is not trusted for as long as the issuer cannot be reached.
 - Refusals: 401 `{"error":"unauthorized"}` with `WWW-Authenticate: Bearer` (`error="invalid_token"` when a token was sent);
   403 `{"error":"forbidden"}` for a valid token whose client or role is not let in; 503 `{"error":"keys unavailable"}` when
-  no key was ever fetched. The message says which check failed, never anything of the token. A refusal is logged without the
+  no key was ever fetched, or those fetched are too old. The message says which check failed, never anything of the token. A refusal is logged without the
   token or its claims.
 - Open without a token: `GET /health`. A path outside the prefix is 404 with or without a token; an unknown path under it asks
   for a token first.
@@ -646,7 +647,7 @@ that there is one source of the principal, and a header that a client sends is n
 *Tested* (`provstore-server/tests/access.rs`, tokens signed by the test with keys of its own, the issuer a listener of the
 test): each kind of key; tokens forged, unsigned, of another algorithm, of another key, expired, not yet valid, of another
 issuer, audience, client, without the role, without principal; keys fetched, fetched again when the issuer changes its key,
-kept when it goes away, eight requests together making one fetch; the issuer's discovery, and an issuer that says it is
+kept for a time when it goes away and no longer, eight requests together making one fetch; the issuer's discovery, and an issuer that says it is
 another; over HTTP, a record made by the token's principal and not read by another's, the refusals with their status, headers
 and body, and nothing recorded by a refused request; the prefix on every endpoint. *Not tested*: an issuer over HTTPS; a real
 issuer's tokens (Keycloak or other); the image of the Dockerfile, not built since these dependencies were added; a browser
@@ -820,5 +821,5 @@ Each has a recommendation, which the board assumes.
 | **Q23** | (added 2026-12-23, RS9) **Access, in the Java service's traversals.** `recursiveTraversal` and `sliceTraversal` join `record_index` and `access_control` and then add the condition of access with `andAccessControl`, which lands in the `ON` clause of the last `LEFT JOIN`, where it removes no row. Measured: a stranger is answered the same connections as a reader (1,028 and 1,393 over the test's questions, for each of four principals). The connections carry identifiers, templates, properties and semantic types, not values; what the service then draws from them was not examined. The Rust store answers a connection only if the principal may see both its records. Recommended: the same in the Java service (the condition in a `WHERE`, on both ends); Luc to decide. |
 | **Q24** | (added 2026-12-23, RS10) The CSV that the Java service answers to a search (`POST /templates/records`) begins with an empty line: its printer is given a header of no column, and writes it. The Rust server writes the same line, for a client that skips it. **Recommendation**: remove it in the Java service when its clients allow, and then in the Rust server. |
 | **Q25** | (added 2026-12-23) **A defect of the Java service, found by reading, not by running.** A unique value registered again without a submission key has one more row of `record_index`. `TemplateLogic.submitPostProcessing` then reads the record by a query that joins `record_index`, which returns the record once for each of those rows; more than one row is taken to be a composite. So (i) the hash kept is that of a composite of the repeated lines, different at each registration, and not the hash of the record; `updateHash` writes it in every row of the record; (ii) the relations are not written again, which is right, but by this accident. The Rust store had been made to write the relations at each registration, believing that the Java store did (Q20 b): each registration added a copy. It now writes them once, and keeps the hash of the record in the row of each registration, as before. The two stores then have the same relations, and differ in the hash kept for such a record: the Rust store's is the one that `/rehash` computes. | **Correct the Java service**: hash the record once, whatever the number of its rows in `record_index`, and say on purpose that relations are written at the first registration only. To decide with it: whether a registration that changes nothing needs a row of `record_index` at all. | Leave it: a client that gives a submission key to its registrations meets neither effect. **Ruled 2026-12-23: one row of `record_index` for each distinct principal, in both stores.** Done in the Rust store and in the Java service (T73 of `TODO.md`, which says what is not yet tested in the service). |
-| **Q26** | (added 2026-12-24, §8.3) Four choices in the bearer check. (a) A valid token whose client or role is not let in is answered **403**, not 401, so that a client can tell "log in again" from "this account may not". (b) When the issuer's keys were never fetched, a request with a token is answered **503**; when a later fetch fails, the keys fetched before are kept **without limit of age**. (c) The principal is `preferred_username` by default, as in the Java service; the roles are read in `realm_access.roles` by default, which is where Keycloak puts them. (d) `principal_header` and the bearer settings together are refused at start. | As built. **(a) ruled 2026-12-24: 403.** (b), (c), (d) not ruled. | (a) 401 for all. (b) A limit of age after which the kept keys are dropped (503). (c) Other defaults (`sub`; `roles`). |
-| **Q27** | (added 2026-12-24, §8.3) Two choices in the prefix. (a) `GET /health` is answered at the root as well as under the prefix, and without a token. (b) `Location` does not take the prefix by itself: `public_url` carries it. | As built. | (a) Health under the prefix only. (b) `Location` = `public_url` + prefix + path. |
+| **Q26** | (added 2026-12-24, §8.3) Four choices in the bearer check. (a) A valid token whose client or role is not let in is answered **403**, not 401, so that a client can tell "log in again" from "this account may not". (b) When the issuer's keys were never fetched, a request with a token is answered **503**; when a later fetch fails, the keys fetched before are kept **without limit of age**. (c) The principal is `preferred_username` by default, as in the Java service; the roles are read in `realm_access.roles` by default, which is where Keycloak puts them. (d) `principal_header` and the bearer settings together are refused at start. | As built. **Ruled 2026-12-24**: (a) 403; (b) 503, and kept keys are dropped after `bearer_keys_max_age`, a day by default (built after the ruling: they were kept without limit); (c) and (d) as built. | (a) 401 for all. (b) A limit of age after which the kept keys are dropped (503). (c) Other defaults (`sub`; `roles`). |
+| **Q27** | (added 2026-12-24, §8.3) Two choices in the prefix. (a) `GET /health` is answered at the root as well as under the prefix, and without a token. (b) `Location` did not take the prefix by itself: `public_url` carried it. | **Ruled 2026-12-24**: (a) as built; (b) `Location` = `public_url` + prefix + path (built after the ruling). | (a) Health under the prefix only. (b) `Location` = `public_url` + prefix + path. |

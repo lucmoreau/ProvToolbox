@@ -146,7 +146,8 @@ needs to stand in front of the server for this.
   `<issuer>/.well-known/openid-configuration` for its `jwks_uri`. With `bearer_keys`, a file (a JWKS, or one JWK), read when
   the server starts, or the address of a JWKS. Keys that are fetched are fetched again after `bearer_keys_refresh` seconds,
   and when a token names a key that the server does not have, at most once a minute. If the issuer does not answer, the keys
-  fetched before are kept; if none was ever fetched, a request with a token is answered 503.
+  fetched before are kept for `bearer_keys_max_age` seconds, a day by default; after that, or if none was ever fetched, a
+  request with a token is answered 503 until the issuer answers.
 - *What is checked.* The signature (RSA, ECDSA P-256 and P-384, Ed25519; never a shared secret, never an unsigned token); the
   expiry, which a token must have, and `nbf` if it has one, within `bearer_leeway` seconds; `iss`, if `bearer_issuer` is named;
   `aud`, if `bearer_audience` is; `azp` (or `client_id`), if `bearer_clients` is; the role, if `bearer_role` is, in the claim
@@ -168,8 +169,8 @@ then be reachable by the proxy only, and the proxy must remove the header from w
 With `"path_prefix": "/x/provapi"`, every path of the server is under that prefix, `/x/provapi/statements`,
 `/x/provapi/query/…`, and is answered nowhere else (404): for clients that call the Java service under such a path, with
 nothing in front of the server to rewrite it. `GET /health` is answered under the prefix and at the root too, for what watches
-the server without knowing the prefix. The `Location` of an answer starts with `public_url`, as without a prefix: give
-`public_url` the prefix if a client is to follow it.
+the server without knowing the prefix. The `Location` of an answer is `public_url`, the prefix, and the path of the record:
+`public_url` is given without the prefix.
 
 ## Configuration
 
@@ -198,6 +199,7 @@ A JSON object; each value can be given, or replaced, by a variable of the enviro
 | `bearer_principal_claim` | `preferred_username` | the claim that gives the principal |
 | `bearer_leeway` | 30 | seconds by which the issuer's clock and the server's may differ |
 | `bearer_keys_refresh` | 3600 | seconds after which fetched keys are fetched again |
+| `bearer_keys_max_age` | 86400 | seconds for which fetched keys are kept when they cannot be fetched again |
 
 In the environment, `PROVSTORE_BEARER_AUDIENCE` and `PROVSTORE_BEARER_CLIENTS` are lists separated by commas (an audience is
 often an address, which has a colon).

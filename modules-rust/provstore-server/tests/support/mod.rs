@@ -62,7 +62,12 @@ pub async fn start(store: StoreConfig, catalogue: &Catalogue, config: Config) ->
     let store = Store::connect(store.readers(config.readers.clone()), catalogue.clone()).await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap().to_string();
-    let server = Arc::new(Server { store, config });
+    let mut server = Server::new(store, config).unwrap();
+    if let Some(bearer) = &mut server.bearer {
+        // (a test does not wait a minute for keys to be asked again)
+        bearer.retry = std::time::Duration::from_millis(50);
+    }
+    let server = Arc::new(server);
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let task = tokio::spawn(serve(server.clone(), listener, async move {
         let _ = stopped.await;

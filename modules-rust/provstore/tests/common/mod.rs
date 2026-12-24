@@ -150,7 +150,7 @@ pub struct Generated {
     pub descriptor: String,
 }
 
-/// A catalogue of `prov-template-library`: plead, ptm, pg, datatypes.
+/// A catalogue of `prov-template-library`: plead, ptm, pg, datatypes, registry.
 pub fn library(name: &str) -> Option<Generated> {
     generated(&repository().join("modules-template/prov-template-library/target/template_library/template_library_cli/src/main/resources"), &format!("prov-template-library-{name}"))
 }

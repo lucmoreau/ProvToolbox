@@ -44,6 +44,8 @@ public class CatalogueDescriptorTest extends TestCase {
         }
     }
     public void testDatatypes() throws Exception { compare("datatypes", 3, 1); }
+    /** T73: the test catalogue with a unique variable. */
+    public void testRegistry() throws Exception { compare("registry", 1, 0); }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     void compare(String catalogue, int simples, int composites) throws Exception {
@@ -98,7 +100,7 @@ public class CatalogueDescriptorTest extends TestCase {
             assertEquals(fqn + ": outputs", Arrays.asList(outputs.get(fqn)), outs);
             assertEquals(fqn + ": tables", Arrays.asList(foreignTables.get(fqn)), tables);
             assertEquals(fqn + ": semantic type", semanticType.get(fqn), t.get("semantic_type").isNull() ? null : t.get("semantic_type").asText());
-            assertEquals(fqn + ": unique", uniqueMap.has(t.get("name").asText()) ? new TreeSet<>(om.convertValue(uniqueMap.get(t.get("name").asText()), List.class)) : new TreeSet<>(), unique);
+            assertEquals(fqn + ": unique", uniqueMap.has(fqn) ? new TreeSet<>(om.convertValue(uniqueMap.get(fqn), List.class)) : new TreeSet<>(), unique);   // (by the template's full name)
             assertEquals(fqn + ": tables of the inputs", ioMap.get("input").has(fqn) ? new TreeMap<>(om.convertValue(ioMap.get("input").get(fqn), Map.class)) : new TreeMap<>(), tableOfInput);
             assertEquals(fqn + ": tables of the outputs", ioMap.get("output").has(fqn) ? new TreeMap<>(om.convertValue(ioMap.get("output").get(fqn), Map.class)) : new TreeMap<>(), tableOfOutput);
 

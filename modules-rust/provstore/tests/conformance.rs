@@ -87,6 +87,89 @@ async fn the_same_submissions_make_equal_answers_and_equal_tables() {
     }
 }
 
+/// A value of a unique variable registered again (T73): by the principal who registered it, by another, with a key and without, and
+/// in a request of several records. The two stores answer alike and hold the same rows: one record, its relations once, and one
+/// row of record_index for each principal who registered it, with the hash of the one record.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_unique_value_registered_again_makes_the_same_rows_in_both_stores() {
+    const REGISTERING: &str = "org.openprovenance.prov.template.library.registry.RgRegistering";
+    let Some((config, catalogue)) = common::installed("rust_registry", common::library("registry")) else { return };
+    let Some((_, _)) = common::installed("java_registry", common::library("registry")) else { return };
+    let own = table_names("rust_registry").await;
+    let registering = |item: i64, registrar: i64, label: &str| json!({"isA": REGISTERING, "item": item, "registrar": registrar, "label": label});
+    let submit = |principal: &str, key: Option<&str>, body: Vec<Json>| json!({"op": "submit", "principal": principal, "key": key, "body": body});
+    let steps = json!([
+        submit("joe", None, vec![registering(17, 1, "first")]),
+        // again by the same principal, with other values: the first registration stands
+        submit("joe", None, vec![registering(17, 2, "again")]),
+        submit("joe", Some("joe's"), vec![registering(17, 3, "with a key")]),
+        submit("joe", Some("joe's"), vec![registering(17, 3, "with a key")]),
+        // by another principal: the same record, which they may now read
+        submit("amy", None, vec![registering(17, 4, "by another")]),
+        submit("amy", Some("amy's"), vec![registering(17, 4, "by another, with a key")]),
+        submit("amy", None, vec![registering(17, 5, "by another, again")]),
+        // another item, by each
+        submit("joe", None, vec![registering(18, 1, "second")]),
+        submit("amy", None, vec![registering(18, 1, "second, by another")]),
+        // several records in a request: a new item twice, and the first item
+        submit("joe", None, vec![registering(19, 1, "third"), registering(19, 2, "third, again"), registering(17, 6, "first, in a request")]),
+    ]);
+    let Some(by_java) = java("java_registry", "registry", &steps) else { return };
+    let store = Store::connect(config, catalogue).await.unwrap();
+    let by_rust = rust(&store, &steps).await;
+
+    for (k, (j, r)) in by_java.iter().zip(&by_rust).enumerate() {
+        assert_eq!(comparable(j.clone()), comparable(r.clone()), "step {k}: {}\n the Java store: {j}\n the Rust store: {r}", steps[k]);
+    }
+    // each registration of the item 17 is answered with the first record, and its hash
+    for answers in [&by_java, &by_rust] {
+        let (first, hash) = (&answers[0]["ok"][0], &answers[0]["hashes"][0]);
+        for k in 1..7 {
+            assert_eq!((&answers[k]["ok"][0], &answers[k]["hashes"][0]), (first, hash), "step {k}");
+        }
+        assert_eq!((&answers[9]["ok"][2], &answers[9]["hashes"][2]), (first, hash));
+        assert_eq!(answers[9]["ok"][0], answers[9]["ok"][1]);
+        assert_ne!(answers[7]["ok"][0]["ID"], first["ID"]);
+        assert_eq!(answers[7]["ok"][0], answers[8]["ok"][0]);
+    }
+    for database in ["java_registry", "rust_registry"] {
+        let client = common::client(database).await;
+        assert_eq!(common::count(&client, "rg_registering").await, 3, "{database}: one record for each item");
+        assert_eq!(common::count(&client, "__prov_usage").await, 3, "{database}: the relations of a record, once");
+        assert_eq!(common::count(&client, "__prov_association").await, 3, "{database}");
+        // for each record: its rows of record_index, their principals, their hashes
+        let rows = client.query("SELECT count(*), string_agg(principal, ',' ORDER BY principal), count(DISTINCT hash ->> 'SHA3-512'), count(hash) FROM record_index WHERE table_name = 'rg_registering' GROUP BY key ORDER BY key", &[]).await.unwrap();
+        let counts: Vec<(i64, String, i64, i64)> = rows.iter().map(|r| (r.get(0), r.get(1), r.get(2), r.get(3))).collect();
+        assert_eq!(counts, [(2, "amy,joe".to_string(), 1, 2), (2, "amy,joe".to_string(), 1, 2), (1, "joe".to_string(), 1, 1)], "{database}");
+    }
+    // The record registered several times is read as one line by each principal who registered it, and its kept hash verifies;
+    // a principal who did not register it does not read it.
+    let first = by_rust[0]["ok"][0]["ID"].as_i64().unwrap();
+    let mut questions = Vec::new();
+    for principal in ["joe", "amy", "zoe"] {
+        for op in ["csv", "stored_hash", "rehash"] {
+            questions.push(json!({"op": op, "template": REGISTERING, "id": first, "principal": principal}));
+        }
+    }
+    let Some(java_says) = java("java_registry", "registry", &json!(questions)) else { return };
+    let rust_says = ask(&store, &questions).await;
+    for (k, (j, r)) in java_says.iter().zip(&rust_says).enumerate() {
+        assert_eq!(j, r, "{}", questions[k]);
+    }
+    for answers in [&java_says, &rust_says] {
+        for of in [0, 3] {
+            assert_eq!(answers[of]["lines"].as_array().unwrap().len(), 1, "one line");
+            assert_eq!(answers[of + 1]["hash"], by_rust[0]["hashes"][0]);
+            assert_eq!(answers[of + 2]["rehash"]["SHA3-512.check"], "true", "{}", answers[of + 2]);
+        }
+        assert_eq!(answers[6]["lines"].as_array().unwrap().len(), 0, "not read by a principal who did not register it");
+    }
+    let (java_tables, rust_tables) = (tables("java_registry", &own).await, tables("rust_registry", &own).await);
+    for ((table, j), (_, r)) in java_tables.iter().zip(&rust_tables) {
+        assert_eq!(j, r, "the table {table}");
+    }
+}
+
 async fn rows(database: &str) -> i64 {
     let client = common::client(database).await;
     let mut total = 0;

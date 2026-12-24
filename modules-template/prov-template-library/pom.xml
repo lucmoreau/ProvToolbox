@@ -206,6 +206,27 @@
                             </arguments>
                         </configuration>
                     </execution>
+
+                    <!-- T73: a unique variable, for the tests of a value registered again. Its template is read where it is written:
+                         it does not join the folder of templates that the page form2.html lists -->
+                    <execution>
+                        <id>compile-template-registry</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>java</executable>
+                            <arguments>
+                                <argument>-classpath</argument>
+                                <classpath />
+                                <argument>org.openprovenance.prov.template.compiler.ConfigProcessor</argument>
+                                <argument>src/main/resources/config/tp_registry.json</argument>
+                                <argument>${project.basedir}</argument>
+                                <argument>${project.basedir}/src/main/resources/cbindings</argument>
+                                <argument>${project.basedir}</argument>
+                                <argument>${project.basedir}/src/main/templates-registry</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
                 </executions>
 
             </plugin>

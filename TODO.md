@@ -21,9 +21,9 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
-| T75 | A named reading that declares temporary tables (T74) runs in a transaction that may write: it is rolled back, but a rollback does not undo everything (sequences, locks held meanwhile). Give such a reading the protection of the others. | 🟡 LOW (proposed) | Store / Rust | [T75 section](#-t75-the-protection-of-a-reading-that-declares-temporary-tables) |
+| T75 | A named reading that declares temporary tables (T74) runs in a transaction that may write: it is rolled back, but a rollback does not undo everything (sequences, locks held meanwhile). Give such a reading the protection of the others. | 🟡 LOW (left for now, 2026-12-24) | Store / Rust | [T75 section](#-t75-the-protection-of-a-reading-that-declares-temporary-tables) |
 | T74 | The Rust server refused a named reading that makes a temporary table, with a 500. Ruled: a reading that declares `-- @temporary-tables` is run in a transaction that may write, rolled back at its end; one that writes without declaring it is refused with a 501 that says so. Done in the Rust store; what the declared reading loses of the protection is T75. | ✅ DONE (on its branch) | Store / Rust | [T74 section](#-t74-a-reading-that-makes-a-temporary-table-is-refused-by-the-rust-server) |
-| T73 | A `@unique` value registered again without a submission key: the service kept one more row of `record_index` each time and a hash that was not the record's. Now one row for each principal, the hash of the one record, the relations once. Changed in the service; its test with a unique template is still to write. | 🟠 MEDIUM | Service / Store | [T73 section](#-t73-a-unique-value-registered-again-one-row-of-record_index-for-each-principal) |
+| T73 | A `@unique` value registered again without a submission key: the service kept one more row of `record_index` each time and a hash that was not the record's. Now one row for each principal, the hash of the one record, the relations once. Changed in the service and tested on both stores with a catalogue that has a unique variable; what is left is in its section. | ✅ DONE (on its branch) | Service / Store | [T73 section](#-t73-a-unique-value-registered-again-one-row-of-record_index-for-each-principal) |
 | T72 | The provenance store in Rust (`modules-rust`): built to its board, on its branch; what is left before and after its merge. | ⬜ BACKLOG | Store / Rust | [T72 section](#-t72-the-provenance-store-in-rust-what-is-left) |
 | T71 | The service's traversals (`recursiveTraversal`, `sliceTraversal`) answer every connection to every principal: the condition of access is in the `ON` of a `LEFT JOIN`, where it filters nothing. | 🔴 HIGH | Service / Security | [T71 section](#-t71-the-services-traversals-are-not-filtered-by-access) |
 | T70 | The page tests of the archetype (T53) cover only string, int, double, boolean and dateTime: test, and where needed support, the other types the compiler declares (long, float, decimal, date, json). | ⬜ BACKLOG | Template compiler / Archetype / Tests | [T70 section](#-t70-the-other-data-types-in-the-page-tests) |
@@ -114,7 +114,10 @@ name the user, bearer tokens, refusals.
 
 ### 🟡 T75: The protection of a reading that declares temporary tables
 
-**Priority**: 🟡 LOW (proposed, not yet ruled).  **Category**: Store / Rust.  **Filed 2026-12-23**, with the ruling of T74.
+**Priority**: 🟡 LOW (left for now).  **Category**: Store / Rust.  **Filed 2026-12-23**, with the ruling of T74.
+
+**Ruled 2026-12-24: left for now.** The declaration and the rollback stay the protection (way 3), until the ticket is taken up
+again; the ways below and the question for the Java service remain open.
 
 A named reading of the Rust store is run in a read-only transaction, so that a file of the query path cannot change the store.
 Since T74, a reading that declares `-- @temporary-tables` is run in a transaction that may write, because PostgreSQL has no
@@ -197,10 +200,19 @@ but only because that branch skips them. A client that gives its registrations a
 **Checked.** The service module's tests and the conformance tests of the Rust store against the Java service pass: nothing
 changes for a template without unique variable. The two statements of `registeredAgain` were run by hand on a scratch database.
 
-**Not done.**
-- **No test of the service with a unique template**: no catalogue on the service's test classpath has one. To add: a catalogue
-  with a `@unique` variable for the conformance driver, then the same script to both stores (same principal again, another
-  principal, with and without a key), and the tables compared.
+**Tested with a unique template (2026-12-24).** The library has a test catalogue for it, `registry`
+(`prov-template-library`, `tp_registry.json`): one template, `rg_registering`, whose `item` is `@unique`. Its template is read
+where it is written and does not join the templates that the page form2.html lists. The conformance test
+`a_unique_value_registered_again_makes_the_same_rows_in_both_stores` (`modules-rust/provstore/tests/conformance.rs`) sends the
+same ten submissions to the Java service's store and to the Rust store: the same principal again, with a key and the key again,
+another principal with and without a key, another item, and a request of several records. Both answer alike and hold the same
+rows in every table: three records, their relations once, one row of `record_index` for each principal with the hash of the one
+record. Each principal who registered the record reads it as one line and `/rehash` verifies it; another principal does not
+read it. `CatalogueDescriptorTest` covers the catalogue too; its comparison of the unique variables looked the dispatcher's map
+up by the template's short name, where the map has its full name, and so compared nothing: corrected.
+Not checked: that the test fails on the service as it was before the change.
+
+**Not done** (left on this ticket).
 - The row is added by the generated insert statement and removed after: two statements. To do it in one, the generated
   statement (`CompilerQueryInvokerWithPrincipal.insertAccessControlSimple`) would insert the row only when the principal has
   none; it then has to answer the identifier without the row, and it changes the generated code of every catalogue. Not done

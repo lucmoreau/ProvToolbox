@@ -1,0 +1,32 @@
+{
+    "group": "org.openprovenance.prov",
+    "name": "template_library",
+    "destination": "target",
+    "description": "A PROV template with a unique variable, for the tests of a value registered again (T73)",
+    "version": "0.1.0",
+    "root_package": "org.openprovenance.prov.template.library.registry",
+    "search": ["activity", "agent", "item"],
+    "script": "registry_run",
+    "script_dir": "target/bin",
+    "python_dir": "target/generated-python",
+    "integrator": true,
+    "jsweet": true,
+    "jsonschema": "schema-registry.json",
+    "documentation": "doc-registry.html",
+    "sqlFile": "prov-template-library-registry.sql",
+    "templates" : [
+        {
+            "@type": "simple",
+            "fullyQualifiedName": "org.openprovenance.prov.template.library.registry.RgRegistering",
+            "name": "rg_registering",
+            "package": "org.openprovenance.prov.template.library.registry",
+            "template": "org/openprovenance/prov/templates/registry/rg-registering",
+            "cbindings": "org/openprovenance/prov/templates/registry/rg-registering.json"
+        }
+    ],
+    "sql.tables":  {
+        "item":     { "id": "SERIAL", "created_at": "timestamp with time zone NOT NULL DEFAULT NOW()" },
+        "agent":    { "id": "SERIAL", "created_at": "timestamp with time zone NOT NULL DEFAULT NOW()" },
+        "activity": { "id": "SERIAL", "created_at": "timestamp with time zone NOT NULL DEFAULT NOW()" }
+    }
+}

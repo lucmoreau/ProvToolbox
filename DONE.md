@@ -8,6 +8,7 @@
 
 ## Update history
 
+- **2026-12-24** — T73 (a unique value registered again) and T74 (a reading that makes a temporary table, in the Rust store) retired here; T77 filed for what T73 left, T75 stays open for what T74 costs.
 - **2026-12-22** — T50 (the generated Python enactors do not run) retired here.
 - **2026-11-19** — T33, T34, T37–T40 and T42–T47 (the flow approach's compiler tickets) retired here, each with a line in `RELEASES.md`.
 - **2026-11-11** — T35 (`pt:erp-ref` renamed `pt:ext-ref`) retired here.
@@ -23,6 +24,8 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T74 | The Rust server refused a named reading that makes a temporary table, with a 500. Fixed: a reading that declares `-- @temporary-tables` is run in a transaction that may write, rolled back at its end; one that writes without declaring it is refused with a 501 that says so. | 2026-12-24 | [T74 section](#-t74-a-reading-that-makes-a-temporary-table-is-refused-by-the-rust-server-2026-12-24) |
+| T73 | A `@unique` value registered again without a submission key: the service kept one more row of `record_index` each time and a hash that was not the record's. Fixed in the service and the Rust store: one row for each principal, the hash of the one record, the relations once; tested on both stores with a catalogue that has a unique variable. | 2026-12-24 | [T73 section](#-t73-a-unique-value-registered-again-one-row-of-record_index-for-each-principal-2026-12-24) |
 | T50 | The Python enactors generated for an `integrator` catalogue did not run, so a Python program could not number a template's outputs as a Java one does. Fixed: the generated Python runs as it is written, and gives what the generated Java gives; the runtime's `List` and `Map` are a Python `list` and `dict`; the access-control classes are no longer generated in Python. | 2026-12-22 | [T50 section](#-t50-the-generated-python-enactors-do-not-run-2026-12-22) |
 | T33 | The Python emitter writes Java's `null` as `0`, so a generated Python client never sees an absent value: it logs `None`, and an absent `@escape` field crashes the placeholder `escapeCsv`. | 2026-11-19 | [T33 section](#-t33-the-python-emitter-writes-null-as-0-2026-11-19) |
 | T34 | The jsweet build the compiler generates for a client project transpiles nothing: it predates provenance-templates-library's way of running jsweet (antrun `mvn -f pom-jsweet.xml` with `--add-opens`, the POM at the project's root). | 2026-11-19 | [T34 section](#-t34-the-generated-jsweet-build-transpiles-nothing-2026-11-19) |
@@ -48,6 +51,82 @@
 | T14 | Template expansion keeps an association without agent but with a plan | by 2026-05-24 | [T14 section](#-t14-an-association-without-agent-but-with-a-plan-by-2026-05-24) |
 
 ---
+
+## ✅ T74: A reading that makes a temporary table is refused by the Rust server (2026-12-24)
+
+**Completed 2026-12-23**, merged into `development2_0` and retired 2026-12-24.  **Priority**: 🟠 MEDIUM (proposed, not yet ruled).  **Category**: Store / Rust.  **Filed 2026-12-23**, reported by a user of the
+Rust server; not reproduced here.
+
+**The defect.** The Rust store runs every named reading in a read-only transaction (`BEGIN READ ONLY`,
+`modules-rust/provstore/src/named.rs`), so that a reading cannot change the store. PostgreSQL refuses there not only
+`DROP TABLE` but `CREATE TEMP TABLE` itself, with or without `ON COMMIT DROP`, and `CREATE TABLE AS` (reported on PostgreSQL
+14.6, SQLSTATE 25006). A reading that calls a plpgsql function building its result through temporary tables is answered by the
+Java service (200) and refused by the Rust server with a 500, `{"error":"database","message":"the database refused (25006): …"}`.
+Reported for eight readings of one catalogue, all through one function. The two stores are to answer alike on the endpoints
+they share (design of the Rust store, D8), and here they do not.
+
+**To reproduce.** A reading `SELECT * FROM f()` where `f` does
+`CREATE TEMP TABLE t ON COMMIT DROP AS SELECT 1 AS i; RETURN QUERY SELECT i FROM t;`, posted to `/query/<name>/post` on each.
+
+**Ruled 2026-12-23: (b), and a ticket for what it costs (T75).** Done in the Rust store (`modules-rust/provstore/src/named.rs`):
+- A reading declares that it makes temporary tables by a line of its own, `-- @temporary-tables`. It is a comment to the Java
+  service, which changes nothing there.
+- Such a reading is run in a transaction that may write (`BEGIN`), which is rolled back at its end, as that of every reading
+  is: what it wrote, in a temporary table or in any other, does not stay.
+- A reading that writes without the declaration is refused as before, but no longer as an outage: 501,
+  `{"error":"unsupported","message":"the query <name> tried to write (…) … -- @temporary-tables …"}`, on SQLSTATE 25006.
+
+**Checked.** Tests of the store (a reading through a function that makes an `ON COMMIT DROP` table, asked three times; the same
+without the declaration; a declared reading that inserts in an ordinary table, answered, and the row not there after) and of
+the server (the 501). Not checked: the eight readings that were reported, which are not in this repository.
+
+**For a catalogue that has such readings**: add the line to each of them.
+
+---
+
+
+## ✅ T73: A unique value registered again: one row of record_index for each principal (2026-12-24)
+
+**Completed 2026-12-24** (merged into `development2_0` that day).  **Priority**: 🟠 MEDIUM (proposed).  **Category**: Service / Store.  **Filed 2026-12-23**; ruled the same day: one row for each
+distinct principal. Design of the Rust store, Q25 (and Q19, Q20).
+
+**The defect.** The insert function of a template with a `@unique` variable answers a value already registered with the record
+of its first registration. The service then added a row to `record_index` all the same, at each registration. From there:
+`TemplateLogic.submitPostProcessing` read the record through a join with `record_index`, once for each row; more than one row
+was taken to be a composite; the hash kept was that of a composite of the repeated lines, different at each registration, and
+`updateHash` wrote it in every row of the record. `/rehash` could not verify such a record. The relations were written once,
+but only because that branch skips them. A client that gives its registrations a submission key met none of this.
+
+**Done in the service** (branch `claude/rust-provenance-store`):
+- `TemplateQuery.registeredAgain`: for a template with a unique variable only, counts the record's rows of `record_index`, and
+  removes the row just added if the principal had one already (a row that carries a grant is kept). No statement for the other
+  templates.
+- `TemplateLogic.submitPostProcessing`: a record that is not a composite is hashed as one record, whatever the number of rows
+  through which the principal reads it; its relations are written at its first registration only.
+- The Rust store does the same (`provstore/src/store.rs`), with a test: the same principal again, another principal, twenty at
+  once.
+
+**Checked.** The service module's tests and the conformance tests of the Rust store against the Java service pass: nothing
+changes for a template without unique variable. The two statements of `registeredAgain` were run by hand on a scratch database.
+
+**Tested with a unique template (2026-12-24).** The library has a test catalogue for it, `registry`
+(`prov-template-library`, `tp_registry.json`): one template, `rg_registering`, whose `item` is `@unique`. Its template is read
+where it is written and does not join the templates that the page form2.html lists. The conformance test
+`a_unique_value_registered_again_makes_the_same_rows_in_both_stores` (`modules-rust/provstore/tests/conformance.rs`) sends the
+same ten submissions to the Java service's store and to the Rust store: the same principal again, with a key and the key again,
+another principal with and without a key, another item, and a request of several records. Both answer alike and hold the same
+rows in every table: three records, their relations once, one row of `record_index` for each principal with the hash of the one
+record. Each principal who registered the record reads it as one line and `/rehash` verifies it; another principal does not
+read it. `CatalogueDescriptorTest` covers the catalogue too; its comparison of the unique variables looked the dispatcher's map
+up by the template's short name, where the map has its full name, and so compared nothing: corrected.
+Not checked: that the test fails on the service as it was before the change.
+
+**Left**: three items, filed as T77 (`TODO.md`).
+
+**DoD.** The test above passes on both stores; `/rehash` verifies a record registered several times.
+
+---
+
 
 ## ✅ T50: The generated Python enactors do not run (2026-12-22)
 

@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T76** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T77) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T77** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T78) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,10 +21,9 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T77 | What T73 left for a `@unique` value registered again: the row of `record_index` is added then removed (two statements), two registrations at the same moment without a transaction can each keep a row, and no migration removes the rows of earlier registrations. | ⬜ BACKLOG | Service / Store | [T77 section](#-t77-what-t73-left-a-unique-value-registered-again) |
 | T76 | The service's traversals (`recursiveTraversal`, `sliceTraversal`) answer every connection to every principal: the condition of access is in the `ON` of a `LEFT JOIN`, where it filters nothing. | 🔴 HIGH | Service / Security | [T76 section](#-t76-the-services-traversals-are-not-filtered-by-access) |
 | T75 | A named reading that declares temporary tables (T74) runs in a transaction that may write: it is rolled back, but a rollback does not undo everything (sequences, locks held meanwhile). Give such a reading the protection of the others. | 🟡 LOW (left for now, 2026-12-24) | Store / Rust | [T75 section](#-t75-the-protection-of-a-reading-that-declares-temporary-tables) |
-| T74 | The Rust server refused a named reading that makes a temporary table, with a 500. Ruled: a reading that declares `-- @temporary-tables` is run in a transaction that may write, rolled back at its end; one that writes without declaring it is refused with a 501 that says so. Done in the Rust store; what the declared reading loses of the protection is T75. | ✅ DONE (on its branch) | Store / Rust | [T74 section](#-t74-a-reading-that-makes-a-temporary-table-is-refused-by-the-rust-server) |
-| T73 | A `@unique` value registered again without a submission key: the service kept one more row of `record_index` each time and a hash that was not the record's. Now one row for each principal, the hash of the one record, the relations once. Changed in the service and tested on both stores with a catalogue that has a unique variable; what is left is in its section. | ✅ DONE (on its branch) | Service / Store | [T73 section](#-t73-a-unique-value-registered-again-one-row-of-record_index-for-each-principal) |
 | T72 | The provenance store in Rust (`modules-rust`): built to its board, on its branch; what is left before and after its merge. | ⬜ BACKLOG | Store / Rust | [T72 section](#-t72-the-provenance-store-in-rust-what-is-left) |
 | T71 | Decommission JSweet after release 2.6.1, the last to use it: `form2.html` becomes the only page, and JSweet goes from the template library, the compiler, the archetype, `service-templates` and the build. | ⬜ BACKLOG | Template compiler / JavaScript, Archetype, Build | [T71 section](#-t71-decommission-jsweet) |
 | T70 | The page tests of the archetype (T53) cover only string, int, double, boolean and dateTime: test, and where needed support, the other types the compiler declares (long, float, decimal, date, json). | ⬜ BACKLOG | Template compiler / Archetype / Tests | [T70 section](#-t70-the-other-data-types-in-the-page-tests) |
@@ -145,75 +144,12 @@ two stores refuse the same files.
 
 ---
 
-### 🟠 T74: A reading that makes a temporary table is refused by the Rust server
+### ⬜ T77: What T73 left: a unique value registered again
 
-**Priority**: 🟠 MEDIUM (proposed, not yet ruled).  **Category**: Store / Rust.  **Filed 2026-12-23**, reported by a user of the
-Rust server; not reproduced here.
+**Priority**: ⬜ BACKLOG (not ruled).  **Category**: Service / Store.  **Filed 2026-12-24**, at the retirement of T73 (`DONE.md`):
+since T73, a `@unique` value registered again keeps one row of `record_index` for each principal, in the Java service
+(`TemplateQuery.registeredAgain`) and in the Rust store alike. Three things were left.
 
-**The defect.** The Rust store runs every named reading in a read-only transaction (`BEGIN READ ONLY`,
-`modules-rust/provstore/src/named.rs`), so that a reading cannot change the store. PostgreSQL refuses there not only
-`DROP TABLE` but `CREATE TEMP TABLE` itself, with or without `ON COMMIT DROP`, and `CREATE TABLE AS` (reported on PostgreSQL
-14.6, SQLSTATE 25006). A reading that calls a plpgsql function building its result through temporary tables is answered by the
-Java service (200) and refused by the Rust server with a 500, `{"error":"database","message":"the database refused (25006): …"}`.
-Reported for eight readings of one catalogue, all through one function. The two stores are to answer alike on the endpoints
-they share (design of the Rust store, D8), and here they do not.
-
-**To reproduce.** A reading `SELECT * FROM f()` where `f` does
-`CREATE TEMP TABLE t ON COMMIT DROP AS SELECT 1 AS i; RETURN QUERY SELECT i FROM t;`, posted to `/query/<name>/post` on each.
-
-**Ruled 2026-12-23: (b), and a ticket for what it costs (T75).** Done in the Rust store (`modules-rust/provstore/src/named.rs`):
-- A reading declares that it makes temporary tables by a line of its own, `-- @temporary-tables`. It is a comment to the Java
-  service, which changes nothing there.
-- Such a reading is run in a transaction that may write (`BEGIN`), which is rolled back at its end, as that of every reading
-  is: what it wrote, in a temporary table or in any other, does not stay.
-- A reading that writes without the declaration is refused as before, but no longer as an outage: 501,
-  `{"error":"unsupported","message":"the query <name> tried to write (…) … -- @temporary-tables …"}`, on SQLSTATE 25006.
-
-**Checked.** Tests of the store (a reading through a function that makes an `ON COMMIT DROP` table, asked three times; the same
-without the declaration; a declared reading that inserts in an ordinary table, answered, and the row not there after) and of
-the server (the 501). Not checked: the eight readings that were reported, which are not in this repository.
-
-**For a catalogue that has such readings**: add the line to each of them.
-
----
-
-### 🟠 T73: A unique value registered again: one row of record_index for each principal
-
-**Priority**: 🟠 MEDIUM (proposed).  **Category**: Service / Store.  **Filed 2026-12-23**; ruled the same day: one row for each
-distinct principal. Design of the Rust store, Q25 (and Q19, Q20).
-
-**The defect.** The insert function of a template with a `@unique` variable answers a value already registered with the record
-of its first registration. The service then added a row to `record_index` all the same, at each registration. From there:
-`TemplateLogic.submitPostProcessing` read the record through a join with `record_index`, once for each row; more than one row
-was taken to be a composite; the hash kept was that of a composite of the repeated lines, different at each registration, and
-`updateHash` wrote it in every row of the record. `/rehash` could not verify such a record. The relations were written once,
-but only because that branch skips them. A client that gives its registrations a submission key met none of this.
-
-**Done in the service** (branch `claude/rust-provenance-store`):
-- `TemplateQuery.registeredAgain`: for a template with a unique variable only, counts the record's rows of `record_index`, and
-  removes the row just added if the principal had one already (a row that carries a grant is kept). No statement for the other
-  templates.
-- `TemplateLogic.submitPostProcessing`: a record that is not a composite is hashed as one record, whatever the number of rows
-  through which the principal reads it; its relations are written at its first registration only.
-- The Rust store does the same (`provstore/src/store.rs`), with a test: the same principal again, another principal, twenty at
-  once.
-
-**Checked.** The service module's tests and the conformance tests of the Rust store against the Java service pass: nothing
-changes for a template without unique variable. The two statements of `registeredAgain` were run by hand on a scratch database.
-
-**Tested with a unique template (2026-12-24).** The library has a test catalogue for it, `registry`
-(`prov-template-library`, `tp_registry.json`): one template, `rg_registering`, whose `item` is `@unique`. Its template is read
-where it is written and does not join the templates that the page form2.html lists. The conformance test
-`a_unique_value_registered_again_makes_the_same_rows_in_both_stores` (`modules-rust/provstore/tests/conformance.rs`) sends the
-same ten submissions to the Java service's store and to the Rust store: the same principal again, with a key and the key again,
-another principal with and without a key, another item, and a request of several records. Both answer alike and hold the same
-rows in every table: three records, their relations once, one row of `record_index` for each principal with the hash of the one
-record. Each principal who registered the record reads it as one line and `/rehash` verifies it; another principal does not
-read it. `CatalogueDescriptorTest` covers the catalogue too; its comparison of the unique variables looked the dispatcher's map
-up by the template's short name, where the map has its full name, and so compared nothing: corrected.
-Not checked: that the test fails on the service as it was before the change.
-
-**Not done** (left on this ticket).
 - The row is added by the generated insert statement and removed after: two statements. To do it in one, the generated
   statement (`CompilerQueryInvokerWithPrincipal.insertAccessControlSimple`) would insert the row only when the principal has
   none; it then has to answer the identifier without the row, and it changes the generated code of every catalogue. Not done
@@ -223,7 +159,7 @@ Not checked: that the test fails on the service as it was before the change.
 - Rows left by earlier registrations in a store in use are removed, for a principal, at that principal's next registration of
   the value; their hash is then rewritten with the record's. No migration is written for the others.
 
-**DoD.** The test above passes on both stores; `/rehash` verifies a record registered several times.
+**DoD.** Each of the three is done or ruled out.
 
 ---
 

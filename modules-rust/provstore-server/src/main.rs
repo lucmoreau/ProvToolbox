@@ -65,7 +65,7 @@ async fn main() -> std::process::ExitCode {
         let config = Config::read(&text, &|name| std::env::var(name).ok())?;
         let store = config.open().await?;
         let listener = tokio::net::TcpListener::bind(&config.listen).await.map_err(|e| format!("listening on {}: {e}", config.listen))?;
-        Ok::<_, String>((Arc::new(Server { store, config }), listener))
+        Ok::<_, String>((Arc::new(Server::new(store, config)?), listener))
     };
     let (server, listener) = match started.await {
         Ok(started) => started,
@@ -74,7 +74,14 @@ async fn main() -> std::process::ExitCode {
             return std::process::ExitCode::from(2);
         }
     };
-    log::info!("the catalogue {} on {}; the principal of a request: {}", server.store.catalogue().name.as_deref().unwrap_or("(unnamed)"), server.config.listen, server.config.principal_header.as_deref().map_or("nil, always".to_string(), |h| format!("the header {h}")));
+    log::info!("the catalogue {} on {}; the principal of a request: {}", server.store.catalogue().name.as_deref().unwrap_or("(unnamed)"), server.config.listen, match (&server.bearer, &server.config.principal_header) {
+        (Some(bearer), _) => bearer.described(),
+        (None, Some(header)) => format!("the header {header}"),
+        (None, None) => "nil, always".to_string(),
+    });
+    if !server.config.path_prefix.is_empty() {
+        log::info!("the paths are under {}", server.config.path_prefix);
+    }
     let stop = async {
         let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("a handler of the signal to end");
         tokio::select! {

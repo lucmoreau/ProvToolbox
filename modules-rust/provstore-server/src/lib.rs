@@ -4,9 +4,11 @@
 //! and, under paths of its own, the questions that the Java service answers only as a PROV document or a drawing: a record as
 //! JSON, the records that mention a node, and the traversals.
 //!
-//! The server has no login. It takes the principal from a header that a proxy sets, when the configuration names that header;
-//! otherwise every request is by the principal `nil`, as in the Java service without authentication.
+//! The server has no login of its own. It takes the principal from a bearer token that it checks itself, when the configuration
+//! names the issuer or the keys of such tokens ([`auth`]); or from a header that a proxy sets, when the configuration names that
+//! header; otherwise every request is by the principal `nil`, as in the Java service without authentication.
 
+pub mod auth;
 pub mod http;
 
 use http::{Request, Response};
@@ -32,6 +34,18 @@ fn default_connections() -> usize {
 }
 fn default_max_body() -> usize {
     16 * 1024 * 1024
+}
+fn default_roles_claim() -> String {
+    "realm_access.roles".into()
+}
+fn default_principal_claim() -> String {
+    "preferred_username".into()
+}
+fn default_leeway() -> u64 {
+    30
+}
+fn default_keys_refresh() -> u64 {
+    3600
 }
 
 /// The configuration: a JSON file, of which each value can be replaced by a variable of the environment, `PROVSTORE_` and the
@@ -66,24 +80,76 @@ pub struct Config {
     /// The records of one request in one transaction: all recorded, or none. By default each is its own, as in the Java service.
     #[serde(default)]
     pub all_or_nothing: bool,
+    /// What every path of the server starts with (`/x/provapi`): the paths are then served under it, and nowhere else, but
+    /// `/health`, which is answered at the root too. Empty: the paths are at the root.
+    #[serde(default)]
+    pub path_prefix: String,
+    /// The issuer of the bearer tokens: the `iss` that a token must have. Named without `bearer_keys`, the keys are those the
+    /// issuer publishes (`<issuer>/.well-known/openid-configuration`, its `jwks_uri`). With it or with `bearer_keys`, every
+    /// request but `/health` carries a token, and the principal is taken from it.
+    #[serde(default)]
+    pub bearer_issuer: Option<String>,
+    /// The keys that sign the tokens: a file (a JWKS, or one JWK), or the `http(s)://` address of a JWKS, fetched and fetched
+    /// again.
+    #[serde(default)]
+    pub bearer_keys: Option<String>,
+    /// The audiences, one of which a token must have in `aud`; none, and `aud` is not looked at.
+    #[serde(default)]
+    pub bearer_audience: Vec<String>,
+    /// The clients to which a token may have been issued (`azp`, or `client_id`); none, and any.
+    #[serde(default)]
+    pub bearer_clients: Vec<String>,
+    /// The role that a token must have; none, and no role is asked.
+    #[serde(default)]
+    pub bearer_role: Option<String>,
+    /// The claim where the roles of a token are: a name, or a path of names.
+    #[serde(default = "default_roles_claim")]
+    pub bearer_roles_claim: String,
+    /// The claim that gives the principal: the Java service's by default.
+    #[serde(default = "default_principal_claim")]
+    pub bearer_principal_claim: String,
+    /// The seconds by which the clocks of the issuer and of this server may differ.
+    #[serde(default = "default_leeway")]
+    pub bearer_leeway: u64,
+    /// The seconds after which keys that were fetched are fetched again.
+    #[serde(default = "default_keys_refresh")]
+    pub bearer_keys_refresh: u64,
 }
 
 impl Config {
     /// From the text of a file, and the environment.
     pub fn read(text: &str, environment: &dyn Fn(&str) -> Option<String>) -> Result<Config, String> {
         let mut json: Map<String, Json> = if text.trim().is_empty() { Map::new() } else { serde_json::from_str(text).map_err(|e| format!("the configuration is not a JSON object: {e}"))? };
-        for (name, kind) in [("database", 's'), ("descriptor", 's'), ("listen", 's'), ("connections", 'n'), ("queries", 'l'), ("readers", 'l'), ("principal_header", 's'), ("max_body", 'n'), ("public_url", 's'), ("all_or_nothing", 'b')] {
+        for (name, kind) in [
+            ("database", 's'), ("descriptor", 's'), ("listen", 's'), ("connections", 'n'), ("queries", 'l'), ("readers", 'l'), ("principal_header", 's'), ("max_body", 'n'), ("public_url", 's'), ("all_or_nothing", 'b'), ("path_prefix", 's'),
+            ("bearer_issuer", 's'), ("bearer_keys", 's'), ("bearer_audience", 'c'), ("bearer_clients", 'c'), ("bearer_role", 's'), ("bearer_roles_claim", 's'), ("bearer_principal_claim", 's'), ("bearer_leeway", 'n'), ("bearer_keys_refresh", 'n'),
+        ] {
             if let Some(value) = environment(&format!("PROVSTORE_{}", name.to_uppercase())) {
                 let value = match kind {
                     'n' => json!(value.parse::<u64>().map_err(|_| format!("PROVSTORE_{} is not a number", name.to_uppercase()))?),
                     'l' => json!(value.split(':').filter(|v| !v.is_empty()).collect::<Vec<_>>()),
+                    // (an audience is often an address, which has a colon)
+                    'c' => json!(value.split(',').map(str::trim).filter(|v| !v.is_empty()).collect::<Vec<_>>()),
                     'b' => json!(value == "true" || value == "1"),
                     _ => json!(value),
                 };
                 json.insert(name.to_string(), value);
             }
         }
-        serde_json::from_value(Json::Object(json)).map_err(|e| format!("the configuration: {e}"))
+        let mut config: Config = serde_json::from_value(Json::Object(json)).map_err(|e| format!("the configuration: {e}"))?;
+        let prefix = config.path_prefix.trim().trim_end_matches('/');
+        if !prefix.is_empty() && !prefix.starts_with('/') {
+            return Err(format!("the configuration: path_prefix starts with /, as in /x/provapi: {prefix}"));
+        }
+        config.path_prefix = prefix.to_string();
+        let checked = config.bearer_issuer.is_some() || config.bearer_keys.is_some();
+        if checked && config.principal_header.is_some() {
+            return Err("the configuration: the principal is taken from a bearer token (bearer_issuer, bearer_keys) or from a header (principal_header), not both".into());
+        }
+        if !checked && (!config.bearer_audience.is_empty() || !config.bearer_clients.is_empty() || config.bearer_role.is_some()) {
+            return Err("the configuration: bearer_audience, bearer_clients and bearer_role say what a token must have, but no token is checked: name bearer_issuer or bearer_keys".into());
+        }
+        Ok(config)
     }
 
     fn parts(&self) -> Result<(StoreConfig, Catalogue), String> {
@@ -114,6 +180,8 @@ impl Config {
 pub struct Server {
     pub store: Store,
     pub config: Config,
+    /// The check of the bearer token of a request, if the configuration asks for one.
+    pub bearer: Option<auth::Bearer>,
 }
 
 fn failure(e: &Error) -> Response {
@@ -161,9 +229,34 @@ fn csv_field(value: &str) -> String {
     }
 }
 
+fn refusal(refused: auth::Refusal) -> Response {
+    match refused {
+        auth::Refusal::Unauthorized { message, given } => {
+            Response::json(401, &json!({"error": "unauthorized", "message": message})).header("WWW-Authenticate", if given { "Bearer error=\"invalid_token\"" } else { "Bearer" })
+        }
+        auth::Refusal::Forbidden(message) => Response::json(403, &json!({"error": "forbidden", "message": message})),
+        auth::Refusal::Unavailable(message) => Response::json(503, &json!({"error": "keys unavailable", "message": message})),
+    }
+}
+
 impl Server {
-    fn principal(&self, request: &Request) -> String {
-        self.config.principal_header.as_deref().and_then(|header| request.header(header)).map(str::trim).filter(|p| !p.is_empty()).unwrap_or(UNKNOWN_PRINCIPAL).to_string()
+    /// A server of this store, as the configuration says; an error if the keys of the bearer tokens are a file that cannot be read.
+    pub fn new(store: Store, config: Config) -> Result<Server, String> {
+        let bearer = auth::Bearer::new(&config)?;
+        Ok(Server { store, config, bearer })
+    }
+
+    /// Who asks: from the bearer token if tokens are checked, else from the proxy's header if one is named, else `nil`.
+    async fn principal(&self, request: &Request) -> Result<String, Response> {
+        match &self.bearer {
+            Some(bearer) => bearer.check(request.header("authorization")).await.map_err(|refused| {
+                if let auth::Refusal::Unauthorized { message, .. } | auth::Refusal::Forbidden(message) = &refused {
+                    log::info!("a request refused: {message}");
+                }
+                refusal(refused)
+            }),
+            None => Ok(self.config.principal_header.as_deref().and_then(|header| request.header(header)).map(str::trim).filter(|p| !p.is_empty()).unwrap_or(UNKNOWN_PRINCIPAL).to_string()),
+        }
     }
 
     /// Answers a request; logs its outcome, and nothing of what a record holds.
@@ -172,16 +265,29 @@ impl Server {
         let (path, _) = request.target.split_once('?').unwrap_or((&request.target, ""));
         let segments: Vec<String> = path.split('/').filter(|s| !s.is_empty()).map(http::percent_decoded).collect();
         let segments: Vec<&str> = segments.iter().map(String::as_str).collect();
-        let (response, what) = self.route(request, &segments).await;
+        // under the prefix, if there is one; the health of the server at the root too, for what watches it without knowing the prefix
+        let prefix: Vec<&str> = self.config.path_prefix.split('/').filter(|s| !s.is_empty()).collect();
+        let (response, what) = match segments.strip_prefix(prefix.as_slice()) {
+            Some(segments) => self.route(request, segments).await,
+            None if segments == ["health"] => self.route(request, &segments).await,
+            None => (Response::text(404, "not found"), "(outside the prefix)".into()),
+        };
         log::info!("{} {} -> {} in {} ms", request.method, what, response.status, started.elapsed().as_millis());
         response.header("Access-Control-Allow-Origin", "*")
     }
 
     /// The response, and what the request was, as it may be logged: its endpoint, with the template and identifier it names.
     async fn route(&self, request: &Request, segments: &[&str]) -> (Response, String) {
-        let principal = self.principal(request);
         let get = request.method == "GET";
         let post = request.method == "POST";
+        // the health of the server is said to anyone; everything else to who may ask
+        let principal = match segments {
+            ["health"] => String::new(),
+            _ => match self.principal(request).await {
+                Ok(principal) => principal,
+                Err(refused) => return (refused, "(refused)".into()),
+            },
+        };
         let number = |text: &str| text.parse::<i32>().ok();
         let done = |r: provstore::Result<Response>| r.unwrap_or_else(|e| failure(&e));
         match segments {
@@ -493,6 +599,35 @@ mod tests {
         assert!(Config::read(r#"{"database": "x"}"#, &|_| None).unwrap_err().contains("descriptor"));
         assert!(Config::read(r#"{"database": "x", "descriptor": "c", "pasword": "p"}"#, &|_| None).unwrap_err().contains("pasword"));
         assert!(Config::read("", &|name| (name == "PROVSTORE_DATABASE" || name == "PROVSTORE_DESCRIPTOR").then(|| "v".to_string())).is_ok());
+    }
+
+    #[test]
+    fn the_prefix_and_the_bearer_settings_of_a_configuration() {
+        let read = |more: &str| Config::read(&format!(r#"{{"database": "x", "descriptor": "c"{more}}}"#), &|_| None);
+        // nothing said: no prefix, no check, and the defaults of a check
+        let plain = read("").unwrap();
+        assert_eq!((plain.path_prefix.as_str(), &plain.bearer_issuer, &plain.bearer_keys), ("", &None, &None));
+        assert_eq!((plain.bearer_roles_claim.as_str(), plain.bearer_principal_claim.as_str(), plain.bearer_leeway, plain.bearer_keys_refresh), ("realm_access.roles", "preferred_username", 30, 3600));
+        for (written, kept) in [("/x/provapi", "/x/provapi"), ("/x/provapi/", "/x/provapi"), (" /x ", "/x"), ("/", ""), ("", "")] {
+            assert_eq!(read(&format!(r#", "path_prefix": "{written}""#)).unwrap().path_prefix, kept, "{written}");
+        }
+        assert!(read(r#", "path_prefix": "x/provapi""#).unwrap_err().contains("path_prefix"));
+        // one source of the principal; and what a token must have is said only when tokens are checked
+        assert!(read(r#", "bearer_issuer": "https://i", "principal_header": "X-User""#).unwrap_err().contains("not both"));
+        assert!(read(r#", "bearer_role": "recorder""#).unwrap_err().contains("bearer_issuer or bearer_keys"));
+        assert!(read(r#", "bearer_audience": ["store"]"#).is_err() && read(r#", "bearer_clients": ["app"]"#).is_err());
+        assert!(read(r#", "bearer_keys": "/k.json", "bearer_role": "recorder", "bearer_audience": ["store"]"#).is_ok());
+        let environment = |name: &str| match name {
+            "PROVSTORE_PATH_PREFIX" => Some("/x/provapi".to_string()),
+            "PROVSTORE_BEARER_ISSUER" => Some("https://i/realm".to_string()),
+            "PROVSTORE_BEARER_AUDIENCE" => Some("https://store.example, store".to_string()),
+            "PROVSTORE_BEARER_CLIENTS" => Some("app".to_string()),
+            "PROVSTORE_BEARER_LEEWAY" => Some("5".to_string()),
+            _ => None,
+        };
+        let config = Config::read(r#"{"database": "x", "descriptor": "c"}"#, &environment).unwrap();
+        assert_eq!((config.path_prefix.as_str(), config.bearer_issuer.as_deref(), config.bearer_leeway), ("/x/provapi", Some("https://i/realm"), 5));
+        assert_eq!((config.bearer_audience, config.bearer_clients), (vec!["https://store.example".to_string(), "store".to_string()], vec!["app".to_string()]));
     }
 
     #[test]

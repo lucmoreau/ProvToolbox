@@ -129,11 +129,47 @@ that can only read.
 
 ## Who asks
 
-The server has no login. By default it listens on the loopback address only, and every request is by the principal `nil`. Behind
-a proxy that authenticates, name in `principal_header` the header in which the proxy gives the user: the server then takes the
-principal from it, and from nothing else. **That header is believed: the server must then be reachable by the proxy only, and the
-proxy must remove the header from what it receives.** A principal reads the records it made and those granted to it
-(`access_control`); those named in `readers` read every record. The server speaks HTTP, not HTTPS: the proxy does.
+The server has no login of its own. By default it listens on the loopback address only, and every request is by the principal
+`nil`. A principal reads the records it made and those granted to it (`access_control`); those named in `readers` read every
+record. The principal is told to the server in one of two ways, never both.
+
+**By a bearer token, which the server checks itself.** Name the issuer of the tokens (`bearer_issuer`), or their keys
+(`bearer_keys`), or both: every request then carries `Authorization: Bearer <token>`, a signed JWT, and the principal is a
+claim of the token (`preferred_username`, as for the Java service, unless `bearer_principal_claim` names another). Nothing
+needs to stand in front of the server for this.
+
+```json
+{ "bearer_issuer": "https://login.example.org/realms/main", "bearer_audience": ["store"], "bearer_role": "recorder" }
+```
+
+- *The keys.* With `bearer_issuer` alone, those the issuer publishes: the server asks
+  `<issuer>/.well-known/openid-configuration` for its `jwks_uri`. With `bearer_keys`, a file (a JWKS, or one JWK), read when
+  the server starts, or the address of a JWKS. Keys that are fetched are fetched again after `bearer_keys_refresh` seconds,
+  and when a token names a key that the server does not have, at most once a minute. If the issuer does not answer, the keys
+  fetched before are kept; if none was ever fetched, a request with a token is answered 503.
+- *What is checked.* The signature (RSA, ECDSA P-256 and P-384, Ed25519; never a shared secret, never an unsigned token); the
+  expiry, which a token must have, and `nbf` if it has one, within `bearer_leeway` seconds; `iss`, if `bearer_issuer` is named;
+  `aud`, if `bearer_audience` is; `azp` (or `client_id`), if `bearer_clients` is; the role, if `bearer_role` is, in the claim
+  that `bearer_roles_claim` names.
+- *Refusals*, as JSON. No token, or one that is not valid: 401, `{"error": "unauthorized", "message": …}`, with
+  `WWW-Authenticate: Bearer` (and `error="invalid_token"` if a token was sent). A valid token of a client that is not let in,
+  or without the role: 403, `{"error": "forbidden", "message": …}`. No keys to check with: 503,
+  `{"error": "keys unavailable", "message": …}`.
+- *Open.* `GET /health` is answered without a token. Nothing else is.
+
+The server speaks HTTP, not HTTPS: a token travels in clear unless what carries the connection encrypts it.
+
+**By a header that a proxy sets.** Behind a proxy that authenticates, name in `principal_header` the header in which the proxy
+gives the user: the server then takes the principal from it, and from nothing else. **That header is believed: the server must
+then be reachable by the proxy only, and the proxy must remove the header from what it receives.**
+
+## Where it answers
+
+With `"path_prefix": "/x/provapi"`, every path of the server is under that prefix, `/x/provapi/statements`,
+`/x/provapi/query/…`, and is answered nowhere else (404): for clients that call the Java service under such a path, with
+nothing in front of the server to rewrite it. `GET /health` is answered under the prefix and at the root too, for what watches
+the server without knowing the prefix. The `Location` of an answer starts with `public_url`, as without a prefix: give
+`public_url` the prefix if a client is to follow it.
 
 ## Configuration
 
@@ -152,6 +188,19 @@ A JSON object; each value can be given, or replaced, by a variable of the enviro
 | `max_body` | 16777216 | the largest body of a request, in bytes |
 | `public_url` | empty | what the `Location` of an answer starts with |
 | `all_or_nothing` | false | the records of one request all recorded, or none; by default each is recorded or not on its own, as by the Java service |
+| `path_prefix` | empty | what every path starts with, as `/x/provapi`; see *Where it answers* |
+| `bearer_issuer` | none | the issuer of the bearer tokens (`iss`); see *Who asks* |
+| `bearer_keys` | none | the keys that sign the tokens: a file, or the `http(s)://` address of a JWKS |
+| `bearer_audience` | none | audiences, one of which a token must have (`aud`) |
+| `bearer_clients` | none | clients to which a token may have been issued (`azp`, or `client_id`) |
+| `bearer_role` | none | the role that a token must have |
+| `bearer_roles_claim` | `realm_access.roles` | the claim where the roles are: a name, or a path of names |
+| `bearer_principal_claim` | `preferred_username` | the claim that gives the principal |
+| `bearer_leeway` | 30 | seconds by which the issuer's clock and the server's may differ |
+| `bearer_keys_refresh` | 3600 | seconds after which fetched keys are fetched again |
+
+In the environment, `PROVSTORE_BEARER_AUDIENCE` and `PROVSTORE_BEARER_CLIENTS` are lists separated by commas (an audience is
+often an address, which has a colon).
 
 A named query is run in a transaction that is read only, and rolled back: a query file cannot change the store. A query that
 makes temporary tables (PostgreSQL takes that for a write) says so by a line of its own, `-- @temporary-tables`; it is then run

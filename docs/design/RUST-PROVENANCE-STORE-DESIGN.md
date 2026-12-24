@@ -514,7 +514,8 @@ the comparison of RS8, and the third, `ancestors.sql`, which calls the traversal
   does the same by default; one transaction for all can be asked for (Q11).
 - The queries of §7.1; `GET /health`, which also checks the database.
 - **Authentication**: the server has no login. It listens on the loopback address by default, and takes the principal from a header set by a proxy, only
-  when that is configured. Without it, the principal is `nil`, as in Java (Q12).
+  when that is configured. Without it, the principal is `nil`, as in Java (Q12). Since 2026-12-24 it can also check a bearer
+  token itself, and serve its paths under a prefix (§8.3).
 - It logs the template, id, duration and outcome of a request, never the values of a record.
 
 ### 8.1 As built (RS10)
@@ -536,6 +537,7 @@ its items separated by `:`); a name that is not one of these is refused, so that
 | `max_body` | 16 MiB | a larger body is refused from its stated length, before it is read (413) |
 | `public_url` | empty | what the `Location` of an answer starts with |
 | `all_or_nothing` | false | the records of one request in one transaction (Q11) |
+| `path_prefix`, `bearer_*` | none | the prefix of the paths, and the check of a bearer token (§8.3) |
 
 *The endpoints shared with the Java service*, with its paths, media types and bodies:
 
@@ -596,6 +598,59 @@ the CSV with the endpoint's own lines of code. The same scripts as §10.1 and §
   the server answers without being started again; the submission that was refused, sent again under its key, is recorded once.
 - *The program*: started from a file, with the database from the environment; a wrong configuration said, exit 2; `/health`;
   ended by a signal, exit 0.
+
+### 8.3 A prefix for the paths, and a bearer token checked by the server (2026-12-24)
+
+Asked after RS11, for a server with nothing in front of it: clients written for the Java service call it under a context path,
+and send it a bearer token. Both are off unless configured, and the server is then as in §8.1. `modules-rust/README.md` is the
+guide; here, what was decided in building, for Luc to confirm (Q26, Q27).
+
+*The prefix.* `path_prefix` (`PROVSTORE_PATH_PREFIX`), as `/x/provapi`: every path is served under it and answered 404 outside
+it. `GET /health` is answered under the prefix and at the root too, since what watches a server is seldom told a prefix. The
+`Location` of a submission is unchanged: `public_url`, then the path without prefix; `public_url` is given the prefix by who
+configures the server. The log names the endpoint without the prefix.
+
+*The token.* On when `bearer_issuer` or `bearer_keys` is named; `principal_header` is then refused in the configuration, so
+that there is one source of the principal, and a header that a client sends is never believed beside a token.
+
+| Setting | Default | |
+|---|---|---|
+| `bearer_issuer` | none | the `iss` a token must have; alone, the keys are those of `<issuer>/.well-known/openid-configuration`, whose `issuer` must be the same |
+| `bearer_keys` | none | a file (a JWKS or one JWK, read at start: unreadable, and the server does not start) or the `http(s)://` address of a JWKS |
+| `bearer_audience` | none | one of them in `aud` |
+| `bearer_clients` | none | `azp`, or `client_id` if there is no `azp`, among them |
+| `bearer_role` | none | among the values of `bearer_roles_claim` |
+| `bearer_roles_claim` | `realm_access.roles` | a claim of that name, or else the path of names; an array of texts, or one text of words |
+| `bearer_principal_claim` | `preferred_username` | the Java service's (`TemplateService`) |
+| `bearer_leeway` | 30 | seconds, on `exp` and `nbf` |
+| `bearer_keys_refresh` | 3600 | seconds |
+
+- Signatures: RS256/384/512, PS256/384/512 (keys of 2048 bits at least), ES256, ES384, EdDSA (Ed25519). `none` and the `HS`
+  algorithms are refused before any key is looked at. A key of the set is used for the algorithm of its type only, for `alg` if
+  it states one, and not if its `use` is other than `sig`. A token that names a key (`kid`) is checked with that key alone.
+- `exp` is required. `iat` is not looked at.
+- Keys by address: fetched at the first token, not at start (the server starts whether or not the issuer answers); again when
+  older than `bearer_keys_refresh`, and when a token names a key that is not in the set; never more often than once a minute,
+  one fetch at a time; five seconds for the issuer to answer, one megabyte at most, no redirection followed. A fetch that fails
+  keeps the keys fetched before, without limit of age.
+- Refusals: 401 `{"error":"unauthorized"}` with `WWW-Authenticate: Bearer` (`error="invalid_token"` when a token was sent);
+  403 `{"error":"forbidden"}` for a valid token whose client or role is not let in; 503 `{"error":"keys unavailable"}` when
+  no key was ever fetched. The message says which check failed, never anything of the token. A refusal is logged without the
+  token or its claims.
+- Open without a token: `GET /health`. A path outside the prefix is 404 with or without a token; an unknown path under it asks
+  for a token first.
+
+*Built with* `ring` (signatures) and `ureq` with `rustls` (the fetch): 53 more packages in `Cargo.lock`, where the server had
+`httparse` and `tokio`. The root certificates are compiled in (`webpki-roots`), so the image `FROM scratch` needs none.
+
+*Tested* (`provstore-server/tests/access.rs`, tokens signed by the test with keys of its own, the issuer a listener of the
+test): each kind of key; tokens forged, unsigned, of another algorithm, of another key, expired, not yet valid, of another
+issuer, audience, client, without the role, without principal; keys fetched, fetched again when the issuer changes its key,
+kept when it goes away, eight requests together making one fetch; the issuer's discovery, and an issuer that says it is
+another; over HTTP, a record made by the token's principal and not read by another's, the refusals with their status, headers
+and body, and nothing recorded by a refused request; the prefix on every endpoint. *Not tested*: an issuer over HTTPS; a real
+issuer's tokens (Keycloak or other); the image of the Dockerfile, not built since these dependencies were added; a browser
+client, whose preflight `OPTIONS` request the server does not answer (it never did).
 
 ## 9. Where it goes
 
@@ -751,7 +806,7 @@ Each has a recommendation, which the board assumes.
 | **Q9** | CSV submissions? | **Not now**; JSON only, CSV is answered with 415. | Add a CSV reader driven by the descriptor. |
 | **Q10** | Signed receipts? | **Not now.** The hash is stored, so a signature can be added later. | Add them in the server stage, with the format of `ReceiptSigner`. |
 | **Q11** | An array of records: one transaction each? | **Each its own**, as Java, with an option for all in one. | All in one by default: safer, but different from Java. |
-| **Q12** | Authentication in the server? | **None of its own**; loopback by default, principal from a trusted proxy. | Verify JSON Web Tokens in the server. |
+| **Q12** | Authentication in the server? | **None of its own**; loopback by default, principal from a trusted proxy. | Verify JSON Web Tokens in the server. *Ruled 2026-12-24: the server also checks a bearer token itself, with no proxy in front (§8.3).* |
 | **Q13** | (added 2026-12-23, RS2) Without `rust_crate`, the compiler still writes its former Rust project in `target/generated-rust`, and runs cargo on it at every compilation of a catalogue with `rust_dir`, in tests too. Retire it? | **Not in this work**: its example belongs to a catalogue outside this repository. Retire it when that catalogue has `rust_crate`. | Retire it now. |
 | **Q14** | (added 2026-12-23, RS4) The Java store hashes a composite from its elements as the database returns them, by a query without `ORDER BY` (`TemplateQuery.queryComposite`). Since RS1 the elements are inserted in the order sent, so the database returns them so in practice, but nothing says it must. The Rust store reads them in the order of the linker's rows (`ORDER BY l.id`), as the Java store does when it answers a repeated key; that is the order sent. Say so in Java too? | **Yes, later, as a change of its own**: `ORDER BY linker.id` in `queryComposite`. It changes no hash that is right today. Not done in this work: it is the Java store's behaviour. | Leave it. |
 | **Q15** | (added 2026-12-23, RS4) Two limits of "the same hash as Java" (D7), found when reproducing it. (a) A double is written by `Double.toString`, which changed in Java 19: the Rust store writes what Java 19 and later write. A Java store on an older JVM would hash some doubles differently, from the Java store on a newer JVM too. (b) A time before 1583 reaches the Java store through JDBC in another calendar, and one after 9999 is written with a sign: the Rust store refuses to hash such a time rather than risk another hash. | **Accept both**: the build needs Java 21, and such times are not provenance of this era. The refusal is an error on recording, with the reason. | Reproduce the old JVM's doubles as an option; investigate the old times. |
@@ -765,3 +820,5 @@ Each has a recommendation, which the board assumes.
 | **Q23** | (added 2026-12-23, RS9) **Access, in the Java service's traversals.** `recursiveTraversal` and `sliceTraversal` join `record_index` and `access_control` and then add the condition of access with `andAccessControl`, which lands in the `ON` clause of the last `LEFT JOIN`, where it removes no row. Measured: a stranger is answered the same connections as a reader (1,028 and 1,393 over the test's questions, for each of four principals). The connections carry identifiers, templates, properties and semantic types, not values; what the service then draws from them was not examined. The Rust store answers a connection only if the principal may see both its records. Recommended: the same in the Java service (the condition in a `WHERE`, on both ends); Luc to decide. |
 | **Q24** | (added 2026-12-23, RS10) The CSV that the Java service answers to a search (`POST /templates/records`) begins with an empty line: its printer is given a header of no column, and writes it. The Rust server writes the same line, for a client that skips it. **Recommendation**: remove it in the Java service when its clients allow, and then in the Rust server. |
 | **Q25** | (added 2026-12-23) **A defect of the Java service, found by reading, not by running.** A unique value registered again without a submission key has one more row of `record_index`. `TemplateLogic.submitPostProcessing` then reads the record by a query that joins `record_index`, which returns the record once for each of those rows; more than one row is taken to be a composite. So (i) the hash kept is that of a composite of the repeated lines, different at each registration, and not the hash of the record; `updateHash` writes it in every row of the record; (ii) the relations are not written again, which is right, but by this accident. The Rust store had been made to write the relations at each registration, believing that the Java store did (Q20 b): each registration added a copy. It now writes them once, and keeps the hash of the record in the row of each registration, as before. The two stores then have the same relations, and differ in the hash kept for such a record: the Rust store's is the one that `/rehash` computes. | **Correct the Java service**: hash the record once, whatever the number of its rows in `record_index`, and say on purpose that relations are written at the first registration only. To decide with it: whether a registration that changes nothing needs a row of `record_index` at all. | Leave it: a client that gives a submission key to its registrations meets neither effect. **Ruled 2026-12-23: one row of `record_index` for each distinct principal, in both stores.** Done in the Rust store and in the Java service (T73 of `TODO.md`, which says what is not yet tested in the service). |
+| **Q26** | (added 2026-12-24, §8.3) Four choices in the bearer check. (a) A valid token whose client or role is not let in is answered **403**, not 401, so that a client can tell "log in again" from "this account may not". (b) When the issuer's keys were never fetched, a request with a token is answered **503**; when a later fetch fails, the keys fetched before are kept **without limit of age**. (c) The principal is `preferred_username` by default, as in the Java service; the roles are read in `realm_access.roles` by default, which is where Keycloak puts them. (d) `principal_header` and the bearer settings together are refused at start. | As built. | (a) 401 for all. (b) A limit of age after which the kept keys are dropped (503). (c) Other defaults (`sub`; `roles`). |
+| **Q27** | (added 2026-12-24, §8.3) Two choices in the prefix. (a) `GET /health` is answered at the root as well as under the prefix, and without a token. (b) `Location` does not take the prefix by itself: `public_url` carries it. | As built. | (a) Health under the prefix only. (b) `Location` = `public_url` + prefix + path. |

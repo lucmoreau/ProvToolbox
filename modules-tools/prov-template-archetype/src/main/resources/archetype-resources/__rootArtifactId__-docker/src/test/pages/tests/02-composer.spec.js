@@ -96,6 +96,42 @@ test('a record answered as CSV', async ({ page }) => {
     expect(page.errors).toEqual([]);
 });
 
+// Received as CSV, the answer has no ID: the page takes the record from the answer's Location, for its links and its
+// explanation; those of the previous submission go.
+test('a record received as CSV: its provenance links and its explanation, from its Location', async ({ page }) => {
+    await open(page);
+    const t = (await simple(page))[0];
+    await compose(page, t.fqn);
+    for (const [v, x] of Object.entries(caseValues(t, 3))) await fill(page, v, t.types[v], x);
+    await page.locator('#toggle-explanations').check();
+    const before = (await submit(page, 'json'))[0].ID;
+    await expect(page.locator('#prov_xplain')).not.toBeEmpty();
+    await page.locator('#toggle-accept-format').check();
+    for (const how of ['csv', 'json']) {
+        await test.step(`submitted as ${how}, received as CSV`, async () => {
+            await page.evaluate(() => { document.querySelector('#enact_result').innerHTML = ''; });
+            const response = page.waitForResponse(r => /\/provapi\/statements\/?$/.test(r.url()) && r.request().method() === 'POST');
+            await page.locator(how === 'csv' ? '#button-submit-csv' : '#button-submit-json').click();
+            const r = await response;
+            expect(r.status()).toBe(200);
+            expect(r.headers()['content-type']).toContain('text/csv');
+            const location = r.headers()['location'];
+            const m = /\/provapi\/template\/([^/]+)\/(\d+)$/.exec(location || '');
+            expect(m, `Location ${location}`).not.toBeNull();
+            expect(m[1]).toBe(t.fqn);
+            expect(Number(m[2])).not.toBe(before);
+            await expect(page.locator('#enact_result')).toContainText('Reconstructed bean');
+            await expect(page.locator('#prov_link a')).toHaveCount(3);
+            for (const a of await page.locator('#prov_link a').all()) {
+                expect(await a.getAttribute('href')).toMatch(new RegExp(`/provapi/template/${t.fqn}/${m[2]}\\.(svg|provn|jsonld)$`));
+            }
+            await expect(page.locator('#prov_xplain')).not.toBeEmpty();
+            expect((await page.locator('#prov_xplain').innerText()).trim().length).toBeGreaterThan(10);
+        });
+    }
+    expect(page.errors).toEqual([]);
+});
+
 test('a record: its provenance in each format, its explanation, the CSV Logger', async ({ page }) => {
     await open(page);
     const t = (await simple(page))[0];

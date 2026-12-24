@@ -1,6 +1,7 @@
 See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 
 `2.6.1-SNAPSHOT`
+* NOTE: 2.6.1 is the last release that uses JSweet (forms.html, with j4ts's bundle.js and the template library's js/bundle.js); form2.html, on the compiler's own JavaScript (js/past-bundle.js), will replace forms.html, and T71 decommissions JSweet
 * pom.xml: remove war files (and docker packages) from maven central release
 * prov-model: IndexedDocument merges repeated qualified specializationOf, alternateOf and hadMember (it threw UnsupportedOperationException), and no longer drops a qualified alternateOf with an id or a qualified hadMember without one
 * prov-template-compiler: The generated Python enactors (LocalEnactor, BeanHistory, BeanLocalEnactor3) run, and number a template's outputs as the Java ones do; a single template's method is named process, not _ (T50)
@@ -43,6 +44,7 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * prov-template-archetype: make test.pages, tests of form2.html in a browser (Playwright, in a container on the stack's network) on a stack of the image: every template of the catalogue filled with values of each type and submitted, composites, the records stored, their provenance and hashes, and the Navigator, Slicer, Querier, Documentation, Activity, API and Instantiater tabs; long chains and a lattice walked by the Navigator, the Slicer and a recursive query, within bounds; the Activity's counts and charts against a known load; see the docker module's README (T53)
 * prov-template-library: a test catalogue, -datatypes (DtMeasuring, DtDeriving, DtCombining, DtMeasuringComposite), with a variable of each type a template stores: string, int, double, boolean, dateTime; a derived or combined value is a measurement too, so records chain and join to any length (T53)
 * prov-template-archetype: form2.html: the Querier's table is built anew for a query with other columns, the bindings menu's Clear works, the Instantiater's example template is found where the library has it, and the Activity chart's legend is no longer drawn over its title (T53)
+* prov-template-archetype: form2.html: a submission received as CSV (Receive: CSV) shows the links to its record's provenance and its explanation, from the answer's Location, as one received as JSON does; the links and explanation of the previous submission no longer stay (T53)
 
 `2.6.0`
 * prov-template-compiler: Fixed issue with log2prov (T32)

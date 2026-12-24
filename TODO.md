@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T75** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T76) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T76** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T77) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,11 +21,12 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T76 | The service's traversals (`recursiveTraversal`, `sliceTraversal`) answer every connection to every principal: the condition of access is in the `ON` of a `LEFT JOIN`, where it filters nothing. | 🔴 HIGH | Service / Security | [T76 section](#-t76-the-services-traversals-are-not-filtered-by-access) |
 | T75 | A named reading that declares temporary tables (T74) runs in a transaction that may write: it is rolled back, but a rollback does not undo everything (sequences, locks held meanwhile). Give such a reading the protection of the others. | 🟡 LOW (left for now, 2026-12-24) | Store / Rust | [T75 section](#-t75-the-protection-of-a-reading-that-declares-temporary-tables) |
 | T74 | The Rust server refused a named reading that makes a temporary table, with a 500. Ruled: a reading that declares `-- @temporary-tables` is run in a transaction that may write, rolled back at its end; one that writes without declaring it is refused with a 501 that says so. Done in the Rust store; what the declared reading loses of the protection is T75. | ✅ DONE (on its branch) | Store / Rust | [T74 section](#-t74-a-reading-that-makes-a-temporary-table-is-refused-by-the-rust-server) |
 | T73 | A `@unique` value registered again without a submission key: the service kept one more row of `record_index` each time and a hash that was not the record's. Now one row for each principal, the hash of the one record, the relations once. Changed in the service and tested on both stores with a catalogue that has a unique variable; what is left is in its section. | ✅ DONE (on its branch) | Service / Store | [T73 section](#-t73-a-unique-value-registered-again-one-row-of-record_index-for-each-principal) |
 | T72 | The provenance store in Rust (`modules-rust`): built to its board, on its branch; what is left before and after its merge. | ⬜ BACKLOG | Store / Rust | [T72 section](#-t72-the-provenance-store-in-rust-what-is-left) |
-| T71 | The service's traversals (`recursiveTraversal`, `sliceTraversal`) answer every connection to every principal: the condition of access is in the `ON` of a `LEFT JOIN`, where it filters nothing. | 🔴 HIGH | Service / Security | [T71 section](#-t71-the-services-traversals-are-not-filtered-by-access) |
+| T71 | Decommission JSweet after release 2.6.1, the last to use it: `form2.html` becomes the only page, and JSweet goes from the template library, the compiler, the archetype, `service-templates` and the build. | ⬜ BACKLOG | Template compiler / JavaScript, Archetype, Build | [T71 section](#-t71-decommission-jsweet) |
 | T70 | The page tests of the archetype (T53) cover only string, int, double, boolean and dateTime: test, and where needed support, the other types the compiler declares (long, float, decimal, date, json). | ⬜ BACKLOG | Template compiler / Archetype / Tests | [T70 section](#-t70-the-other-data-types-in-the-page-tests) |
 | T67 | What T53 left: `forms.html` and the template library still run JavaScript made by JSweet; the compiler's own JavaScript writes a float as `16`, not `16.0`; the library's JavaScript is checked by hand, not by a test. | ⬜ BACKLOG | Template compiler / JavaScript, Archetype | [T67 section](#-t67-what-t53-left-jsweet-numbers-and-a-test-of-the-librarys-javascript) |
 | T66 | The service for a one-template catalogue made with the plugin's goals stores a record but none of its relations (text identifiers written without quotes in SQL), and its Browser tab calls `search_records_for_<relation>`, which the catalogue's SQL does not define. | 🟡 MEDIUM | Service / SQL | [T66 section](#-t66-a-one-template-catalogues-service-stores-no-relations-and-its-browser-tab-fails) |
@@ -226,9 +227,9 @@ Not checked: that the test fails on the service as it was before the change.
 
 ---
 
-### 🔴 T71: The service's traversals are not filtered by access
+### 🔴 T76: The service's traversals are not filtered by access
 
-**Priority**: 🔴 HIGH (proposed, not yet ruled).  **Category**: Service / Security.  **Filed 2026-12-23**, found while building the traversals of the Rust store (its design, Q23).
+**Priority**: 🔴 HIGH (proposed, not yet ruled).  **Category**: Service / Security.  **Filed 2026-12-23**, found while building the traversals of the Rust store (its design, Q23). Filed as T71 on the branch of the Rust store, and renumbered when that branch met `development2_0`, where T71 had been taken; the branch's earlier commits name it T71.
 
 `TemplateQuery.recursiveTraversal` and `sliceTraversal` join `record_index` and `access_control` to the connections that the
 traversal functions answer, and add the condition of access (`andAccessControl`) after the last join: it lands in the `ON`
@@ -257,13 +258,56 @@ Stages RS1 to RS11 of the board are built.
 
 **Left.**
 - The rulings asked in the design's §13: Q14 to Q24. Two are faults of the Java service: Q17 (text identifiers unquoted in the
-  SQL of relations: the cause of T66's first fault) and Q23 (T71).
+  SQL of relations: the cause of T66's first fault) and Q23 (T76).
 - What was ruled "later": CSV submissions (Q9), signed receipts (Q10), authentication (Q12), the export of a record as PROV (Q8, ruled no).
 - `GET /live/{relation}/{id}` and `GET /catalogue/backward-dispatch`, which the server does not offer.
 - What the board lists as not verified: the Java service's web layer was not run beside the server; the container image was
   written and not built; no measure under many requests at once; *pg* (its catalogue's SQL does not install).
 
 **DoD.** Each line above ruled, and built or dropped.
+### ⬜ T71: Decommission JSweet
+
+**Priority**: ⬜ BACKLOG (not yet ruled).  **Category**: Template compiler / JavaScript, Archetype, Build.  **Filed 2026-12-24**, at
+Luc's request. To be done after release 2.6.1, which is the last release to use JSweet (`RELEASES.md`); takes over item 1 of T67.
+
+**Where JSweet is now.** `forms.html` (archetype and `service-templates`) runs JavaScript made by JSweet: j4ts's `bundle.js`
+(`java.*`) and the catalogue's `js/bundle.js`, the generated client transpiled. `form2.html` (T53) runs instead on
+`js/past-bundle.js`, the JavaScript the compiler emits through PAST (`javascript_dir`), with its runtime and `TemplateManager.js`;
+the page tests (`make test.pages`) test `form2.html` only. JSweet costs the build a nested Maven run (`mvn -f pom-jsweet.xml
+jsweet:jsweet`) with `--add-opens` for `jdk.compiler`, and JSweet's own repository (`repository.jsweet.org`).
+
+**The gap to close first.** The PAST JavaScript runtime (`prov-template-compiler`, `src/main/resources/js/past/`) has `List`,
+`Map`, `StringBuilder`, `AtomicInteger` and four exceptions. The JSweet candy (`prov-jsweet-candy-java`) also gives the JavaScript
+`JsonText` (template subtypes, T36, T42), `Pseudonyms` (T31) and the CSV escaping (T60), which Python and Rust have as ports. A
+catalogue that uses them would fail in `form2.html` today; `-datatypes` and plead do not.
+
+**Fix (proposed).**
+1. **Runtime.** `JsonText`, `Pseudonyms` and the CSV escaping in `js/past/`, named in `JavaScript.RUNTIME`, and checked under node
+   against the same vectors as the other ports (`t33/escape-csv-vectors.json`, `t36/json-text-vectors.json`), in place of the
+   candy.
+2. **Pages.** `forms.html` becomes `form2.html`, in the archetype and in `service-templates` (`index.html` and links point to it);
+   the page tests (T53) keep testing it.
+3. **Archetype and `service-templates` poms.** No `org.jsweet:j4ts` webjar.
+4. **`prov-template-library`.** No `antrun-jsweet` execution, no `src/main/jsweet/pom-jsweet.xml`, no `"jsweet": true` in
+   `tp_datatypes.json`, `tp_pg.json`, `tp_plead.json`, `tp_ptm.json`; `src/main/javascript/client.test.js` (jest, on the JSweet
+   `bundle.js`) replaced by a test of the PAST JavaScript under node (T67, item 3).
+5. **Compiler.** No `makeSubPomJweet`, `addJsweetCall`, `addJSweetDependency` (`CompilerMaven`), nor their calls in
+   `ConfigProcessor`; `TemplateManager.js` is written by `JavaScriptBundle` only (`exportMiscFiles` copies it when `jsweet` is
+   set). The option `jsweet` (`TemplatesProjectConfiguration`, the schema) is still accepted for a release, ignored with a
+   warning, so that existing catalogues still build; then removed. The node runs of the JSweet bundle in the T34/T36 tests
+   (`run_client_bundle.js`, and the candy branches of `T36SubtypeTest`) go, the PAST runs stay.
+6. **Modules and build.** `prov-jsweet-candy-js` and `prov-jsweet-candy-java` out of `modules-template/pom.xml` (and the
+   repository); the `jsweet.*` and `webjars.j4ts.version` properties and the note on Java 12 out of the root pom; the commented
+   `jsweet-central` repository out of the compiler's pom.
+7. **Text.** The comments that name JSweet (the generated code's "in a way that jsweet can compile", `JsonText` and `Pseudonyms`
+   in prov-model, `CompilerSubtype`, `Constants`), the archetype's READMEs, and `.idea`.
+
+**Outside ProvToolbox.** Catalogues built elsewhere (`provenance-templates-library`, the book's) have their own JSweet steps; they
+can drop them once they ship `past-bundle.js` (`javascript_dir` and the `<js>` line of their pom).
+
+**DoD.** No JSweet anywhere in the build (`git grep -i 'jsweet\|j4ts'` finds only history: `RELEASES.md`, `DONE.md`); one page,
+`form2.html`, served as `forms.html`, and its page tests pass; the JavaScript runtime has `JsonText`, `Pseudonyms` and the CSV
+escaping, tested against the shared vectors.
 
 ---
 
@@ -290,10 +334,7 @@ Browser, Navigator, Slicer).
 
 **Priority**: ⬜ BACKLOG (not yet ruled).  **Category**: Template compiler / JavaScript, Archetype.  **Filed 2026-12-22**, by T53.
 
-1. **JSweet is still used.** `forms.html` loads j4ts's `bundle.js` and the catalogue's `js/bundle.js` (JSweet); the template library
-   still makes them in its own build. `form2.html` runs on the compiler's own JavaScript instead, which the library's webjar now
-   has too (T53: `javascript_dir`, `js/past-bundle.js`). Once `form2.html` has been used for a while, `forms.html` can become
-   `form2.html` (archetype and `service-templates`), and JSweet (`jsweet`, `pom-jsweet.xml`, T34) can go.
+1. **JSweet is still used.** Moved to T71, which decommissions JSweet after release 2.6.1.
 2. **Floats.** A JavaScript number has no `.0`: for the library's `plead_validating`, Java writes `score_value` as `16.0` in the
    CSV and the SQL, the JavaScript as `16`. The service reads both; a hash of the CSV line (T60) would differ.
    In JSON, the service does not read it: `[{"isA": "...PleadValidating", ..., "score_value": 16}]` posted to
@@ -309,11 +350,10 @@ Browser, Navigator, Slicer).
    test catalogues only. Note (T50 session): jest is no longer installed on this machine, and the library's build reports
    success without it, so its JavaScript tests can be missed silently.
 
-**Fix (proposed).** (1) `javascript_dir` and a `<js>` directory in the library's build, then `forms.html` from `form2.html`, then
-JSweet removed. (2) The converters write a float through a helper that keeps `.0`, from the variable's type. (3) A test in
+**Fix (proposed).** (1) T71. (2) The converters write a float through a helper that keeps `.0`, from the variable's type. (3) A test in
 `prov-template-library` that runs the generated JavaScript under node, as `T53JavaScriptTest` does.
 
-**DoD.** No JSweet in the build; the CSV of a float is the same in Java and JavaScript; a test of the library's JavaScript.
+**DoD.** The CSV of a float is the same in Java and JavaScript; a test of the library's JavaScript.
 
 ---
 

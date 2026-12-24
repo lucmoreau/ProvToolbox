@@ -317,7 +317,7 @@ machine.
 
 **Built 2026-12-23.** The guide, `modules-rust/README.md`: from a catalogue to a first record, the readings, a first traversal, named queries, who asks, the
 configuration, the container, the library in a Rust program, the tests. The program has one more command, `provstore-server install catalogue.sql [configuration]`,
-so that the guide needs no code. `modules-rust/Dockerfile` (the program alone, in an empty image). `TODO.md`: T71 (the Java service's traversals, Q23) and T72 (what
+so that the guide needs no code. `modules-rust/Dockerfile` (the program alone, in an empty image). `TODO.md`: T76 (the Java service's traversals, Q23; filed as T71, renumbered at the merge) and T72 (what
 is left of this store). The design says what was built in §4 to §10, stage by stage; its §9 names the dependencies as they are.
 Checks: the guide followed command by command on a new cluster of PostgreSQL 14, with the program built for release: installed, two records of which the second
 uses what the first made, the second sent again under its key, the seven readings, a traversal backward and one forward: the answers printed in the guide are
@@ -368,5 +368,5 @@ The recommendations of Q1–Q12. A different answer changes:
 | 2026-12-23 | RS8 built: named queries, their answers equal to the Java service's character for character. Q22 added. |
 | 2026-12-23 | RS7 built: the reading questions, equal answers from the two stores for who made a record, who has a grant, a reader and a stranger. Q21 added. |
 | 2026-12-23 | RS10 built: the server; over HTTP, submissions and questions equal to the Java store's. Q24 added. |
-| 2026-12-23 | RS11 built: the guide, followed on a new database; the install command; the Dockerfile (not built); T71 and T72 filed; the final build, 448 Java and 57 Rust tests. Every stage is built: the merge awaits Luc. |
+| 2026-12-23 | RS11 built: the guide, followed on a new database; the install command; the Dockerfile (not built); T71 (now T76) and T72 filed; the final build, 448 Java and 57 Rust tests. Every stage is built: the merge awaits Luc. |
 | 2026-12-23 | After RS11: a single record's transaction begins and ends in the messages of its savepoint: 0.70 ms a record down to 0.51 (the Java store: 0.54). |

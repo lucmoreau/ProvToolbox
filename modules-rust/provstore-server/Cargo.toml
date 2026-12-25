@@ -17,8 +17,9 @@ log = { workspace = true, features = ["std"] }
 httparse = "1"
 ring = "0.17"
 ureq = { version = "2", default-features = false, features = ["tls"] }
-# (as ureq has it: to trust the certificate authority that the configuration names)
+# (as ureq has them: to trust the certificate authority that the configuration names, beside the public ones)
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
 
 [dev-dependencies]
 libc = "0.2"

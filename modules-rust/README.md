@@ -150,8 +150,8 @@ needs to stand in front of the server for this.
   request with a token is answered 503 until the issuer answers.
 - *A private certificate authority.* Keys are fetched over HTTPS from an issuer whose certificate is of a public authority. If
   it is of an authority of your own, name in `bearer_ca` the file of that authority's certificate, in PEM (several one after
-  the other, if there are several). Those are then the only authorities trusted for the fetch, and no public one. The file is
-  read when the server starts. It holds the authority's certificate, not the issuer's own.
+  the other, if there are several). They are trusted for the fetch beside the public ones. The file is read when the server
+  starts. It holds the authority's certificate, not the issuer's own.
 - *What is checked.* The signature (RSA, ECDSA P-256 and P-384, Ed25519; never a shared secret, never an unsigned token); the
   expiry, which a token must have, and `nbf` if it has one, within `bearer_leeway` seconds; `iss`, if `bearer_issuer` is named;
   `aud`, if `bearer_audience` is; `azp` (or `client_id`), if `bearer_clients` is; the role, if `bearer_role` is, in the claim
@@ -196,7 +196,7 @@ A JSON object; each value can be given, or replaced, by a variable of the enviro
 | `path_prefix` | empty | what every path starts with, as `/x/provapi`; see *Where it answers* |
 | `bearer_issuer` | none | the issuer of the bearer tokens (`iss`); see *Who asks* |
 | `bearer_keys` | none | the keys that sign the tokens: a file, or the `http(s)://` address of a JWKS |
-| `bearer_ca` | none | a PEM file of the certificate authorities trusted when keys are fetched, instead of the public ones |
+| `bearer_ca` | none | a PEM file of certificate authorities trusted when keys are fetched, beside the public ones |
 | `bearer_audience` | none | audiences, one of which a token must have (`aud`) |
 | `bearer_clients` | none | clients to which a token may have been issued (`azp`, or `client_id`) |
 | `bearer_role` | none | the role that a token must have |

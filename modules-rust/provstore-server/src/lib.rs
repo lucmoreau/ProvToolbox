@@ -97,8 +97,8 @@ pub struct Config {
     /// again.
     #[serde(default)]
     pub bearer_keys: Option<String>,
-    /// The certificate authorities that sign the issuer's certificate, a file in PEM: the `https://` addresses from which keys
-    /// are fetched are then trusted by these alone. Unnamed, by the public authorities.
+    /// Certificate authorities, a file in PEM, that are trusted beside the public ones when keys are fetched from an `https://`
+    /// address: for an issuer whose certificate is of a private authority.
     #[serde(default)]
     pub bearer_ca: Option<String>,
     /// The audiences, one of which a token must have in `aud`; none, and `aud` is not looked at.

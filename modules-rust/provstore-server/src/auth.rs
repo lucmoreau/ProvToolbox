@@ -140,18 +140,25 @@ fn parse_keys(json: &Json) -> Result<Vec<Key>, String> {
     Ok(keys)
 }
 
-/// What asks the issuer: trusting the certificate authorities of this file alone, or, without one, the public authorities.
-fn agent(authorities: Option<&str>) -> Result<ureq::Agent, String> {
-    // (a redirection is not followed: the keys are where the configuration, or the issuer, says)
-    let builder = ureq::AgentBuilder::new().timeout(FETCH_TIMEOUT).redirects(0);
-    let Some(file) = authorities else { return Ok(builder.build()) };
-    let mut roots = rustls::RootCertStore::empty();
+/// The public certificate authorities, and those of this file.
+fn authorities(file: &str) -> Result<rustls::RootCertStore, String> {
+    let mut roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+    let public = roots.len();
     for certificate in CertificateDer::pem_file_iter(file).map_err(|e| format!("the certificate authorities {file}: {e}"))? {
         certificate.map_err(|e| e.to_string()).and_then(|c| roots.add(c).map_err(|e| e.to_string())).map_err(|e| format!("the certificate authorities {file}: {e}"))?;
     }
-    if roots.is_empty() {
+    if roots.len() == public {
         return Err(format!("the certificate authorities {file}: no certificate in PEM (-----BEGIN CERTIFICATE-----)"));
     }
+    Ok(roots)
+}
+
+/// What asks the issuer: trusting the public certificate authorities, and those of this file if there is one.
+fn agent(file: Option<&str>) -> Result<ureq::Agent, String> {
+    // (a redirection is not followed: the keys are where the configuration, or the issuer, says)
+    let builder = ureq::AgentBuilder::new().timeout(FETCH_TIMEOUT).redirects(0);
+    let Some(file) = file else { return Ok(builder.build()) };
+    let roots = authorities(file)?;
     // (ring's algorithms, those that ureq uses without this file: deprecated for having no post-quantum key exchange)
     #[allow(deprecated)]
     let provider = rustls::crypto::ring::default_provider();
@@ -455,6 +462,14 @@ mod tests {
         // a claim whose name has a dot is read by its name; roles as one text of several words
         let named = bearer(json!({"bearer_role": "recorder", "bearer_roles_claim": "https://issuer.example/roles", "bearer_principal_claim": "email"}));
         assert_eq!(named.claims(&of(json!({"exp": 100, "email": "joe@example.org", "https://issuer.example/roles": "reader recorder"})), 0).unwrap(), "joe@example.org");
+    }
+
+    #[test]
+    fn the_authorities_of_a_file_are_beside_the_public_ones() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/test-authority.pem");
+        let roots = authorities(file).unwrap().roots;
+        assert_eq!(roots.len(), webpki_roots::TLS_SERVER_ROOTS.len() + 1);
+        assert!(webpki_roots::TLS_SERVER_ROOTS.iter().all(|public| roots.contains(public)));
     }
 
     #[test]

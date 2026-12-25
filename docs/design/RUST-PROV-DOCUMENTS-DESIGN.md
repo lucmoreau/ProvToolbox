@@ -75,12 +75,12 @@ Java has interfaces (`model/model/`) and one implementation (`model/vanilla/`), 
 pub struct QualifiedName { pub namespace: Rc<str>, pub local: Rc<str>, pub prefix: Option<Rc<str>> }  // equal by namespace and local, as in Java
 pub enum  Value         { Name(QualifiedName), Lang { value: String, lang: Option<String> }, Text(String) }
 pub struct Attribute    { pub kind: AttributeKind, pub element: QualifiedName, pub value: Value, pub datatype: QualifiedName }
-pub enum  Statement     { Entity(Entity), Activity(Activity), Agent(Agent), Used(Used), WasGeneratedBy(WasGeneratedBy), /* … */ }
+pub struct Statement    { pub kind: Kind, pub id: Option<QualifiedName>, pub arguments: Vec<Option<QualifiedName>>, pub times: Vec<Option<String>>, pub attributes: Attributes }
 pub struct Bundle       { pub id: QualifiedName, pub statements: Vec<Statement>, pub namespace: Namespace }
 pub struct Document     { pub items: Vec<StatementOrBundle>, pub namespace: Namespace }
 ```
 
-(Sketch. `Arc` replaces `Rc` if documents cross threads in the server.) There is no `ProvFactory` trait: with one implementation it would add nothing (P2).
+(Sketch. Built with `Arc`, since documents cross threads in the server, and with one structure for all statements: a table by `Kind` says what its arguments and times are, so that the serialisers and the merge need no code per kind.) There is no `ProvFactory` trait: with one implementation it would add nothing (P2).
 The factory is a struct with the methods of §3.1, named as the emitter names them (`new_entity`, …).
 
 A value that is not text is kept as Java's `toString()` writes it, with its datatype. For a double or a float this is Java's own notation
@@ -105,15 +105,14 @@ which are therefore the same from one call to the next.
   `2026-07-01T10:00:00.000Z` by a server in UTC and `2026-07-01T11:00:00.000+01:00` by one in London. Rust does the same (P5, ruled): the **zone of the machine**, as the environment
   variable `TZ` or the system gives it. It is read with the C library's `localtime_r` (crate `libc`, already among the server's dependencies), so no table of time zones is added.
   Compared with Java in seven zones, 40,000 times in each, many of them close to a change of the clocks, with and without a zone in the text: no difference at all in UTC, none from 1970 on
-  in London, New York, Kolkata, Lord Howe and Dublin, and none in the decades of the 1900s, 1920s, 1940s and 1960s in the three of them where these were looked at (London, New York, Kolkata). Two differences are stated:
-  - before 1900, for a zone other than UTC, where the offsets were local solar times (not looked into further);
+  in London, New York, Kolkata, Lord Howe and Dublin, and none in the decades of the 1900s, 1920s, 1940s and 1960s in the three of them where these were looked at (London, New York, Kolkata). One difference is stated:
   - where the two machines have other editions of the time-zone tables: Casablanca differed (2,236 of 20,000 between 1970 and 2037, and all later ones). Java carries its own tables, Rust uses the system's.
 
   Two servers give the same document only if they run in the same zone. In a container, the image must have the system's tables (`tzdata`), or every zone is taken as UTC without a word:
   the server writes its zone in the log when it starts.
 - **Which texts are times.** Java accepts more than date-times: `2026-07-01`, `2026`, `10:00:00`, `T24:00:00`, and refuses `2026-07-01 10:00:00` and
   `2026-07-01T10:00Z`. A text without zone is taken in the machine's zone; when the clocks go back and it names two instants, the later one, as Java does. A refused text is an exception in Java, a typed error in Rust.
-  For the year 0001 Java answers two days later (`0001-01-03`), an effect of its calendar; Rust writes the day given, a stated difference.
+  Java writes a date before 15 October 1582 in the Julian calendar (`0001-01-01` becomes `0001-01-03`), and takes the zone's present offset, without summer time, before 1900: Rust does both (DR2).
 - **Random identifiers.** A bundle without a value gets a random `uuid`. The caller passes the source of identifiers, so that tests can fix it.
 - **`PROV_API`** and the other variables substituted in prefixes (`${PROV_API}/live/file/`) are passed by the caller; one that is undefined is left as written, as in Java.
 
@@ -323,7 +322,7 @@ A throwaway prototype, not in the repository. Java's files were written by the c
 | Model, merge, JSON-LD and PROV-N, on random sets of documents and on those of the library's 15 builders | the same bytes: 12,060 files of 12,060 (JDK 23, UTC); 1,260 of 1,260 (JDK 21, UTC); 1,260 of 1,260 (JDK 25, London time) |
 | From a record to files, the 15 builders put into Rust by a script from the generated Java | the same bytes: 60 files of 60 (4 records per builder; the first alone, and the four merged) |
 | The Graphviz text, on 500 random sets and the 15 builders, direct and merged | the same bytes: 1,030 of 1,030 (JDK 21, UTC) |
-| The machine's time zone in Rust, seven zones, 40,000 times each | the same from 1970 on, but for Casablanca; before, §3.5 |
+| The machine's time zone in Rust, seven zones, 40,000 times each | the same from 1970 on, but for Casablanca; before, see §3.5; the crate itself, DR2, is the same from the year 1 to 2500 in UTC and five zones, 100,000 times each, but for three in Dublin in 1925 |
 | The text of doubles and floats | 300,000 values of each, no difference (JDK 21) |
 | The present emitter on the builder's class, one template | runs; the result does not compile (§4.2) |
 | Which texts Java takes as times | 18 texts, two zones (§3.5) |

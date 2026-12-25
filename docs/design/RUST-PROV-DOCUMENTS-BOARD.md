@@ -17,7 +17,7 @@ Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections
 | | Stage | Needs | Size | Status |
 |---|---|---|---|---|
 | DR1 | Java: a copied statement keeps its attributes (T78) | P4 | S | ✅ 2026-12-25 |
-| DR2 | The crate, the model and the factory | P1, P2 | M | ⬜ |
+| DR2 | The crate, the model and the factory | P1, P2 | M | ✅ 2026-12-25 |
 | DR3 | The two serialisers, and Java's orders | DR2 | L | ⬜ |
 | DR4 | Merging | DR1, DR3 | M | ⬜ |
 | DR5 | The generated builder: one template, then the way is chosen | DR2, P6 | M | ⬜ |
@@ -64,6 +64,11 @@ the types of values (`getXsdType`); numbers in Java's notation; times (reading J
 ones, against a reference file by Java; in UTC, London, New York, Kolkata, Lord Howe and Dublin, near the changes of the clocks too. The substitution of variables, one undefined among them.
 
 **Done when**: these pass, and the differences of §3.5 (before 1900, the year 0001, other editions of the tables) are stated in the crate's documentation.
+
+**Built 2026-12-25.** Reference files by Java (`java/References.java`, kept in `tests/reference`), read by `cargo test` without Java: 1,200 numbers, 300 local names, 600 times and the odd forms in each of six zones.
+With larger ones made for the occasion (`PROV_MODEL_REFERENCES`): 200,000 doubles and floats, and 50,000 local names, no difference; 100,000 times from the year 1 to 2500 in each zone, no difference in UTC, London, New York, Kolkata and Lord Howe, and three in Dublin,
+all on 4 October 1925, where the two tables of time zones do not agree. The differences of §3.5 before 1900 and for the year 1 are gone: Java's rule was found and followed.
+The crate states what remains. The three warnings of unused code go with DR3. **Not tested**: another system than macOS; other editions of the tables (Casablanca, §3.5).
 
 ### DR3. The two serialisers, and Java's orders (§5, §6)
 
@@ -160,6 +165,7 @@ more requests than the limit wait. A refused text (a control character): 500, an
 
 | Date | |
 |---|---|
+| 2026-12-25 | DR2 built: the crate `prov-model`, with the model, the factory, numbers and times. Times before 1900, and before 1582, are now Java's too. |
 | 2026-12-25 | Design accepted, with its other recommendations. DR1 built. |
 | 2026-12-25, later | Luc ruled P2 (one new crate, `prov-model`), P3 (builders compiled in the generated crates and linked with the service), P5 (the time zone of the machine) and P7 (SVG with Graphviz). DR9 added, the later stages renumbered. The prototype gives Java's Graphviz text, and Java's times in the machine's zone (§3.5). |
 | 2026-12-25 | Design and board proposed. A throwaway prototype gives Java's bytes for documents, merges and the 15 builders of the library (§11 of the design). T78 filed. |

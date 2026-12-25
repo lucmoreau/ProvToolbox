@@ -1,0 +1,31 @@
+use crate::model::{AttributeKind, Kind};
+use std::fmt;
+
+/// Why a document cannot be made. The message never contains a value of the record, so that it can be logged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModelError {
+    /// A name `prefix:local` whose prefix is not declared
+    UnknownPrefix,
+    /// A name without prefix, where no default namespace is declared
+    NoDefaultNamespace,
+    /// A text that is not a time of XML Schema
+    NotATime,
+    /// An attribute that this kind of statement cannot have
+    AttributeRefused(Kind, AttributeKind),
+    /// A name of a namespace that no prefix stands for: the document's namespaces were not gathered
+    UndeclaredNamespace,
+}
+
+impl fmt::Display for ModelError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ModelError::UnknownPrefix => write!(f, "a name has a prefix that is not declared"),
+            ModelError::NoDefaultNamespace => write!(f, "a name has no prefix, and there is no default namespace"),
+            ModelError::NotATime => write!(f, "a value is not a time of XML Schema, such as 2026-07-01T10:00:00Z"),
+            ModelError::AttributeRefused(kind, attribute) => write!(f, "the statement {kind:?} cannot have the attribute {attribute:?}"),
+            ModelError::UndeclaredNamespace => write!(f, "a name belongs to a namespace that has no prefix in the document"),
+        }
+    }
+}
+
+impl std::error::Error for ModelError {}

@@ -1,7 +1,7 @@
 # The provenance store in Rust (docs/design/RUST-PROVENANCE-STORE-DESIGN.md).
 [workspace]
 resolver = "2"
-members = ["provstore-api", "provstore", "provstore-server"]
+members = ["prov-model", "provstore-api", "provstore", "provstore-server"]
 # catalogue-tests depends on the crates that the template compiler generates in modules-template/prov-template-library/target:
 # it is a package of its own, so that this workspace builds without them
 exclude = ["catalogue-tests"]

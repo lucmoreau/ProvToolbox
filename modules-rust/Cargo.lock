@@ -578,6 +578,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "prov-model"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "provstore"
 version = "0.1.0"
 dependencies = [

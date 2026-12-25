@@ -29,7 +29,7 @@ A provenance store written in Rust that:
 - The endpoints that exist for the interactive pages (`forms.html`, `form2.html`): visualisations, plots, activity counters.
 - Explanations: the store writes none. (Since 2026-12-25 the server can ask a program of the deployment for one, §8.4.)
 - The expansion of a record into a PROV document (PROV-N, JSON-LD, SVG). It needs PROV documents in Rust, which ProvToolbox does
-  not have (Q8).
+  not have (Q8). Since 2026-12-25 it has a design of its own, proposed: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md).
 - CSV submissions (Q9).
 - Replacing the Java service. It stays, and the two can work on the same database.
 

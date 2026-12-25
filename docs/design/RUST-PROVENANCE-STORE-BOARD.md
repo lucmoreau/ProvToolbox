@@ -352,7 +352,7 @@ The recommendations of Q1–Q12. A different answer changes:
 | Q4, Q5 asynchronous, traits | RS5 (and RS2 for Q5) |
 | Q6 changed repeats | RS5, RS6 |
 | Q7 new paths; Q11 arrays; Q12 authentication | RS10 |
-| Q8 PROV documents | a new design |
+| Q8 PROV documents | a new design, proposed 2026-12-25: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) and its board |
 | Q9 CSV; Q10 signatures | one more stage each, after RS10 |
 
 ## Log

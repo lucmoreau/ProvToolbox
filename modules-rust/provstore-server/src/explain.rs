@@ -36,6 +36,21 @@ pub struct Explanation {
     pub body: Vec<u8>,
 }
 
+/// Why there is no explanation.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Failure {
+    /// The explainer does not write what the caller accepts: 406.
+    NotAcceptable,
+    /// Everything else, for the log: it says nothing of what the records hold. 503.
+    Unavailable(String),
+}
+
+impl From<String> for Failure {
+    fn from(reason: String) -> Failure {
+        Failure::Unavailable(reason)
+    }
+}
+
 /// The program that explains records.
 pub struct Explainer {
     base: String,
@@ -71,9 +86,10 @@ impl Explainer {
         self.calls.clone().try_acquire_owned().ok()
     }
 
-    /// Asks for the explanation of these records, once. The error is for the log: it says nothing of what the records hold.
-    pub async fn explain(&self, leave: OwnedSemaphorePermit, template: &str, id: i32, records: &[Json], accept: Option<&str>, explanation: Option<&str>) -> Result<Explanation, String> {
-        let body = json!({"descriptor": self.descriptor, "template": template, "id": id, "records": records}).to_string();
+    /// Asks, once, for the explanation of a record: `asked` says which it is and what it holds.
+    pub async fn explain(&self, leave: OwnedSemaphorePermit, mut asked: Json, accept: Option<&str>, explanation: Option<&str>) -> Result<Explanation, Failure> {
+        asked["descriptor"] = json!(self.descriptor);
+        let body = asked.to_string();
         let mut request = self.agent.post(&format!("{}/explain", self.base)).set("Content-Type", "application/json");
         if let Some(accept) = accept {
             request = request.set("Accept", accept);
@@ -87,26 +103,27 @@ impl Explainer {
             let _leave = leave;
             let response = match request.send_string(&body) {
                 Ok(response) => response,
-                Err(ureq::Error::Status(409, _)) => return Err("the explainer has another descriptor than this server (409)".to_string()),
-                Err(ureq::Error::Status(status, _)) => return Err(format!("the explainer answered {status}")),
-                Err(ureq::Error::Transport(e)) => return Err(format!("the explainer did not answer: {}", e.kind())),
+                Err(ureq::Error::Status(409, _)) => return Err("the explainer has another descriptor than this server (409)".to_string().into()),
+                Err(ureq::Error::Status(406, _)) => return Err(Failure::NotAcceptable),
+                Err(ureq::Error::Status(status, _)) => return Err(format!("the explainer answered {status}").into()),
+                Err(ureq::Error::Transport(e)) => return Err(format!("the explainer did not answer: {}", e.kind()).into()),
             };
             if response.status() != 200 {
-                return Err(format!("the explainer answered {}", response.status()));
+                return Err(format!("the explainer answered {}", response.status()).into());
             }
             let content_type = response.header("content-type").unwrap_or("application/octet-stream").to_string();
             let mut body = Vec::new();
             response.into_reader().take(max_answer + 1).read_to_end(&mut body).map_err(|e| format!("the explainer's answer was cut: {}", e.kind()))?;
             if body.len() as u64 > max_answer {
-                return Err(format!("the explainer's answer is of more than {max_answer} bytes"));
+                return Err(format!("the explainer's answer is of more than {max_answer} bytes").into());
             }
             Ok(Explanation { content_type, body })
         });
         // (the agent's own limit of time does not cover the look-up of the explainer's name)
         match tokio::time::timeout(self.timeout, call).await {
             Ok(Ok(answer)) => answer,
-            Ok(Err(e)) => Err(format!("the call of the explainer failed: {e}")),
-            Err(_) => Err("the explainer did not answer in time".into()),
+            Ok(Err(e)) => Err(format!("the call of the explainer failed: {e}").into()),
+            Err(_) => Err("the explainer did not answer in time".to_string().into()),
         }
     }
 

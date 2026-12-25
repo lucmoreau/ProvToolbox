@@ -550,9 +550,14 @@ impl Server {
         // (the connection to the database is given back here, before the explainer is called)
         let read = self.store.get(template, id, principal).await?;
         let records: Vec<Json> = read.iter().flat_map(|read| &read.records).map(|r| json!({"template": r.template, "id": r.id, "values": r.values})).collect();
-        Ok(match explainer.explain(leave, template, id, &records, request.header("accept"), request.header(explain::EXPLANATION_HEADER)).await {
+        let mut asked = json!({"template": template, "id": id, "records": records});
+        if read.is_some_and(|read| read.partial) {
+            asked["partial"] = json!(true);
+        }
+        Ok(match explainer.explain(leave, asked, request.header("accept"), request.header(explain::EXPLANATION_HEADER)).await {
             Ok(explained) => Response::new(200, &explained.content_type, explained.body),
-            Err(reason) => unavailable(&reason),
+            Err(explain::Failure::NotAcceptable) => Response::json(406, &json!({"error": "not acceptable", "message": "the explainer writes nothing of a type that the request accepts"})),
+            Err(explain::Failure::Unavailable(reason)) => unavailable(&reason),
         })
     }
 

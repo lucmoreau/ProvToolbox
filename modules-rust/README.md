@@ -201,8 +201,10 @@ Accept: text/plain                    (the caller's; and the caller's Accept-PRO
   the very same file.
 - `records` holds the record; or the elements of a composite, in order, those that the caller may see. It is empty when there
   is no such record or the caller may not see it: the two are not told apart, as in the Java service.
+- `"partial": true` is there too when a composite has other elements, which the caller may not see; it is left out otherwise.
 - The explainer is told neither who asks nor their token.
-- An answer 200 is passed on, with its `Content-Type`. Anything else (another status, a redirection, no answer in
+- An answer 200 is passed on, with its `Content-Type`. A 406, for a type that the explainer does not write, is answered 406,
+  `{"error": "not acceptable", "message": …}`. Anything else (another status, a redirection, no answer in
   `explainer_timeout` seconds, an answer cut or too large, more than `explainer_calls` calls at once) is answered 503,
   `{"error": "explanations unavailable"}`; the reason is in the log. The call is not made again.
 - Without `explainer`, the address is answered 501.

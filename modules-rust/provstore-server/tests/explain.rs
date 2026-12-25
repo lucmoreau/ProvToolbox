@@ -182,21 +182,30 @@ async fn a_record_is_explained_by_the_program_that_the_configuration_names_() {
 
     // a composite: its elements, in the order of /record; those that the caller may see
     let client = common::client("explained").await;
-    let elements = |asked: Vec<Asked>| asked[0].json()["records"].as_array().unwrap().iter().map(|r| r["values"]["filename"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let elements = |asked: &[Asked]| asked[0].json()["records"].as_array().unwrap().iter().map(|r| r["values"]["filename"].as_str().unwrap().to_string()).collect::<Vec<_>>();
     for principal in ["joe", "rita"] {
         assert_eq!(get(&address, &path("PleadTransformingComposite", composite), principal).await.status, 200);
-        assert_eq!(elements(stand_in.asked()), ["element-1", "element-2", "element-3"], "{principal}");
+        let asked = stand_in.asked();
+        assert_eq!(elements(&asked), ["element-1", "element-2", "element-3"], "{principal}");
+        assert!(asked[0].json().get("partial").is_none(), "{principal}");
     }
     client.batch_execute(&format!("INSERT INTO access_control(record, authorized) SELECT id, 'bob' FROM record_index WHERE table_name = 'plead_transforming_composite' AND key = {composite}")).await.unwrap();
     client.batch_execute("INSERT INTO access_control(record, authorized) SELECT ri.id, 'bob' FROM record_index ri JOIN plead_transforming t ON t.id = ri.key WHERE ri.table_name = 'plead_transforming' AND t.filename = 'element-2'").await.unwrap();
     assert_eq!(get(&address, &path("PleadTransformingComposite", composite), "bob").await.status, 200);
-    assert_eq!(elements(stand_in.asked()), ["element-2"]);
+    let asked = stand_in.asked();
+    assert_eq!((elements(&asked), &asked[0].json()["partial"]), (vec!["element-2".to_string()], &json!(true)));
+    // granted the others too, bob sees the whole
+    client.batch_execute("INSERT INTO access_control(record, authorized) SELECT ri.id, 'bob' FROM record_index ri JOIN plead_transforming t ON t.id = ri.key WHERE ri.table_name = 'plead_transforming' AND t.filename IN ('element-1', 'element-3')").await.unwrap();
+    assert_eq!(get(&address, &path("PleadTransformingComposite", composite), "bob").await.status, 200);
+    let asked = stand_in.asked();
+    assert!(elements(&asked).len() == 3 && asked[0].json().get("partial").is_none());
 
     // a record that another made, and one that is not there: the explainer is asked about no record, and the two are not told apart
     let mut said = Vec::new();
     for (principal, template, n) in [("zoe", "PleadTransforming", id), ("joe", "PleadTransforming", 999), ("zoe", "PleadTransformingComposite", composite)] {
         let answer = get(&address, &path(template, n), principal).await;
         let asked = stand_in.asked();
+        assert!(asked[0].json().get("partial").is_none(), "nothing tells that there is a record");
         assert_eq!((asked.len(), &asked[0].json()["records"], &asked[0].json()["id"]), (1, &json!([]), &json!(n)));
         said.push((answer.status, answer.body));
     }
@@ -212,6 +221,11 @@ async fn a_record_is_explained_by_the_program_that_the_configuration_names_() {
         assert_eq!(call(&address, method, &path, &[(PRINCIPAL, "joe")], "").await.status, status, "{method} {path}");
     }
     assert!(stand_in.asked().is_empty());
+
+    // a type that the explainer does not write: the caller's to correct, and said so
+    stand_in.says(Said::Answer(406, "text/plain", "s3cr3t".into()));
+    let answer = call(&address, "GET", &path("PleadTransforming", id), &[(PRINCIPAL, "joe"), ("Accept", "image/png")], "").await;
+    assert_eq!((answer.status, &answer.json()["error"], stand_in.asked().len()), (406, &json!("not acceptable"), 1));
 
     // each failure of the explainer: 503, asked once, and the reason in the log without a value of the record
     let failures = [

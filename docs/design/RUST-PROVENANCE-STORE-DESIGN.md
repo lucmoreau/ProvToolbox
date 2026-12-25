@@ -667,7 +667,8 @@ decided in building.
 - *The rights* are the store's: the record is read as by `/record`, for the principal of the request. The explainer is sent the
   record and not who asks, and needs no access to the store.
 - *No record*, or one that the principal may not see: the explainer is asked all the same, about no record, and says what it says
-  of nothing. A composite is sent with those of its elements that the principal may see; as in `/record`, nothing says that others were left out.
+  of nothing. A composite is sent with those of its elements that the principal may see, and `"partial": true` if there are others: that some are hidden, not which nor how
+  many. (`/record` does not say it.)
 - *The descriptor's digest* is that of the bytes of the file, not of its content: the same catalogue written otherwise is another
   file. Simple, and errs on the side of refusing.
 - *What the rest of the server risks*: nothing. The connection to the database is given back before the call; a call has a limit of
@@ -676,8 +677,8 @@ decided in building.
   fail a call, which is not made again.
 - *The health* of the server does not depend on the explainer's. It says what `GET <explainer>/health` last answered, asked in the background
   at most every ten seconds, and forgotten after five minutes.
-- *Every failure is one answer*, 503 `{"error":"explanations unavailable"}`, the reason in the log. That includes a request that the
-  explainer itself refuses (a type in `Accept` that it does not write).
+- *Every failure is one answer*, 503 `{"error":"explanations unavailable"}`, the reason in the log; but for a 406,
+  a type in `Accept` that the explainer does not write, which is the caller's to correct and is answered 406.
 
 *Tested* (`provstore-server/tests/explain.rs`, a stand-in for the explainer): what is sent for a simple record, a composite, a
 composite partly visible, a record not visible; the answers passed on; each failure, and what the log says of it; the prefix; no token, no call; the health;

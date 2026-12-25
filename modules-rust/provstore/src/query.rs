@@ -31,6 +31,8 @@ pub struct Retrieved {
     pub template: String,
     pub id: i32,
     pub records: Vec<Record>,
+    /// The record is a composite that has other elements, which the principal may not see.
+    pub partial: bool,
 }
 
 impl Retrieved {
@@ -181,7 +183,8 @@ impl Store {
         rows.first().map(|row| record(template, simple, id, &values(row, simple, 0)?)).transpose()
     }
 
-    async fn composite_records(&self, connection: &mut Pooled, composite: &Composite, element: &Simple, id: i32, principal: &str) -> Result<Option<Vec<Record>>> {
+    /// The elements of a composite that the principal may see, and whether there are others.
+    async fn composite_records(&self, connection: &mut Pooled, composite: &Composite, element: &Simple, id: i32, principal: &str) -> Result<Option<(Vec<Record>, bool)>> {
         // the composite itself must be visible; then each of its elements, which is a record with its own row of record_index
         let sql = format!("SELECT 1 FROM {} t WHERE t.id = $1 AND $2::text IS NOT NULL{}", composite.name, self.visible(principal, &composite.name));
         if connection.query(&sql, &[&id, &principal]).await?.is_empty() {
@@ -195,15 +198,20 @@ impl Store {
             self.visible(principal, &element.name)
         );
         let rows = connection.query(&sql, &[&id, &principal]).await?;
-        rows.iter().map(|row| record(&composite.consists_of, element, row.get(0), &values(row, element, 1)?)).collect::<Result<Vec<_>>>().map(Some)
+        let records = rows.iter().map(|row| record(&composite.consists_of, element, row.get(0), &values(row, element, 1)?)).collect::<Result<Vec<_>>>()?;
+        let partial = !self.is_reader(principal) && {
+            let all: i64 = connection.query(&format!("SELECT count(*) FROM {} WHERE composite = $1", composite.linker), &[&id]).await?[0].get(0);
+            all > records.len() as i64
+        };
+        Ok(Some((records, partial)))
     }
 
     async fn retrieve(&self, connection: &mut Pooled, template: &str, id: i32, principal: &str) -> Result<Option<Retrieved>> {
         let found = match self.inner.catalogue.templates.get(template).ok_or_else(|| Error::UnknownTemplate(format!("no template {template} in this catalogue")))? {
-            Template::Simple(simple) => self.simple_record(connection, template, simple, id, principal).await?.map(|r| vec![r]),
+            Template::Simple(simple) => self.simple_record(connection, template, simple, id, principal).await?.map(|r| (vec![r], false)),
             Template::Composite(composite) => self.composite_records(connection, composite, self.inner.catalogue.elements_of(composite), id, principal).await?,
         };
-        Ok(found.map(|records| Retrieved { template: template.to_string(), id, records }))
+        Ok(found.map(|(records, partial)| Retrieved { template: template.to_string(), id, records, partial }))
     }
 
     /// A record, or a composite with its elements in the order they were sent; none if there is no such record, or if the principal

@@ -21,7 +21,6 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
-| T78 | Copying a relation loses its labels, or its types: the service's documents lose them (`ProvFactory.newStatement`, used by the merge of `IndexedDocument`). | ⬜ BACKLOG | Model | [T78 section](#-t78-copying-a-relation-loses-its-labels-or-its-types) |
 | T77 | What T73 left for a `@unique` value registered again: the row of `record_index` is added then removed (two statements), two registrations at the same moment without a transaction can each keep a row, and no migration removes the rows of earlier registrations. | ⬜ BACKLOG | Service / Store | [T77 section](#-t77-what-t73-left-a-unique-value-registered-again) |
 | T76 | The service's traversals (`recursiveTraversal`, `sliceTraversal`) answer every connection to every principal: the condition of access is in the `ON` of a `LEFT JOIN`, where it filters nothing. | 🔴 HIGH | Service / Security | [T76 section](#-t76-the-services-traversals-are-not-filtered-by-access) |
 | T75 | A named reading that declares temporary tables (T74) runs in a transaction that may write: it is rolled back, but a rollback does not undo everything (sequences, locks held meanwhile). Give such a reading the protection of the others. | 🟡 LOW (left for now, 2026-12-24) | Store / Rust | [T75 section](#-t75-the-protection-of-a-reading-that-declares-temporary-tables) |
@@ -142,26 +141,6 @@ declaration gives up all the same:
 two stores refuse the same files.
 
 **DoD.** As ruled; with (1), a test: a declared reading that inserts in an ordinary table is refused by PostgreSQL.
-
----
-
-### ⬜ T78: Copying a relation loses its labels, or its types
-
-**Priority**: ⬜ BACKLOG (not yet ruled).  **Category**: Model.  **Filed 2026-12-25**, met in the design of PROV documents in Rust
-(`docs/design/RUST-PROV-DOCUMENTS-DESIGN.md`, §7 and question P4).
-
-`ProvFactory.newStatement` was run on one statement of each kind below, each with a label, a type and another attribute:
-- the **label** is lost on `used`, `wasDerivedFrom`, `wasAttributedTo`, `actedOnBehalfOf`, `wasInvalidatedBy`, `entity` and `activity`;
-- the **type** is lost on `wasInformedBy` and `wasInfluencedBy`: `getAllAttributes` (`prov-model`, `model/ProvFactory.java:982`)
-  tests `HasRole` a second time where it means `HasType`;
-- `wasGeneratedBy` and `wasAssociatedWith` keep both.
-
-`IndexedDocument` copies each relation that it adds (`IndexedDocument.java:669`), so a merged document loses them. The template service merges
-the documents of its records (`TemplateQuery.constructDocument`), hence every PROV-JSONLD, PROV-N and SVG that it answers. The entities and activities of
-a merged document are not copied this way. No template of the template library puts a label on a relation.
-
-**DoD.** A copy equals its original for every kind of statement, with every kind of attribute (one test over all of them); the kinds not run above are
-covered too; `mvn test` of `modules-core` passes.
 
 ---
 

@@ -1,6 +1,6 @@
 # PROV documents in Rust: implementation board
 
-Status: **proposed 2026-12-25; nothing is started.** P2, P3, P5 and P7 are ruled (2026-12-25). It starts when Luc has ruled on the design's P1, P4 and P6.
+Status: **design accepted 2026-12-25; under way.**
 Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections are cited as §, questions as P).
 
 ## Rules
@@ -16,7 +16,7 @@ Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections
 
 | | Stage | Needs | Size | Status |
 |---|---|---|---|---|
-| DR1 | Java: a copied statement keeps its attributes (T78) | P4 | S | ⬜ |
+| DR1 | Java: a copied statement keeps its attributes (T78) | P4 | S | ✅ 2026-12-25 |
 | DR2 | The crate, the model and the factory | P1, P2 | M | ⬜ |
 | DR3 | The two serialisers, and Java's orders | DR2 | L | ⬜ |
 | DR4 | Merging | DR1, DR3 | M | ⬜ |
@@ -50,7 +50,8 @@ After DR3 a document made by hand in Rust can be written. After DR6 a record of 
 
 **Done when**: the test passes, and the tests of `modules-core` and `modules-services2` pass. T78 goes to `DONE.md`.
 
-**If P4 is ruled otherwise**: this stage is dropped, and DR4 reproduces the loss, with a test that says so.
+**Built 2026-12-25.** Every copying method takes all the attributes of its original. `CopiedStatementTest` covers every kind of statement that the factory copies, alone and through the merge, and fails on the code before.
+No expected file changed. Pass: `prov-model` (627 tests), `prov-n`, `prov-jsonld`, `prov-dot`, `prov-interop`, `prov-template-compiler`, `service-templates-core`. **Not run**: the other modules that use the merge (summarisation, explanations).
 
 ### DR2. The crate, the model and the factory (§3)
 
@@ -159,5 +160,6 @@ more requests than the limit wait. A refused text (a control character): 500, an
 
 | Date | |
 |---|---|
+| 2026-12-25 | Design accepted, with its other recommendations. DR1 built. |
 | 2026-12-25, later | Luc ruled P2 (one new crate, `prov-model`), P3 (builders compiled in the generated crates and linked with the service), P5 (the time zone of the machine) and P7 (SVG with Graphviz). DR9 added, the later stages renumbered. The prototype gives Java's Graphviz text, and Java's times in the machine's zone (§3.5). |
 | 2026-12-25 | Design and board proposed. A throwaway prototype gives Java's bytes for documents, merges and the 15 builders of the library (§11 of the design). T78 filed. |

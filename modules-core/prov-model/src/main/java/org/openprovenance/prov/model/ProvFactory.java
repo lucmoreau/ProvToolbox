@@ -301,7 +301,7 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 	}
 
 	public ActedOnBehalfOf newActedOnBehalfOf(ActedOnBehalfOf u) {
-		return newActedOnBehalfOf(u.getId(), u.getDelegate(), u.getResponsible(), u.getActivity(),getAttributes(u));
+		return newActedOnBehalfOf(u.getId(), u.getDelegate(), u.getResponsible(), u.getActivity(),getAllAttributes(u));
 	}
 
 	/** A factory method to create an instance of a delegation {@link ActedOnBehalfOf}
@@ -329,7 +329,7 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 	}
 
 	public Activity newActivity(Activity a) {
-		return newActivity(a.getId(), a.getStartTime(), a.getEndTime(),getAttributes(a));
+		return newActivity(a.getId(), a.getStartTime(), a.getEndTime(),getAllAttributes(a));
 	}
 
 	public Activity newActivity(QualifiedName a) {
@@ -349,7 +349,7 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 	 * @return a copy of the input {@link Agent}
 	 */
 	public Agent newAgent(Agent a) {
-		return newAgent(a.getId(), getAttributes(a));
+		return newAgent(a.getId(), getAllAttributes(a));
 	}
 
 	/**
@@ -506,7 +506,7 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 	 * @return a copy of the input {@link Entity}
 	 */
 	public Entity newEntity(Entity e) {
-		return newEntity(e.getId(), getAttributes(e));
+		return newEntity(e.getId(), getAllAttributes(e));
 	}
 
 	/**
@@ -785,7 +785,7 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 	 */
 
 	public Used newUsed(Used u) {
-		return newUsed(u.getId(), u.getActivity(), u.getEntity(), u.getTime(), getAttributes(u));
+		return newUsed(u.getId(), u.getActivity(), u.getEntity(), u.getTime(), getAllAttributes(u));
 	}
 
 	/**
@@ -845,7 +845,7 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 	}
 
 	public WasAssociatedWith newWasAssociatedWith(WasAssociatedWith u) {
-		return newWasAssociatedWith(u.getId(), u.getActivity(), u.getAgent(), u.getPlan(), getAttributes(u));
+		return newWasAssociatedWith(u.getId(), u.getActivity(), u.getAgent(), u.getPlan(), getAllAttributes(u));
 	}
 
 	/** A factory method to create an instance of an attribution {@link WasAttributedTo}
@@ -861,7 +861,7 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 	}
 
 	public WasAttributedTo newWasAttributedTo(WasAttributedTo u) {
-		return newWasAttributedTo(u.getId(), u.getEntity(), u.getAgent(), getAttributes(u));
+		return newWasAttributedTo(u.getId(), u.getEntity(), u.getAgent(), getAllAttributes(u));
 	}
 
 	/** A factory method to create an instance of a derivation {@link WasDerivedFrom}
@@ -887,7 +887,7 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 	}
 
 	public WasDerivedFrom newWasDerivedFrom(WasDerivedFrom d) {
-		return newWasDerivedFrom(d.getId(), d.getGeneratedEntity(), d.getUsedEntity(),d.getActivity(),d.getGeneration(),d.getUsage(),getAttributes(d));
+		return newWasDerivedFrom(d.getId(), d.getGeneratedEntity(), d.getUsedEntity(),d.getActivity(),d.getGeneration(),d.getUsage(),getAllAttributes(d));
 	}
 
 	/** A factory method to create an instance of an end {@link WasEndedBy}
@@ -921,7 +921,7 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 	}
 
 	public WasEndedBy newWasEndedBy(WasEndedBy u) {
-		return newWasEndedBy(u.getId(), u.getActivity(), u.getTrigger(), u.getEnder(), u.getTime(), getAttributes(u));
+		return newWasEndedBy(u.getId(), u.getActivity(), u.getTrigger(), u.getEnder(), u.getTime(), getAllAttributes(u));
 	}
 
 	public WasGeneratedBy newWasGeneratedBy(Entity a, String role, Activity p) {
@@ -974,12 +974,13 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 		return newWasGeneratedBy(wgb.getId(), wgb.getEntity(), wgb.getActivity(), wgb.getTime(), getAllAttributes(wgb));
 	}
 
+	/** Every attribute of a statement, its labels included (unlike {@link #getAttributes(Statement)}): what a copy is made of. */
 	protected List<Attribute> getAllAttributes(Statement s) {
 		List<Attribute> attrs=new LinkedList<>();
 		if (s instanceof HasRole) {
 			if ((((HasRole) s).getRole()) != null) attrs.addAll(((HasRole) s).getRole());
 		}
-		if (s instanceof HasRole) {
+		if (s instanceof HasType) {
 			if (((HasType) s).getType()!=null) attrs.addAll(((HasType) s).getType());
 		}
 		if (s instanceof HasLabel) {
@@ -988,6 +989,9 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 		}
 		if (s instanceof HasLocation) {
 			if (((HasLocation) s).getLocation()!=null) attrs.addAll(((HasLocation) s).getLocation());
+		}
+		if (s instanceof HasValue) {
+			if (((HasValue) s).getValue()!=null) attrs.add(((HasValue) s).getValue());
 		}
 		if (s instanceof HasOther) {
 			if (((HasOther) s).getOther()!=null) attrs.addAll(((HasOther) s).getOther());
@@ -1044,7 +1048,7 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 	}
 
 	public WasInvalidatedBy newWasInvalidatedBy(WasInvalidatedBy u) {
-		return newWasInvalidatedBy(u.getId(), u.getEntity(), u.getActivity(), u.getTime(), getAttributes(u));
+		return newWasInvalidatedBy(u.getId(), u.getEntity(), u.getActivity(), u.getTime(), getAllAttributes(u));
 	}
 
 	/** A factory method to create an instance of a start {@link WasStartedBy}
@@ -1071,7 +1075,7 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 	}
 
 	public WasStartedBy newWasStartedBy(WasStartedBy u) {
-		return newWasStartedBy(u.getId(), u.getActivity(), u.getTrigger(), u.getStarter(), u.getTime(), getAttributes(u));
+		return newWasStartedBy(u.getId(), u.getActivity(), u.getTrigger(), u.getStarter(), u.getTime(), getAllAttributes(u));
 	}
 	public XMLGregorianCalendar newXMLGregorianCalendar(GregorianCalendar gc) {
 		return dataFactory.newXMLGregorianCalendar(gc);
@@ -1312,12 +1316,12 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 		}
 		@Override
 		public Object doAction(QualifiedSpecializationOf s) {
-			return newQualifiedSpecializationOf(s.getId(),s.getSpecificEntity(),s.getGeneralEntity(), getAttributes(s));
+			return newQualifiedSpecializationOf(s.getId(),s.getSpecificEntity(),s.getGeneralEntity(), getAllAttributes(s));
 		}
 
 		@Override
 		public Object doAction(QualifiedHadMember s) {
-			return newQualifiedHadMember(s.getId(),s.getCollection(),s.getEntity(),getAttributes(s));
+			return newQualifiedHadMember(s.getId(),s.getCollection(),s.getEntity(),getAllAttributes(s));
 		}
 
 		@Override
@@ -1337,7 +1341,7 @@ public abstract class ProvFactory implements LiteralConstructor, ModelConstructo
 
 		@Override
 		public Object doAction(QualifiedAlternateOf s) {
-			return newQualifiedAlternateOf(s.getId(),s.getAlternate1(),s.getAlternate2(),getAttributes(s));
+			return newQualifiedAlternateOf(s.getId(),s.getAlternate1(),s.getAlternate2(),getAllAttributes(s));
 		}
 
 	}

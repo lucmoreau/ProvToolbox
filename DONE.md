@@ -8,6 +8,7 @@
 
 ## Update history
 
+- **2026-12-25** — T78 (copying a relation loses its labels or its types) retired here.
 - **2026-12-24** — T73 (a unique value registered again) and T74 (a reading that makes a temporary table, in the Rust store) retired here; T77 filed for what T73 left, T75 stays open for what T74 costs.
 - **2026-12-22** — T50 (the generated Python enactors do not run) retired here.
 - **2026-11-19** — T33, T34, T37–T40 and T42–T47 (the flow approach's compiler tickets) retired here, each with a line in `RELEASES.md`.
@@ -24,6 +25,7 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T78 | Copying a relation lost its labels, or its types, so the merged documents of the template service lost them. Fixed: a copy keeps every attribute. | 2026-12-25 | [T78 section](#-t78-copying-a-relation-loses-its-labels-or-its-types-2026-12-25) |
 | T74 | The Rust server refused a named reading that makes a temporary table, with a 500. Fixed: a reading that declares `-- @temporary-tables` is run in a transaction that may write, rolled back at its end; one that writes without declaring it is refused with a 501 that says so. | 2026-12-24 | [T74 section](#-t74-a-reading-that-makes-a-temporary-table-is-refused-by-the-rust-server-2026-12-24) |
 | T73 | A `@unique` value registered again without a submission key: the service kept one more row of `record_index` each time and a hash that was not the record's. Fixed in the service and the Rust store: one row for each principal, the hash of the one record, the relations once; tested on both stores with a catalogue that has a unique variable. | 2026-12-24 | [T73 section](#-t73-a-unique-value-registered-again-one-row-of-record_index-for-each-principal-2026-12-24) |
 | T50 | The Python enactors generated for an `integrator` catalogue did not run, so a Python program could not number a template's outputs as a Java one does. Fixed: the generated Python runs as it is written, and gives what the generated Java gives; the runtime's `List` and `Map` are a Python `list` and `dict`; the access-control classes are no longer generated in Python. | 2026-12-22 | [T50 section](#-t50-the-generated-python-enactors-do-not-run-2026-12-22) |
@@ -49,6 +51,28 @@
 | T20 | Streaming progress for `/templates/viz` (SSE endpoint, per-stage panel in the navigator) | 2026-05-19 | [T20 section](#-t20-streaming-progress-for-templatesviz-2026-05-19) |
 | T1 | template-compiler: CompilerCommon uses the new code generation pattern for the Common Bean | by 2026-05-24 | [T1 section](#-t1-template-compiler-the-common-bean-code-generation-by-2026-05-24) |
 | T14 | Template expansion keeps an association without agent but with a plan | by 2026-05-24 | [T14 section](#-t14-an-association-without-agent-but-with-a-plan-by-2026-05-24) |
+
+---
+
+## ✅ T78: Copying a relation loses its labels, or its types (2026-12-25)
+
+**Priority**: ruled 2026-12-25: correct Java first.  **Category**: Model.  **Filed 2026-12-25**, met in the design of PROV documents in Rust
+(`docs/design/RUST-PROV-DOCUMENTS-DESIGN.md`, §7 and question P4).
+
+`ProvFactory.newStatement` was run on one statement of each kind below, each with a label, a type and another attribute:
+- the **label** is lost on `used`, `wasDerivedFrom`, `wasAttributedTo`, `actedOnBehalfOf`, `wasInvalidatedBy`, `entity` and `activity`;
+- the **type** is lost on `wasInformedBy` and `wasInfluencedBy`: `getAllAttributes` (`prov-model`, `model/ProvFactory.java:982`)
+  tests `HasRole` a second time where it means `HasType`;
+- `wasGeneratedBy` and `wasAssociatedWith` keep both.
+
+`IndexedDocument` copies each relation that it adds (`IndexedDocument.java:669`), so a merged document loses them. The template service merges
+the documents of its records (`TemplateQuery.constructDocument`), hence every PROV-JSONLD, PROV-N and SVG that it answers. The entities and activities of
+a merged document are not copied this way. No template of the template library puts a label on a relation.
+
+**Done 2026-12-25**, on the branch `claude/rust-generation-idiom` (stage DR1 of `docs/design/RUST-PROV-DOCUMENTS-BOARD.md`). Every copying method of `ProvFactory` now takes all
+the attributes of its original (`getAllAttributes`, with the second `HasRole` corrected to `HasType`, and values added). `getAttributes`, public, is unchanged and still leaves the labels out.
+Test: `CopiedStatementTest`, over every kind of statement but dictionaries and `mentionOf`, which the factory does not copy; alone and through the merge; it fails on the code before. No expected file changed;
+the tests of `prov-model`, `prov-n`, `prov-jsonld`, `prov-dot`, `prov-interop`, `prov-template-compiler` and `service-templates-core` pass.
 
 ---
 

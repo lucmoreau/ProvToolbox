@@ -1,7 +1,6 @@
 # PROV documents in Rust: design
 
-Status: **proposed 2026-12-25; P2, P3, P5 and P7 ruled by Luc on 2026-12-25 and worked in; the others of §12 await a ruling**. Nothing is built. A throwaway prototype was run against Java (§11).
-The design is written as ruled, and elsewhere as if every recommendation were accepted.
+Status: **approved by Luc on 2026-12-25**, with the rulings of §12; the other recommendations stand. Built stage by stage, to the board. A throwaway prototype was run against Java (§11).
 Companion: [RUST-PROV-DOCUMENTS-BOARD.md](RUST-PROV-DOCUMENTS-BOARD.md), the stages and their tests.
 It takes up question Q8 of [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md), "a separate design if wanted".
 Grounded in `development2_0` at d051464b4.
@@ -242,7 +241,7 @@ Copying a statement in Java loses attributes. `ProvFactory.newStatement` was run
 - the **label is lost** on `used`, `wasDerivedFrom`, `wasAttributedTo`, `actedOnBehalfOf` and `wasInvalidatedBy` (also on entities and activities, which the merge does not copy this way);
 - the **type is lost** on `wasInformedBy` and `wasInfluencedBy`: `getAllAttributes` (`model/model/ProvFactory.java:982`) tests `HasRole` where it means `HasType`.
 
-The merge copies relations this way, so the service's documents lose them, while the builder's own document has them. Filed as **T78**.
+The merge copies relations this way, so the service's documents lose them, while the builder's own document has them. Filed as **T78**; corrected on 2026-12-25 (DR1).
 Recommendation (P4): **correct Java first**, and have Rust follow the corrected Java. Reproducing a defect to be removed later costs twice. No template of the library puts a label on a relation, so its documents do not change.
 
 ## 8. The server
@@ -344,6 +343,8 @@ from a builder (they are covered as documents only); long documents and speed.
 
 ## 12. Questions for Luc
 
+**Accepted 2026-12-25**: every recommendation that is not marked as ruled otherwise.
+
 | | Question | Recommendation | Otherwise |
 |---|---|---|---|
 | **P1** | What does compatible mean? | **The same bytes** as Java (§6, A). | The same statements, in any order; or make Java sort. |
@@ -356,4 +357,3 @@ from a builder (they are covered as documents only); long documents and speed.
 | **P8** | `GET /live/{relation}/{id}`? | **Include it**: the identifiers in the documents are its addresses. | Leave it out, as today. |
 | **P9** | The statements that the Java builder omits silently (§4.4)? | **Leave them**, the same in both. | Add them to Java, then to Rust: a ticket of its own. |
 
-P1, P4 and P6 are needed before the first stages; P8 before the server's.

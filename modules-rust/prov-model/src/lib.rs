@@ -21,6 +21,7 @@ mod error;
 mod factory;
 pub mod java;
 pub mod jsonld;
+mod merge;
 mod model;
 mod namespace;
 pub mod number;
@@ -31,6 +32,7 @@ pub mod time;
 pub use context::Context;
 pub use error::ModelError;
 pub use factory::{Datum, Factory};
+pub use merge::merge;
 pub use model::{Attribute, AttributeKind, Attributes, Bundle, Document, Item, Kind, QualifiedName, Statement, Value};
 pub use namespace::{escape_local_name, Namespace};
 

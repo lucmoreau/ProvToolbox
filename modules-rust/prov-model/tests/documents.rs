@@ -90,3 +90,26 @@ fn compare(which: &str, made: impl Fn(&[Document]) -> Document, formats: &[(&str
 fn documents_are_written_as_in_java() {
     compare("direct", |documents| documents[0].clone(), &[("jsonld", jsonld::write), ("provn", |d| provn::write(d).unwrap())]);
 }
+
+#[test]
+fn merged_documents_are_written_as_in_java() {
+    compare("merged", |documents| merge(documents), &[("jsonld", jsonld::write), ("provn", |d| provn::write(d).unwrap())]);
+}
+
+#[test]
+fn five_thousand_records_are_merged() {
+    let name = |kind: &str, i: usize| QualifiedName::new("http://a.org/", &format!("{kind}/{i}"), Some("a"));
+    let document = |i: usize| {
+        let (entity, activity, agent) = (name("e", i), name("a", 0), name("g", 0));
+        let mut document = Factory.new_document();
+        document.add(Factory.new_entity(Some(&entity), vec![]).unwrap());
+        document.add(Factory.new_used(None, Some(&activity), Some(&entity), None, vec![]).unwrap());
+        document.add(Factory.new_was_associated_with(Some(&name("w", 0)), Some(&activity), Some(&agent), Some(&entity), vec![]).unwrap());
+        document
+    };
+    let documents: Vec<Document> = (0..5000).map(document).collect();
+    let start = std::time::Instant::now();
+    let merged = merge(&documents);
+    assert_eq!(merged.items.len(), 15_000);
+    println!("merged in {:?}", start.elapsed());
+}

@@ -11,7 +11,8 @@ import java.util.*;
 
 /**
  * Writes random documents, in a neutral form and as Java serialises them, for the tests of the Rust crate prov-model.
- * Arguments: the file, how many sets of documents, the seed (or "random"), and "small" for sets small enough for the repository.
+ * Arguments: the file, how many sets of documents, the seed (or "random"), and maybe "small", for sets small
+ * enough for the repository. Every other set names the same few things, with prefixes that clash.
  *
  * <p>A set is one to three documents. Its files are those of the first document alone, and those of all of them merged, as the template
  * service does (TemplateQuery.constructDocument).
@@ -29,6 +30,7 @@ public class Documents {
 
     static Random random;
     static boolean small;
+    static boolean colliding;
 
     public static void main(String[] args) throws IOException {
         final int sets = Integer.parseInt(args[1]);
@@ -38,6 +40,7 @@ public class Documents {
         small = args.length > 3 && args[3].equals("small");
         final StringJoiner result = new StringJoiner(",\n", "[\n", "\n]\n");
         for (int i = 0; i < sets; i++) {
+            colliding = i % 2 == 1;
             final List<Document> documents = new ArrayList<>();
             for (int n = 1 + random.nextInt(3); n > 0; n--) documents.add(document(1 + random.nextInt(small ? 6 : i % 10 == 0 ? 300 : 25)));
             result.add(set(documents));
@@ -185,6 +188,7 @@ public class Documents {
     }
 
     static QualifiedName aName() {
+        if (colliding) return pf.newQualifiedName(NAMESPACES[random.nextInt(2)], "e" + random.nextInt(2), pick(new String[]{"a", "a", "a", "bb"}));
         final int i = random.nextInt(NAMESPACES.length);
         final String local = random.nextInt(3) == 0 ? pick(LOCALS) : "id/" + random.nextInt(small ? 8 : 400);
         final int odd = random.nextInt(80); // sometimes another prefix than usual, sometimes one that another namespace has, sometimes none

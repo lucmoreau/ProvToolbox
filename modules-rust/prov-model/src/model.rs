@@ -51,6 +51,13 @@ impl PartialEq for QualifiedName {
 
 impl Eq for QualifiedName {}
 
+impl std::hash::Hash for QualifiedName {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.local.hash(state);
+        self.namespace.hash(state);
+    }
+}
+
 impl JavaHash for QualifiedName {
     fn java_hash(&self) -> i32 {
         hash_of(&[self.local.java_hash(), self.namespace.java_hash()])

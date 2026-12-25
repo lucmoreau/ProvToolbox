@@ -19,7 +19,7 @@ Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections
 | DR1 | Java: a copied statement keeps its attributes (T78) | P4 | S | ✅ 2026-12-25 |
 | DR2 | The crate, the model and the factory | P1, P2 | M | ✅ 2026-12-25 |
 | DR3 | The two serialisers, and Java's orders | DR2 | L | ✅ 2026-12-25 |
-| DR4 | Merging | DR1, DR3 | M | ⬜ |
+| DR4 | Merging | DR1, DR3 | M | ✅ 2026-12-25 |
 | DR5 | The generated builder: one template, then the way is chosen | DR2, P6 | M | ⬜ |
 | DR6 | The generated builders of every template | DR3, DR5 | L | ⬜ |
 | DR7 | The service linked with the catalogue's crate: a record as a document | DR4, DR6 | L | ⬜ |
@@ -96,6 +96,10 @@ Java writes `null:…` for a datatype without prefix; Rust does the same. **Not 
 
 **Done when**: no file differs, with Java as corrected by DR1.
 
+**Built 2026-12-25.** `merge`: the same bytes as Java for 1,000 random sets of each of the seeds 1, 22 and 23, for 3,000 sets of each of the seeds 21, 22 and 23 that name few things, and for 3,000 more with seeds taken by chance (JDK 21 in UTC, JDK 25 in London).
+The sets that name few things found two rules that the prototype had missed: a membership compares all its entities, and a bare qualified alternate is equal to a known plain one, but not the other way round. The program now alternates both kinds of sets, in the repository's file and in the Maven profile.
+5,000 records, 15,000 statements, are merged in 0.2 s (release build). Java is as corrected by DR1.
+
 ### DR5. The generated builder: one template, then the way is chosen (§4.2, P6)
 
 **What**: the smaller PAST class for Rust, for `plead_transforming`, through the present emitter, in the generated crate; the setting that names where `prov-model` is.
@@ -170,6 +174,7 @@ more requests than the limit wait. A refused text (a control character): 500, an
 
 | Date | |
 |---|---|
+| 2026-12-25 | DR4 built: merging. Sets of documents made to collide found two rules of Java that the prototype did not follow. |
 | 2026-12-25 | DR3 built: PROV-JSONLD and PROV-N, the same bytes as Java for 12,000 files; the comparison is part of the Maven profile `rust`. |
 | 2026-12-25 | DR2 built: the crate `prov-model`, with the model, the factory, numbers and times. Times before 1900, and before 1582, are now Java's too. |
 | 2026-12-25 | Design accepted, with its other recommendations. DR1 built. |

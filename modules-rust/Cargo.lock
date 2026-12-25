@@ -608,6 +608,7 @@ dependencies = [
  "provstore",
  "provstore-api",
  "ring",
+ "rustls",
  "serde",
  "serde_json",
  "tokio",

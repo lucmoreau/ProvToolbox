@@ -616,6 +616,7 @@ that there is one source of the principal, and a header that a client sends is n
 |---|---|---|
 | `bearer_issuer` | none | the `iss` a token must have; alone, the keys are those of `<issuer>/.well-known/openid-configuration`, whose `issuer` must be the same |
 | `bearer_keys` | none | a file (a JWKS or one JWK, read at start: unreadable, and the server does not start) or the `http(s)://` address of a JWKS |
+| `bearer_ca` | none | (2026-12-25) a PEM file of certificate authorities: the only ones trusted when keys are fetched; read at start, and refused if no key is fetched |
 | `bearer_audience` | none | one of them in `aud` |
 | `bearer_clients` | none | `azp`, or `client_id` if there is no `azp`, among them |
 | `bearer_role` | none | among the values of `bearer_roles_claim` |
@@ -642,14 +643,17 @@ that there is one source of the principal, and a header that a client sends is n
   for a token first.
 
 *Built with* `ring` (signatures) and `ureq` with `rustls` (the fetch): 53 more packages in `Cargo.lock`, where the server had
-`httparse` and `tokio`. The root certificates are compiled in (`webpki-roots`), so the image `FROM scratch` needs none.
+`httparse` and `tokio`. The root certificates are compiled in (`webpki-roots`), so the image `FROM scratch` needs none; `bearer_ca` replaces them with the authorities of a file (`rustls`, which `ureq` already
+used, is named as a dependency for it).
 
 *Tested* (`provstore-server/tests/access.rs`, tokens signed by the test with keys of its own, the issuer a listener of the
 test): each kind of key; tokens forged, unsigned, of another algorithm, of another key, expired, not yet valid, of another
 issuer, audience, client, without the role, without principal; keys fetched, fetched again when the issuer changes its key,
 kept for a time when it goes away and no longer, eight requests together making one fetch; the issuer's discovery, and an issuer that says it is
 another; over HTTP, a record made by the token's principal and not read by another's, the refusals with their status, headers
-and body, and nothing recorded by a refused request; the prefix on every endpoint. *Not tested*: an issuer over HTTPS; a real
+and body, and nothing recorded by a refused request; the prefix on every endpoint. *Tested 2026-12-25*: an issuer over HTTPS whose
+certificate is of a private authority, trusted when `bearer_ca` names it and not otherwise. *Not tested* here: an issuer with a
+certificate of a public authority; a real
 issuer's tokens (Keycloak or other); the image of the Dockerfile, not built since these dependencies were added; a browser
 client, whose preflight `OPTIONS` request the server does not answer (it never did).
 
@@ -823,3 +827,4 @@ Each has a recommendation, which the board assumes.
 | **Q25** | (added 2026-12-23) **A defect of the Java service, found by reading, not by running.** A unique value registered again without a submission key has one more row of `record_index`. `TemplateLogic.submitPostProcessing` then reads the record by a query that joins `record_index`, which returns the record once for each of those rows; more than one row is taken to be a composite. So (i) the hash kept is that of a composite of the repeated lines, different at each registration, and not the hash of the record; `updateHash` writes it in every row of the record; (ii) the relations are not written again, which is right, but by this accident. The Rust store had been made to write the relations at each registration, believing that the Java store did (Q20 b): each registration added a copy. It now writes them once, and keeps the hash of the record in the row of each registration, as before. The two stores then have the same relations, and differ in the hash kept for such a record: the Rust store's is the one that `/rehash` computes. | **Correct the Java service**: hash the record once, whatever the number of its rows in `record_index`, and say on purpose that relations are written at the first registration only. To decide with it: whether a registration that changes nothing needs a row of `record_index` at all. | Leave it: a client that gives a submission key to its registrations meets neither effect. **Ruled 2026-12-23: one row of `record_index` for each distinct principal, in both stores.** Done in the Rust store and in the Java service (T73 of `TODO.md`, which says what is not yet tested in the service). |
 | **Q26** | (added 2026-12-24, §8.3) Four choices in the bearer check. (a) A valid token whose client or role is not let in is answered **403**, not 401, so that a client can tell "log in again" from "this account may not". (b) When the issuer's keys were never fetched, a request with a token is answered **503**; when a later fetch fails, the keys fetched before are kept **without limit of age**. (c) The principal is `preferred_username` by default, as in the Java service; the roles are read in `realm_access.roles` by default, which is where Keycloak puts them. (d) `principal_header` and the bearer settings together are refused at start. | As built. **Ruled 2026-12-24**: (a) 403; (b) 503, and kept keys are dropped after `bearer_keys_max_age`, a day by default (built after the ruling: they were kept without limit); (c) and (d) as built. | (a) 401 for all. (b) A limit of age after which the kept keys are dropped (503). (c) Other defaults (`sub`; `roles`). |
 | **Q27** | (added 2026-12-24, §8.3) Two choices in the prefix. (a) `GET /health` is answered at the root as well as under the prefix, and without a token. (b) `Location` did not take the prefix by itself: `public_url` carried it. | **Ruled 2026-12-24**: (a) as built; (b) `Location` = `public_url` + prefix + path (built after the ruling). | (a) Health under the prefix only. (b) `Location` = `public_url` + prefix + path. |
+| **Q28** | (added 2026-12-25, §8.3) With `bearer_ca`, are the public certificate authorities still trusted for the fetch of the keys? | **No**: those of the file alone, so that no public authority can vouch for an issuer that is private. | Those of the file and the public ones: one file less to change if the issuer moves to a public certificate. |

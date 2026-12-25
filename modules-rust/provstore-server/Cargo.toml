@@ -17,6 +17,8 @@ log = { workspace = true, features = ["std"] }
 httparse = "1"
 ring = "0.17"
 ureq = { version = "2", default-features = false, features = ["tls"] }
+# (as ureq has it: to trust the certificate authority that the configuration names)
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [dev-dependencies]
 libc = "0.2"

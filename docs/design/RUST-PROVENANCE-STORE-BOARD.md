@@ -371,3 +371,4 @@ The recommendations of Q1–Q12. A different answer changes:
 | 2026-12-23 | RS11 built: the guide, followed on a new database; the install command; the Dockerfile (not built); T71 (now T76) and T72 filed; the final build, 448 Java and 57 Rust tests. Every stage is built: the merge awaits Luc. |
 | 2026-12-23 | After RS11: a single record's transaction begins and ends in the messages of its savepoint: 0.70 ms a record down to 0.51 (the Java store: 0.54). |
 | 2026-12-24 | After RS11: the server serves its paths under a prefix (`path_prefix`) and checks a bearer token itself (`bearer_*`); design §8.3, Q26 and Q27 added. |
+| 2026-12-25 | The server fetches the keys of an issuer whose certificate is of a private authority (`bearer_ca`); Q28 added. |

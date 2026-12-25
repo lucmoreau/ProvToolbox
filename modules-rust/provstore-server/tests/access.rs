@@ -1,6 +1,6 @@
 //! Where the server answers, and whom: the prefix of its paths, and the bearer token that it checks itself.
 //!
-//! The tokens are signed here, with keys made for the test (the RSA key of `support/test-signing-key.pk8` signs nothing else),
+//! The tokens are signed here, with keys made for the test (the RSA key of `support/test-signing-key.pk8` signs nothing else; nor is `support/test-issuer-key.pem` used elsewhere),
 //! and the issuer's keys are served by a listener of the test. The tests of the check itself need nothing else; those over HTTP
 //! need PostgreSQL, and without it they say so and pass.
 
@@ -357,6 +357,79 @@ async fn the_issuer_says_where_its_keys_are() {
     let other = Bearer::new(&configuration(json!({"bearer_issuer": format!("{address}/other")}))).unwrap().unwrap();
     assert_eq!(status(&checked(&other, &signer.token("k", &claims("joe", json!({"iss": format!("{address}/other")})))).await), 503);
     assert_eq!(issuer.asked("/realm/certs"), 1);
+}
+
+/// An issuer over HTTPS, on `localhost`, whose certificate is signed by `support/test-authority.pem`: its address, and how many
+/// requests it answered (a connection that the client gave up is not one).
+fn secure_issuer(keys: Json) -> (String, Arc<Mutex<usize>>) {
+    use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
+    use std::io::{Read, Write};
+    let certificate = CertificateDer::from_pem_slice(include_bytes!("support/test-issuer.pem")).unwrap();
+    let key = PrivateKeyDer::from_pem_slice(include_bytes!("support/test-issuer-key.pem")).unwrap();
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let tls = Arc::new(rustls::ServerConfig::builder_with_provider(provider.into()).with_safe_default_protocol_versions().unwrap().with_no_client_auth().with_single_cert(vec![certificate], key).unwrap());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("https://localhost:{}", listener.local_addr().unwrap().port());
+    let (issuer, answered) = (address.clone(), Arc::new(Mutex::new(0)));
+    let counted = answered.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut stream = rustls::StreamOwned::new(rustls::ServerConnection::new(tls.clone()).unwrap(), stream);
+            let mut head = Vec::new();
+            while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                let mut chunk = [0u8; 4096];
+                match stream.read(&mut chunk) {
+                    Ok(n) if n > 0 => head.extend_from_slice(&chunk[..n]),
+                    _ => break,
+                }
+            }
+            if head.is_empty() {
+                continue;
+            }
+            *counted.lock().unwrap() += 1;
+            let body = if head.starts_with(b"GET /keys ") { keys.to_string() } else { json!({"issuer": issuer, "jwks_uri": format!("{issuer}/keys")}).to_string() };
+            let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            stream.conn.send_close_notify();
+            let _ = stream.flush();
+        }
+    });
+    (address, answered)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_issuer_whose_certificate_is_of_a_private_authority_is_trusted_when_the_configuration_names_it() {
+    let support = |name: &str| format!("{}/tests/support/{name}", env!("CARGO_MANIFEST_DIR"));
+    let signer = Signer::ed25519();
+    let (address, answered) = secure_issuer(json!({"keys": [signer.jwk("k")]}));
+    let token = signer.token("k", &claims("joe", json!({"iss": address})));
+
+    // the authority not named, or another named: the issuer is not believed, and is asked nothing
+    for settings in [json!({"bearer_issuer": address}), json!({"bearer_issuer": address, "bearer_ca": support("test-other-authority.pem")})] {
+        let bearer = Bearer::new(&configuration(settings.clone())).unwrap().unwrap();
+        assert_eq!(status(&checked(&bearer, &token).await), 503, "{settings}");
+    }
+    assert_eq!(*answered.lock().unwrap(), 0);
+
+    // the authority named, alone or among others: both the issuer's configuration and its keys are fetched
+    let several = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("authorities.pem");
+    std::fs::write(&several, format!("{}\n{}", include_str!("support/test-other-authority.pem"), include_str!("support/test-authority.pem"))).unwrap();
+    for file in [support("test-authority.pem"), several.to_str().unwrap().to_string()] {
+        let bearer = Bearer::new(&configuration(json!({"bearer_issuer": address, "bearer_ca": file}))).unwrap().unwrap();
+        assert_eq!(checked(&bearer, &token).await.unwrap(), "joe", "{file}");
+    }
+    assert_eq!(*answered.lock().unwrap(), 4);
+    let bearer = Bearer::new(&configuration(json!({"bearer_keys": format!("{address}/keys"), "bearer_ca": support("test-authority.pem")}))).unwrap().unwrap();
+    assert_eq!(checked(&bearer, &token).await.unwrap(), "joe");
+    // the certificate is of localhost: the same server by another name is not believed
+    let bearer = Bearer::new(&configuration(json!({"bearer_keys": format!("{}/keys", address.replace("localhost", "127.0.0.1")), "bearer_ca": support("test-authority.pem")}))).unwrap().unwrap();
+    assert_eq!(status(&checked(&bearer, &token).await), 503);
+
+    // a file that is not there, or has no certificate: the server does not start
+    for (file, said) in [("/nowhere/ca.pem".to_string(), "/nowhere/ca.pem"), (support("test-issuer-key.pem"), "no certificate in PEM")] {
+        let refused = Bearer::new(&configuration(json!({"bearer_issuer": address, "bearer_ca": file}))).err().unwrap();
+        assert!(refused.contains(said), "{refused}");
+    }
 }
 
 #[test]

@@ -7,9 +7,10 @@
 
 use crate::Config;
 use ring::signature;
+use rustls::pki_types::{pem::PemObject, CertificateDer};
 use serde_json::{Map, Value as Json};
 use std::io::Read;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The algorithms of signature that are accepted.
@@ -67,6 +68,8 @@ pub struct Bearer {
     /// at each request.
     pub retry: Duration,
     source: Source,
+    /// What asks the issuer.
+    agent: ureq::Agent,
     keys: Mutex<Keys>,
     fetching: tokio::sync::Mutex<()>,
 }
@@ -137,9 +140,26 @@ fn parse_keys(json: &Json) -> Result<Vec<Key>, String> {
     Ok(keys)
 }
 
-fn fetch(url: &str) -> Result<Json, String> {
+/// What asks the issuer: trusting the certificate authorities of this file alone, or, without one, the public authorities.
+fn agent(authorities: Option<&str>) -> Result<ureq::Agent, String> {
     // (a redirection is not followed: the keys are where the configuration, or the issuer, says)
-    let agent = ureq::AgentBuilder::new().timeout(FETCH_TIMEOUT).redirects(0).build();
+    let builder = ureq::AgentBuilder::new().timeout(FETCH_TIMEOUT).redirects(0);
+    let Some(file) = authorities else { return Ok(builder.build()) };
+    let mut roots = rustls::RootCertStore::empty();
+    for certificate in CertificateDer::pem_file_iter(file).map_err(|e| format!("the certificate authorities {file}: {e}"))? {
+        certificate.map_err(|e| e.to_string()).and_then(|c| roots.add(c).map_err(|e| e.to_string())).map_err(|e| format!("the certificate authorities {file}: {e}"))?;
+    }
+    if roots.is_empty() {
+        return Err(format!("the certificate authorities {file}: no certificate in PEM (-----BEGIN CERTIFICATE-----)"));
+    }
+    // (ring's algorithms, those that ureq uses without this file: deprecated for having no post-quantum key exchange)
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let tls = rustls::ClientConfig::builder_with_provider(provider.into()).with_safe_default_protocol_versions().map_err(|e| e.to_string())?.with_root_certificates(roots).with_no_client_auth();
+    Ok(builder.tls_config(Arc::new(tls)).build())
+}
+
+fn fetch(agent: &ureq::Agent, url: &str) -> Result<Json, String> {
     let response = agent.get(url).call().map_err(|e| format!("{url}: {e}"))?;
     if response.status() != 200 {
         return Err(format!("{url}: status {}", response.status()));
@@ -149,11 +169,11 @@ fn fetch(url: &str) -> Result<Json, String> {
     serde_json::from_str(&text).map_err(|e| format!("{url}: not JSON: {e}"))
 }
 
-fn fetch_keys(source: &Source) -> Result<Vec<Key>, String> {
+fn fetch_keys(agent: &ureq::Agent, source: &Source) -> Result<Vec<Key>, String> {
     let url = match source {
         Source::Url(url) => url.clone(),
         Source::Issuer(issuer) => {
-            let said = fetch(&format!("{}/.well-known/openid-configuration", issuer.trim_end_matches('/')))?;
+            let said = fetch(agent, &format!("{}/.well-known/openid-configuration", issuer.trim_end_matches('/')))?;
             if said.get("issuer").and_then(Json::as_str) != Some(issuer.as_str()) {
                 return Err(format!("{issuer}: its configuration is of another issuer"));
             }
@@ -161,7 +181,7 @@ fn fetch_keys(source: &Source) -> Result<Vec<Key>, String> {
         }
         Source::File => return Err("the keys are of a file".into()),
     };
-    parse_keys(&fetch(&url)?).map_err(|e| format!("{url}: {e}"))
+    parse_keys(&fetch(agent, &url)?).map_err(|e| format!("{url}: {e}"))
 }
 
 /// Whether this key signed the message, with this algorithm.
@@ -225,6 +245,7 @@ impl Bearer {
             max_age: Duration::from_secs(config.bearer_keys_max_age),
             retry: Duration::from_secs(60),
             source,
+            agent: agent(config.bearer_ca.as_deref())?,
             keys: Mutex::new(keys),
             fetching: tokio::sync::Mutex::new(()),
         }))
@@ -254,8 +275,8 @@ impl Bearer {
             // one fetch at a time; a request that waited for another's fetch does not fetch again
             let _one = self.fetching.lock().await;
             if due(&self.keys.lock().unwrap()) {
-                let source = self.source.clone();
-                let fetched = tokio::task::spawn_blocking(move || fetch_keys(&source)).await.unwrap_or_else(|e| Err(e.to_string()));
+                let (agent, source) = (self.agent.clone(), self.source.clone());
+                let fetched = tokio::task::spawn_blocking(move || fetch_keys(&agent, &source)).await.unwrap_or_else(|e| Err(e.to_string()));
                 let mut keys = self.keys.lock().unwrap();
                 keys.tried = Some(Instant::now());
                 match fetched {

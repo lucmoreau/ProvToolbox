@@ -97,6 +97,10 @@ pub struct Config {
     /// again.
     #[serde(default)]
     pub bearer_keys: Option<String>,
+    /// The certificate authorities that sign the issuer's certificate, a file in PEM: the `https://` addresses from which keys
+    /// are fetched are then trusted by these alone. Unnamed, by the public authorities.
+    #[serde(default)]
+    pub bearer_ca: Option<String>,
     /// The audiences, one of which a token must have in `aud`; none, and `aud` is not looked at.
     #[serde(default)]
     pub bearer_audience: Vec<String>,
@@ -130,7 +134,7 @@ impl Config {
         let mut json: Map<String, Json> = if text.trim().is_empty() { Map::new() } else { serde_json::from_str(text).map_err(|e| format!("the configuration is not a JSON object: {e}"))? };
         for (name, kind) in [
             ("database", 's'), ("descriptor", 's'), ("listen", 's'), ("connections", 'n'), ("queries", 'l'), ("readers", 'l'), ("principal_header", 's'), ("max_body", 'n'), ("public_url", 's'), ("all_or_nothing", 'b'), ("path_prefix", 's'),
-            ("bearer_issuer", 's'), ("bearer_keys", 's'), ("bearer_audience", 'c'), ("bearer_clients", 'c'), ("bearer_role", 's'), ("bearer_roles_claim", 's'), ("bearer_principal_claim", 's'), ("bearer_leeway", 'n'), ("bearer_keys_refresh", 'n'), ("bearer_keys_max_age", 'n'),
+            ("bearer_issuer", 's'), ("bearer_keys", 's'), ("bearer_ca", 's'), ("bearer_audience", 'c'), ("bearer_clients", 'c'), ("bearer_role", 's'), ("bearer_roles_claim", 's'), ("bearer_principal_claim", 's'), ("bearer_leeway", 'n'), ("bearer_keys_refresh", 'n'), ("bearer_keys_max_age", 'n'),
         ] {
             if let Some(value) = environment(&format!("PROVSTORE_{}", name.to_uppercase())) {
                 let value = match kind {
@@ -156,6 +160,10 @@ impl Config {
         }
         if !checked && (!config.bearer_audience.is_empty() || !config.bearer_clients.is_empty() || config.bearer_role.is_some()) {
             return Err("the configuration: bearer_audience, bearer_clients and bearer_role say what a token must have, but no token is checked: name bearer_issuer or bearer_keys".into());
+        }
+        let fetched = config.bearer_keys.as_ref().map_or(checked, |keys| keys.starts_with("http://") || keys.starts_with("https://"));
+        if config.bearer_ca.is_some() && !fetched {
+            return Err("the configuration: bearer_ca says whom to trust when keys are fetched, but none are: name bearer_issuer, or an address in bearer_keys".into());
         }
         Ok(config)
     }
@@ -623,6 +631,9 @@ mod tests {
         // one source of the principal; and what a token must have is said only when tokens are checked
         assert!(read(r#", "bearer_issuer": "https://i", "principal_header": "X-User""#).unwrap_err().contains("not both"));
         assert!(read(r#", "bearer_role": "recorder""#).unwrap_err().contains("bearer_issuer or bearer_keys"));
+        // a certificate authority is for keys that are fetched
+        assert!(read(r#", "bearer_ca": "/ca.pem", "bearer_issuer": "https://i""#).is_ok() && read(r#", "bearer_ca": "/ca.pem", "bearer_keys": "https://i/keys""#).is_ok());
+        assert!(read(r#", "bearer_ca": "/ca.pem""#).unwrap_err().contains("bearer_ca") && read(r#", "bearer_ca": "/ca.pem", "bearer_keys": "/k.json", "bearer_issuer": "https://i""#).unwrap_err().contains("bearer_ca"));
         assert!(read(r#", "bearer_audience": ["store"]"#).is_err() && read(r#", "bearer_clients": ["app"]"#).is_err());
         assert!(read(r#", "bearer_keys": "/k.json", "bearer_role": "recorder", "bearer_audience": ["store"]"#).is_ok());
         let environment = |name: &str| match name {
@@ -630,11 +641,13 @@ mod tests {
             "PROVSTORE_BEARER_ISSUER" => Some("https://i/realm".to_string()),
             "PROVSTORE_BEARER_AUDIENCE" => Some("https://store.example, store".to_string()),
             "PROVSTORE_BEARER_CLIENTS" => Some("app".to_string()),
+            "PROVSTORE_BEARER_CA" => Some("/ca.pem".to_string()),
             "PROVSTORE_BEARER_LEEWAY" => Some("5".to_string()),
             _ => None,
         };
         let config = Config::read(r#"{"database": "x", "descriptor": "c"}"#, &environment).unwrap();
         assert_eq!((config.path_prefix.as_str(), config.bearer_issuer.as_deref(), config.bearer_leeway), ("/x/provapi", Some("https://i/realm"), 5));
+        assert_eq!(config.bearer_ca.as_deref(), Some("/ca.pem"));
         assert_eq!((config.bearer_audience, config.bearer_clients), (vec!["https://store.example".to_string(), "store".to_string()], vec!["app".to_string()]));
     }
 

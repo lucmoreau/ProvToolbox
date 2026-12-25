@@ -638,6 +638,10 @@ impl Server {
         Ok(match explainer.explain(leave, asked, request.header("accept"), request.header(explain::EXPLANATION_HEADER)).await {
             Ok(explained) => Response::new(200, &explained.content_type, explained.body),
             Err(explain::Failure::NotAcceptable) => Response::json(406, &json!({"error": "not acceptable", "message": "the explainer writes nothing of a type that the request accepts"})),
+            Err(explain::Failure::NotExplained(reason)) => {
+                log::warn!("{template}/{id} is not explained: {reason}");
+                Response::json(500, &json!({"error": "explanation failed"}))
+            }
             Err(explain::Failure::Unavailable(reason)) => unavailable(&reason),
         })
     }

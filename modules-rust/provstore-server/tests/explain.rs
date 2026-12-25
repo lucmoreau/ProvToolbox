@@ -227,7 +227,7 @@ async fn a_record_is_explained_by_the_program_that_the_configuration_names_() {
     let answer = call(&address, "GET", &path("PleadTransforming", id), &[(PRINCIPAL, "joe"), ("Accept", "image/png")], "").await;
     assert_eq!((answer.status, &answer.json()["error"], stand_in.asked().len()), (406, &json!("not acceptable"), 1));
 
-    // each failure of the explainer: 503, asked once, and the reason in the log without a value of the record
+    // each failure of the explainer: 503, or 500 if it is of this record (Q29), asked once, and the reason in the log without a value of the record
     let failures = [
         (Said::Answer(409, "text/plain", "s3cr3t".into()), "another descriptor"),
         (Said::Answer(422, "text/plain", "s3cr3t".into()), "answered 422"),
@@ -240,7 +240,12 @@ async fn a_record_is_explained_by_the_program_that_the_configuration_names_() {
     ];
     for (failure, reason) in failures {
         stand_in.says(failure);
-        unavailable(&get(&address, &path("PleadTransforming", id), "joe").await, reason);
+        let answer = get(&address, &path("PleadTransforming", id), "joe").await;
+        if reason == "answered 422" || reason == "answered 500" {
+            assert_eq!((answer.status, answer.json()), (500, json!({"error": "explanation failed"})), "{reason}");
+        } else {
+            unavailable(&answer, reason);
+        }
         assert_eq!(stand_in.asked().iter().map(|a| a.path.clone()).collect::<Vec<_>>(), ["/explain"], "{reason}");
         let logs = support::logs();
         let line = logs.iter().rev().find(|l| l.contains("is not explained")).unwrap();

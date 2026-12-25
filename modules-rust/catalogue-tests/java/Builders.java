@@ -23,7 +23,8 @@ import java.util.*;
 public class Builders {
     static final Map<String, String> VARIABLES = new TreeMap<>(Map.of("PROV_API", "http://localhost:8080/ems/provapi", "pgo_ns", "http://pgo#", "game_ns", "http://game#", "prov_ns", NamespacePrefixMapper.PROV_NS,
             "xsd_ns", NamespacePrefixMapper.XSD_NS, "var_ns", "http://openprovenance.org/var#", "vargen_ns", "http://openprovenance.org/vargen#", "uuid_ns", "urn:uuid:"));
-    static final String[] TEXTS = {"", "plain", "two words", "q\"uote", "back\\slash", "line\nbreak", "tab\there", "é ü 日本", "emoji 😀", "</script>", "ctrl\u0001", "\u2028sep", "\u007f", "1", "a:b", "a=b", "{x}", "%20", "Aa", "BB"};
+    static final String[] TEXTS = {"", "plain", "two words", "q\"uote", "back\\slash", "line\nbreak", "tab\there", "é ü 日本", "emoji 😀", "</script>", "ctrl\u0001", "\u2028sep", "\u007f", "1", "a:b", "a=b", "{x}", "%20", "Aa", "BB",
+            "true", "true", "TRUE", "true"};   // (a text can be the condition of a statement: often enough that one with a member missing is met)
     static final String[] NAMES = {"game:P1", "game:P2", "pgo:Trainer", "game:a b", "game:é", "uuid:1", "prov:Person", "game:q=1", "game:x:y", "game:"};
     static final String[] TIMES = {"2026-12-24T16:26:25.005Z", "2026-07-01T10:00:00Z", "2024-02-29T23:59:59.9+05:30", "2020-01-01T00:00:00", "2026-07-01T10:00:00.123456+01:00"};
     static final double[] DOUBLES = {0.1, 1e10, 1.0, 1e-5, 3.0E100, 123456789.125, -0.0, 1e7, 1e-3, 9999999.0, Double.MIN_VALUE};

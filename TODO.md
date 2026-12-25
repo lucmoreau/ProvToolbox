@@ -21,7 +21,6 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
-| T81 | A generated builder of documents fails with a NullPointerException when the member of a membership has no value; the Rust builder writes `hadMember(c,-)`. | ⬜ BACKLOG | Template compiler | [T81 section](#-t81-a-membership-without-its-member) |
 | T80 | The drawing of a summary shows "(null)" beside the name of an element instead of its size. | ⬜ BACKLOG | Drawing | [T80 section](#-t80-the-size-of-an-element-of-a-summary) |
 | T79 | A generated builder of documents fails with a NullPointerException when the variable of a condition (`tmpl:if`) has no value. | ⬜ BACKLOG | Template compiler | [T79 section](#-t79-a-condition-without-a-value) |
 | T77 | What T73 left for a `@unique` value registered again: the row of `record_index` is added then removed (two statements), two registrations at the same moment without a transaction can each keep a row, and no migration removes the rows of earlier registrations. | ⬜ BACKLOG | Service / Store | [T77 section](#-t77-what-t73-left-a-unique-value-registered-again) |
@@ -146,21 +145,6 @@ two stores refuse the same files.
 **DoD.** As ruled; with (1), a test: a declared reading that inserts in an ordinary table is refused by PostgreSQL.
 
 ---
-
-### ⬜ T81: A membership without its member
-
-**Priority**: ⬜ BACKLOG (not ruled).  **Category**: Template compiler.  **Filed 2026-12-25** (found by trying the Rust builders on a larger set of templates).
-
-A template can have a membership that is qualified (an identifier or attributes) and whose member is optional: `provext:hadMember(var:membership; var:general, var:other, [fm:since = 'var:since'])`.
-The Java builder tests only the collection, then writes `pf.newQualifiedHadMember(membership,general,List.of(other),attrs)`: `List.of(null)` throws a NullPointerException, and the record has no document at all.
-The Java service answers 500 for it, for its explanation too. The Rust builder writes the statement without its member, `hadMember(c,-)`: **here the two differ**. The plain form with a condition
-(`tmpl:if`) has no member either in that case, in both languages (`newHadMember(general,specific)` with an absent `specific`); without a condition it is left out.
-
-**Recommended**: leave the statement out when its member is absent, in every form and in both languages, as the plain unconditional form does already (`StatementCompilerAction2.doAction(QualifiedHadMember)`: add
-`notNull(element)` to the condition; the Rust writer follows the same PAST). A membership without a member says nothing. Only records that have no document today, or a membership without a member, change.
-
-The comparison of the two builders (`modules-rust/catalogue-tests/java/Builders.java`) did not find it: its texts never contain `true`, so that a statement on a condition is only made when the variable is a boolean.
-Add it with the correction: it makes the test fail until then. T79 is in the same methods.
 
 ### ⬜ T80: The size of an element of a summary
 

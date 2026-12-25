@@ -75,3 +75,18 @@ fn a_transient_value_is_in_no_document() {
         assert!(text.contains("seen") && !text.contains("dropped") && !text.contains("logged only") && !text.contains("secret_key"), "{text}");
     }
 }
+
+/// A membership says that a member is there: without its member it is left out, in each of its forms, and the rest of the record stays (T81)
+#[test]
+fn a_membership_without_its_member_is_left_out() {
+    let written = |values: Json| {
+        let context = context(&serde_json::json!({"PROV_API": "http://localhost:8080"}), 0);
+        prov_model::provn::write(&forms_catalogue::documents::CatalogueDocuments.document("org.openprovenance.prov.template.forms.FmQualifying", values.as_object().unwrap(), &context).unwrap()).unwrap()
+    };
+    let memberships = |text: &str| text.matches("hadMember(").count();
+    assert_eq!(memberships(&written(serde_json::json!({"general": 1, "specific": 2, "other": 3, "membership": 4, "joined": "true"}))), 3);
+    assert_eq!(memberships(&written(serde_json::json!({"general": 1, "specific": 2, "membership": 4, "joined": "true"}))), 2);
+    assert_eq!(memberships(&written(serde_json::json!({"general": 1, "other": 3, "membership": 4, "joined": "true"}))), 1);
+    let none = written(serde_json::json!({"general": 1, "membership": 4, "joined": "true"}));
+    assert!(memberships(&none) == 0 && none.contains("entity(") , "{none}");
+}

@@ -533,14 +533,13 @@ public class StatementCompilerAction2 implements StatementAction {
         Expression attrs = doAttributesActionPast(s);
         Expression attrsArg = (attrs != null) ? VARIABLE("attrs") : getNull();
 
-        Expression condition;
-        if (ifVarValue == null) {
-            condition = notNull(local(s.getCollection()));
-        } else {
+        // without its member, a membership says nothing: it is left out (T81; List.of(null) would fail)
+        Expression condition = andNotNull(local(s.getCollection()), local(s.getEntity().get(0)));
+        if (ifVarValue != null) {
             condition = new BinaryOp(
                     METHOD_CALL("toBoolean", List.of(VARIABLE(ifVarValue))),
                     "&&",
-                    notNull(local(s.getCollection())));
+                    condition);
         }
 
         if (emptyAttrs && isBlankId && singleEntity) {

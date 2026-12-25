@@ -41,6 +41,8 @@ pub struct Explanation {
 pub enum Failure {
     /// The explainer does not write what the caller accepts: 406.
     NotAcceptable,
+    /// The explainer cannot explain this record (422), or failed on it (500), for the log: 500, as asking again would not help.
+    NotExplained(String),
     /// Everything else, for the log: it says nothing of what the records hold. 503.
     Unavailable(String),
 }
@@ -105,6 +107,7 @@ impl Explainer {
                 Ok(response) => response,
                 Err(ureq::Error::Status(409, _)) => return Err("the explainer has another descriptor than this server (409)".to_string().into()),
                 Err(ureq::Error::Status(406, _)) => return Err(Failure::NotAcceptable),
+                Err(ureq::Error::Status(status @ (422 | 500), _)) => return Err(Failure::NotExplained(format!("the explainer answered {status}"))),
                 Err(ureq::Error::Status(status, _)) => return Err(format!("the explainer answered {status}").into()),
                 Err(ureq::Error::Transport(e)) => return Err(format!("the explainer did not answer: {}", e.kind()).into()),
             };

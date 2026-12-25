@@ -8,6 +8,7 @@
 
 ## Update history
 
+- **2026-12-25** — T81 (a membership without its member) retired here.
 - **2026-12-25** — T78 (copying a relation loses its labels or its types) retired here.
 - **2026-12-24** — T73 (a unique value registered again) and T74 (a reading that makes a temporary table, in the Rust store) retired here; T77 filed for what T73 left, T75 stays open for what T74 costs.
 - **2026-12-22** — T50 (the generated Python enactors do not run) retired here.
@@ -25,6 +26,7 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T81 | A generated builder of documents failed on a qualified membership whose member has no value, and the Rust one wrote `hadMember(c,-)`. Fixed: the statement is left out, in both languages. | 2026-12-25 | [T81 section](#-t81-a-membership-without-its-member-2026-12-25) |
 | T78 | Copying a relation lost its labels, or its types, so the merged documents of the template service lost them. Fixed: a copy keeps every attribute. | 2026-12-25 | [T78 section](#-t78-copying-a-relation-loses-its-labels-or-its-types-2026-12-25) |
 | T74 | The Rust server refused a named reading that makes a temporary table, with a 500. Fixed: a reading that declares `-- @temporary-tables` is run in a transaction that may write, rolled back at its end; one that writes without declaring it is refused with a 501 that says so. | 2026-12-24 | [T74 section](#-t74-a-reading-that-makes-a-temporary-table-is-refused-by-the-rust-server-2026-12-24) |
 | T73 | A `@unique` value registered again without a submission key: the service kept one more row of `record_index` each time and a hash that was not the record's. Fixed in the service and the Rust store: one row for each principal, the hash of the one record, the relations once; tested on both stores with a catalogue that has a unique variable. | 2026-12-24 | [T73 section](#-t73-a-unique-value-registered-again-one-row-of-record_index-for-each-principal-2026-12-24) |
@@ -53,6 +55,19 @@
 | T14 | Template expansion keeps an association without agent but with a plan | by 2026-05-24 | [T14 section](#-t14-an-association-without-agent-but-with-a-plan-by-2026-05-24) |
 
 ---
+
+## ✅ T81: A membership without its member (2026-12-25)
+
+**Category**: Template compiler.  Found by trying the Rust builders on a larger set of templates; the correction ruled by Luc on 2026-12-25.
+
+A membership written `provext:hadMember(...)`, with an identifier, attributes or a condition, was guarded on its collection only. With an identifier or attributes, and an optional member without a value, the Java
+builder called `List.of(null)`: a NullPointerException, no document for the record, and a 500 of the service. The Rust builder wrote `hadMember(c,-)`; so did both for the form with a condition alone.
+
+**Corrected**: `StatementCompilerAction2.doAction(QualifiedHadMember)` tests the member as well, as the plain `hadMember` did, and the Rust builder follows. The statement is left out; the rest of the record stays.
+An application has it once its templates are compiled again.
+
+**Tested**: `modules-rust/catalogue-tests`, `documents.rs` (each form, with and without its member) and the comparison of the Java and Rust builders, whose random texts never were `true`, so that a statement on a
+condition was seldom met: they are now. T79 (a condition without a value) stays open.
 
 ## ✅ T78: Copying a relation loses its labels, or its types (2026-12-25)
 

@@ -262,7 +262,8 @@ Accept: text/plain                    (the caller's; and the caller's Accept-PRO
 - `"partial": true` is there too when a composite has other elements, which the caller may not see; it is left out otherwise.
 - The explainer is told neither who asks nor their token.
 - An answer 200 is passed on, with its `Content-Type`. A 406, for a type that the explainer does not write, is answered 406,
-  `{"error": "not acceptable", "message": …}`. Anything else (another status, a redirection, no answer in
+  `{"error": "not acceptable", "message": …}`. A 422, for a record that it cannot explain, and a 500 are answered 500,
+  `{"error": "explanation failed"}`: asking again would not help. Anything else (another status, a redirection, no answer in
   `explainer_timeout` seconds, an answer cut or too large, more than `explainer_calls` calls at once) is answered 503,
   `{"error": "explanations unavailable"}`; the reason is in the log. The call is not made again.
 - Without `explainer`, the address is answered 501.

@@ -20,9 +20,12 @@ mod context;
 mod error;
 mod factory;
 pub mod java;
+pub mod jsonld;
 mod model;
 mod namespace;
 pub mod number;
+mod openprov;
+pub mod provn;
 pub mod time;
 
 pub use context::Context;

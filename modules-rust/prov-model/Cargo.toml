@@ -10,3 +10,6 @@ publish.workspace = true
 [dependencies]
 # the time zone of the machine (localtime_r) and random identifiers (getentropy)
 libc = "0.2"
+
+[dev-dependencies]
+serde_json = { workspace = true }

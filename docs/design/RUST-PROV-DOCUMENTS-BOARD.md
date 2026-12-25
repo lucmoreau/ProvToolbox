@@ -18,7 +18,7 @@ Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections
 |---|---|---|---|---|
 | DR1 | Java: a copied statement keeps its attributes (T78) | P4 | S | ✅ 2026-12-25 |
 | DR2 | The crate, the model and the factory | P1, P2 | M | ✅ 2026-12-25 |
-| DR3 | The two serialisers, and Java's orders | DR2 | L | ⬜ |
+| DR3 | The two serialisers, and Java's orders | DR2 | L | ✅ 2026-12-25 |
 | DR4 | Merging | DR1, DR3 | M | ⬜ |
 | DR5 | The generated builder: one template, then the way is chosen | DR2, P6 | M | ⬜ |
 | DR6 | The generated builders of every template | DR3, DR5 | L | ⬜ |
@@ -80,6 +80,11 @@ The crate states what remains. The three warnings of unused code go with DR3. **
 in the repository, read by `cargo test` without Java. A sample of Rust's files read back by the Java readers.
 
 **Done when**: no file differs, for three seeds, on JDK 21 and on a later one.
+
+**Built 2026-12-25.** `java/Documents.java` makes random sets of documents: every kind of statement and of value, bundles, names without prefix, prefixes that clash, and tables large enough to grow. The same bytes for every file:
+1,000 sets for each of the seeds 1, 11, 12 and 13 (JDK 21, UTC), 1,000 on JDK 23 (UTC) and 1,000 on JDK 25 (London), two formats each; 12,000 files. A file of 40 small sets is in the repository, for `cargo test` without Java.
+`mvn -Prust test` makes 300 new sets each time, prints their seed and compares them; run once, with the rest of the profile, all passing (JDK 23).
+Java writes `null:…` for a datatype without prefix; Rust does the same. **Not done**: reading Rust's files back with the Java readers; as the bytes are Java's own, it would only test Java. It is done once in DR6, on the documents of the builders.
 
 ### DR4. Merging (§3.4)
 
@@ -165,6 +170,7 @@ more requests than the limit wait. A refused text (a control character): 500, an
 
 | Date | |
 |---|---|
+| 2026-12-25 | DR3 built: PROV-JSONLD and PROV-N, the same bytes as Java for 12,000 files; the comparison is part of the Maven profile `rust`. |
 | 2026-12-25 | DR2 built: the crate `prov-model`, with the model, the factory, numbers and times. Times before 1900, and before 1582, are now Java's too. |
 | 2026-12-25 | Design accepted, with its other recommendations. DR1 built. |
 | 2026-12-25, later | Luc ruled P2 (one new crate, `prov-model`), P3 (builders compiled in the generated crates and linked with the service), P5 (the time zone of the machine) and P7 (SVG with Graphviz). DR9 added, the later stages renumbered. The prototype gives Java's Graphviz text, and Java's times in the machine's zone (§3.5). |

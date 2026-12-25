@@ -19,6 +19,31 @@
             <version>2.6.1-SNAPSHOT</version>
             <scope>test</scope>
         </dependency>
+        <!-- what prov-model is compared with: Java writes documents in the three formats (prov-model/java/Documents.java) -->
+        <dependency>
+            <groupId>org.openprovenance.prov</groupId>
+            <artifactId>prov-model</artifactId>
+            <version>2.6.1-SNAPSHOT</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.openprovenance.prov</groupId>
+            <artifactId>prov-jsonld</artifactId>
+            <version>2.6.1-SNAPSHOT</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.openprovenance.prov</groupId>
+            <artifactId>prov-n</artifactId>
+            <version>2.6.1-SNAPSHOT</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.openprovenance.prov</groupId>
+            <artifactId>prov-dot</artifactId>
+            <version>2.6.1-SNAPSHOT</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -39,6 +64,47 @@
                             <arguments>
                                 <argument>test</argument>
                                 <argument>--workspace</argument>
+                                <argument>--locked</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <!-- random documents, new ones each time, as Java writes them; the seed is printed -->
+                        <id>java-documents</id>
+                        <phase>test</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <skip>${skipTests}</skip>
+                            <executable>java</executable>
+                            <classpathScope>test</classpathScope>
+                            <arguments>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>${project.basedir}/prov-model/java/Documents.java</argument>
+                                <argument>${project.build.directory}/documents.json</argument>
+                                <argument>300</argument>
+                                <argument>random</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <!-- the crate prov-model writes the same bytes -->
+                        <id>cargo-test-documents</id>
+                        <phase>test</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <skip>${skipTests}</skip>
+                            <executable>cargo</executable>
+                            <workingDirectory>${project.basedir}</workingDirectory>
+                            <environmentVariables>
+                                <PROV_MODEL_DOCUMENTS>${project.build.directory}/documents.json</PROV_MODEL_DOCUMENTS>
+                            </environmentVariables>
+                            <arguments>
+                                <argument>test</argument>
+                                <argument>--package</argument>
+                                <argument>prov-model</argument>
+                                <argument>--test</argument>
+                                <argument>documents</argument>
                                 <argument>--locked</argument>
                             </arguments>
                         </configuration>

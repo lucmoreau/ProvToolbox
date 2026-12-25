@@ -25,7 +25,7 @@ Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections
 | DR7 | The service linked with the catalogue's crate: a record as a document | DR4, DR6 | L | ✅ 2026-12-25 |
 | DR8 | The server: lists, one variable, live nodes | DR7, P8 | M | ✅ 2026-12-25 |
 | DR9 | SVG, through Graphviz | DR4, DR7 | M | ✅ 2026-12-25 |
-| DR10 | Comparison with the Java service over HTTP | DR8, DR9 | M | ⬜ |
+| DR10 | Comparison with the Java service over HTTP | DR8, DR9 | M | ✅ 2026-12-25 |
 | DR11 | Documentation, packaging, final check | all | S | ⬜ |
 
 Sizes compare the stages with each other (S, M, L); they are not durations.
@@ -200,6 +200,13 @@ The Maven profile `rust` passes (JDK 23).
 
 **Done when**: no body differs, or each difference is ruled and stated in the design. Both servers use one Graphviz, and are run in UTC, then in London. (*pg*'s SQL does not install, as the store's board says: its builders are compared in DR6 only.)
 
+**Built 2026-12-25.** `StoreServiceDriver` (tests of `service-templates-core`) runs the Java service itself on a port of the loopback interface, without Redis, MongoDB or login: the principal is in a header. `catalogue-tests/tests/java_service.rs` starts it and this server on one new database, has records made by both, and asks both the same questions.
+**Compared**: status, type and body, for the 163 records of *plead*, 126 of *ptm* and 61 of *datatypes*, composites included; the four endpoints; the three formats; six principals (two that write, one that is granted a record, a reader, one that has nothing, and none). In UTC, then in London. **No document differs**: 1,299 different bodies among the answers that are the same, in each zone.
+**Corrected here, as the comparison showed**: PROV-N now says its character set (`text/provenance-notation;charset=UTF-8`); the weights (`q`) of `Accept` count; a request that accepts none of the three formats is answered 406, where this server sent PROV-JSONLD.
+**Differences that remain**, in the design (§8.1): in the answers to wrong requests, for a variable without value, and for an address with an extension whose format the client does not accept. The test knows them one by one and fails on any other.
+**Time of a composite of 5,000 elements** (4.7 MB of PROV-JSONLD, 2.8 MB of PROV-N; three rounds, on a machine busy with other work, so an order of magnitude only): Java 2.2 to 5.8 s, this server 0.7 to 1.0 s, optimised. Without optimisation, as `cargo test` builds it, 5 to 8 s.
+**Not compared**: the headers other than the type; drawings of long lists; two servers under load.
+
 ### DR11. Documentation, packaging, final check
 
 **What**: the guide (`modules-rust/README.md`): the builders, the program of a catalogue and when to build it again, `prov_api`, the time zone, Graphviz, what is not covered. A `Dockerfile` for a catalogue's service, with Graphviz, fonts and `tzdata`. The store's design (Q8, §8.1) and T72 brought up to date.
@@ -214,6 +221,7 @@ The Maven profile `rust` passes (JDK 23).
 
 | Date | |
 |---|---|
+| 2026-12-25 | DR10 built: the Java service and the Rust server, over HTTP on one database, give the same documents, in UTC and in London. The differences that remain are in answers to wrong requests and are listed in the design. |
 | 2026-12-25 | DR9 built: SVG through Graphviz; its text has the bytes of Java, and a drawing has a limit of time. 5,000 records in one drawing take Graphviz five minutes. T80 filed. |
 | 2026-12-25 | DR8 built: lists, one variable, live nodes; some 18,000 answers with the bytes of the Java store. |
 | 2026-12-25 | DR7 built: the service of a catalogue is a program of its crate, and a record is a document, the same bytes as the Java store's. |

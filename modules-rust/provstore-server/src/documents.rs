@@ -31,15 +31,44 @@ impl Format {
         }
     }
 
-    /// From the types that a request accepts, in the Java service's order, whatever the client prefers: PROV-N, PROV-JSONLD, a drawing (for
-    /// HTML too); and PROV-JSONLD when it accepts none of them.
-    pub fn accepted(accept: Option<&str>) -> Format {
-        let types: Vec<String> = accept.unwrap_or("").split(',').map(|t| t.split(';').next().unwrap_or("").trim().to_lowercase()).collect();
-        let accepts = |media_type: &str| types.iter().any(|t| t == media_type);
-        [Format::Provn, Format::Jsonld, Format::Svg].into_iter().find(|format| accepts(format.media_type())).unwrap_or(if accepts("text/html") { Format::Svg } else { Format::Jsonld })
+    /// From the types that a request accepts: the one of the three that it names with the greatest weight (`q`), and among equals the first
+    /// of PROV-N, PROV-JSONLD and a drawing, as in the Java service. When it names none of them but has a wildcard that takes one: a drawing
+    /// if it names HTML, as a browser does, and else PROV-JSONLD. None if it takes none of them.
+    pub fn accepted(accept: Option<&str>) -> Option<Format> {
+        const ALL: [Format; 3] = [Format::Provn, Format::Jsonld, Format::Svg];
+        let weighed = accept.unwrap_or("").split(',').map(|range| {
+            let mut parts = range.split(';').map(|part| part.trim().to_lowercase());
+            let media_type = parts.next().unwrap_or_default();
+            (media_type, parts.find_map(|part| part.strip_prefix("q=").map(|q| q.trim().parse::<f32>().unwrap_or(1.0))).unwrap_or(1.0))
+        });
+        let types: Vec<(String, f32)> = weighed.filter(|(media_type, _)| !media_type.is_empty()).collect();
+        if types.is_empty() {
+            return Some(Format::Jsonld);
+        }
+        let weight = |media_type: &str| types.iter().find(|(t, _)| t == media_type).map(|(_, q)| *q).filter(|q| *q > 0.0);
+        let mut named: Option<(Format, f32)> = None;
+        for format in ALL {
+            if let Some(q) = weight(format.plain_type()).filter(|q| named.map_or(true, |(_, best)| *q > best)) {
+                named = Some((format, q));
+            }
+        }
+        let takes = |media_type: &str| types.iter().any(|(t, q)| *q > 0.0 && (t == "*/*" || t.strip_suffix('*').is_some_and(|family| family.ends_with('/') && media_type.starts_with(family))));
+        match named {
+            Some((format, _)) => Some(format),
+            None if ALL.iter().any(|format| takes(format.plain_type())) => Some(if weight("text/html").is_some() { Format::Svg } else { Format::Jsonld }),
+            None => None,
+        }
     }
 
+    /// The type of the answer. PROV-N says its character set, as its recommendation asks.
     pub fn media_type(self) -> &'static str {
+        match self {
+            Format::Provn => "text/provenance-notation;charset=UTF-8",
+            other => other.plain_type(),
+        }
+    }
+
+    fn plain_type(self) -> &'static str {
         match self {
             Format::Provn => "text/provenance-notation",
             Format::Jsonld => "application/ld+json",
@@ -171,7 +200,10 @@ impl Server {
     fn format_of<'a>(&self, request: &Request, last: &'a str) -> Result<(&'a str, Format), Response> {
         match last.split_once('.') {
             Some((name, extension)) => Ok((name, self.format(extension)?)),
-            None => Ok((last, self.writes(Format::accepted(request.header("accept")))?)),
+            None => match Format::accepted(request.header("accept")) {
+                Some(format) => Ok((last, self.writes(format)?)),
+                None => Err(Response::json(406, &json!({"error": "not acceptable", "message": "a document is written as text/provenance-notation, application/ld+json or image/svg+xml"}))),
+            },
         }
     }
 
@@ -252,14 +284,21 @@ mod tests {
     #[test]
     fn the_format_is_chosen_as_the_java_service_does() {
         for (accept, format) in [
-            (None, Format::Jsonld),
-            (Some("*/*"), Format::Jsonld),
-            (Some("application/json"), Format::Jsonld),
-            (Some("text/provenance-notation"), Format::Provn),
-            (Some("application/ld+json, text/provenance-notation;q=0.1"), Format::Provn),
-            (Some("image/svg+xml, Application/LD+json"), Format::Jsonld),
-            (Some("image/svg+xml"), Format::Svg),
-            (Some("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"), Format::Svg),
+            (None, Some(Format::Jsonld)),
+            (Some(""), Some(Format::Jsonld)),
+            (Some("*/*"), Some(Format::Jsonld)),
+            (Some("text/plain, image/*"), Some(Format::Jsonld)),
+            (Some("text/provenance-notation"), Some(Format::Provn)),
+            (Some("application/ld+json, text/provenance-notation"), Some(Format::Provn)),
+            (Some("application/ld+json, text/provenance-notation;q=0.1"), Some(Format::Jsonld)),
+            (Some("text/provenance-notation;q=0.5 , image/svg+xml; q=0.8"), Some(Format::Svg)),
+            (Some("text/provenance-notation;q=0"), None),
+            (Some("image/svg+xml, Application/LD+json"), Some(Format::Jsonld)),
+            (Some("image/svg+xml"), Some(Format::Svg)),
+            (Some("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"), Some(Format::Svg)),
+            (Some("text/html"), None),
+            (Some("application/json, text/plain"), None),
+            (Some("audio/*"), None),
         ] {
             assert_eq!(Format::accepted(accept), format, "{accept:?}");
         }

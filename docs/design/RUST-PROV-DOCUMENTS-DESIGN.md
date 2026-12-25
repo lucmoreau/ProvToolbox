@@ -261,7 +261,19 @@ With the Java service's paths, and its media types `application/ld+json`, `text/
 | `GET /live/{relation}/{id}[.ext]` | the same node, from the records that mention it (30 at most, as in Java, which does not say which 30) |
 
 The last one is not offered today (store design, §8.1). It is included because the identifiers in the documents **are** its addresses (`…/live/file/12`): without it, they lead nowhere (P8).
-Without extension, the type is chosen from `Accept` as Java does: PROV-N, PROV-JSONLD, SVG (also for HTML), and PROV-JSONLD when nothing fits.
+Without extension, the type is chosen from `Accept` as Java does: the format named with the greatest weight, and among equals PROV-N, PROV-JSONLD, SVG. With only a wildcard that takes one of them: SVG if HTML is named too, as by a browser, else PROV-JSONLD.
+A request that takes none of them is answered 406; one without `Accept` gets PROV-JSONLD.
+
+**Where the answers differ from Java's** (found by DR10; no document differs):
+
+| Request | Java | Rust |
+|---|---|---|
+| a template or a relation that the catalogue does not have; a list that is not of the form asked | 500, with the exception | 400, in words |
+| a variable that the template does not have, or that names no entity, activity or agent | 500, with the exception | 400, in words |
+| a variable that has no value in the record | 500 | 200, a document without statements |
+| a key of a list without `ID` | 200, the key is dropped | 400 |
+| an address with an extension, from a client whose `Accept` does not take that format | 406 | 200, the format of the extension |
+| an unknown extension; an identifier that is not a number; nothing acceptable | 400, 404, 406 | the same status, another text |
 
 **Access** is that of `.csv`: the document is made from the records that the principal may read, by the same function of the store. A record the principal may not read gives what it gives in Java, a document without statements.
 The log names the template and the identifier, never a value.
@@ -331,7 +343,7 @@ A throwaway prototype, not in the repository. Java's files were written by the c
 | The present emitter on the builder's class, one template | runs; the result does not compile (§4.2) |
 | Which texts Java takes as times | 18 texts, two zones (§3.5) |
 
-**Not tried**: a Rust builder produced by the compiler itself; the less usual forms of times in Rust (a date alone, a year alone); the catalogue's crate linked with the server; the server's endpoints, and `dot` run by it; a comparison through HTTP; statements that no template of the library has
+**Not tried by the prototype** (what the stages have tested since is on the board): a Rust builder produced by the compiler itself; the less usual forms of times in Rust (a date alone, a year alone); the catalogue's crate linked with the server; the server's endpoints, and `dot` run by it; a comparison through HTTP; statements that no template of the library has
 from a builder (they are covered as documents only); long documents and speed.
 
 **Risks**

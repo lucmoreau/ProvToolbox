@@ -26,7 +26,7 @@ fn compare(what: &str, by_java: &Json, format: &str, answer: &support::Answer) -
     match by_java.get(format).and_then(Json::as_str) {
         Some(expected) => {
             assert_eq!(answer.status, 200, "{what}: {}", answer.body);
-            assert_eq!(answer.header("Content-Type"), Some(if format == "provn" { "text/provenance-notation" } else { "application/ld+json" }));
+            assert_eq!(answer.header("Content-Type"), Some(if format == "provn" { "text/provenance-notation;charset=UTF-8" } else { "application/ld+json" }));
             assert_eq!(answer.body, expected, "{what}.{format}");
             true
         }
@@ -186,11 +186,12 @@ async fn the_type_of_a_document_and_what_is_refused_() {
         async move { call(&address, "GET", &path, &[(PRINCIPAL, "joe"), ("Accept", accept)], "").await }
     };
     let node = format!("/live/file/{file}");
-    for (accept, media_type) in [("text/provenance-notation", "text/provenance-notation"), ("application/ld+json, text/provenance-notation", "text/provenance-notation"), ("application/json", "application/ld+json"), ("*/*", "application/ld+json")] {
+    for (accept, media_type) in [("text/provenance-notation", "text/provenance-notation;charset=UTF-8"), ("application/ld+json, text/provenance-notation", "text/provenance-notation;charset=UTF-8"), ("application/*", "application/ld+json"), ("*/*", "application/ld+json")] {
         let answer = accepting(node.clone(), accept).await;
         assert_eq!((answer.status, answer.header("Content-Type")), (200, Some(media_type)), "{accept}");
         assert!(answer.body.contains(&format!("file:{file}")) && !answer.body.contains("method:2"), "{}", answer.body);
     }
+    assert_eq!(accepting(node.clone(), "application/json").await.status, 406);
     // the address of a node is in the documents: it is followed as it is
     let document = accepting(format!("/template/{fqn}/{id}/method"), "text/provenance-notation").await;
     assert!(document.status == 200 && document.body.contains("provapi/live/method/") && document.body.contains("entity(method:2"), "{}", document.body);

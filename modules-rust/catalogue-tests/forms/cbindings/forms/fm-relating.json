@@ -1,7 +1,7 @@
 {
     "var": {
-        "made": [{"@id": "t:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
-        "source": [{"@id": "t:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
+        "made": [{"@id": "t:*", "@role": "effect", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
+        "source": [{"@id": "t:*", "@role": "cause", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
         "bare": [{"@id": "t:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
         "making": [{"@id": "act:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "activity"}],
         "resting": [{"@id": "act:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "activity"}],

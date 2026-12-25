@@ -1019,6 +1019,36 @@ public class Rust implements Emitter<StringBuilder> {
             }
         }
 
+        emitTraitMethodSignature(method, sb);
+
+        // For abstract class traits: if the method has a body (non-abstract concrete method),
+        // emit a default implementation.  Interface traits always get just `;`.
+        // @Override methods are NOT emitted here — they belong in impl InterfaceName for ConcreteType blocks.
+        boolean hasBody = !method.modifiers.contains(Modifier.ABSTRACT)
+                && !isInterfaceImplementation(method)
+                && method.body != null && !method.body.isEmpty();
+        if (hasBody) {
+            sb.append(" {\n");
+            currentMethodIsMutable = modifiesSelf(method) || consumesSelf(method) || implementsStatefulTrait(method);
+            currentEmittingTraitDefaultBody = true;
+            currentMethodFallible = fallible(method);
+            currentMethodParamNames = new HashSet<>();
+            if (method.parameters != null) for (Parameter p : method.parameters) currentMethodParamNames.add(p.name);
+            for (int i = 0; i < method.body.size(); i++) {
+                Statement stmt = method.body.get(i);
+                boolean isLast = (i == method.body.size() - 1);
+                emitStatement(stmt, INDENT + INDENT, isLast, sb);
+            }
+            currentEmittingTraitDefaultBody = false;
+            currentMethodFallible = false;
+            sb.append(INDENT).append("}\n\n");
+        } else {
+            sb.append(";\n\n");
+        }
+    }
+
+    /** The signature of a trait's method, without what follows it: its body, or a semicolon. */
+    private void emitTraitMethodSignature(Method method, StringBuilder sb) {
         String traitMethodAltName = findAltNameForDeclaration(method);
         String traitMethodName = (traitMethodAltName != null) ? traitMethodAltName : method.name;
         sb.append(INDENT).append("fn ").append(sanitizeName(toSnakeCase(traitMethodName)));
@@ -1095,34 +1125,11 @@ public class Rust implements Emitter<StringBuilder> {
             } else if (rustReturnType(method) != null) {
                 imports.addAll(rustReturnType(method).imports);
                 sb.append(" -> ").append(rustReturnType(method).rustType);
+            } else if (maybeAbsent(method)) {
+                sb.append(" -> Option<").append(convertTypeToRust(method.returnType)).append(">");
             } else {
                 sb.append(" -> ").append(fallibleReturn(method, convertTypeToRust(method.returnType)));
             }
-        }
-
-        // For abstract class traits: if the method has a body (non-abstract concrete method),
-        // emit a default implementation.  Interface traits always get just `;`.
-        // @Override methods are NOT emitted here — they belong in impl InterfaceName for ConcreteType blocks.
-        boolean hasBody = !method.modifiers.contains(Modifier.ABSTRACT)
-                && !isInterfaceImplementation(method)
-                && method.body != null && !method.body.isEmpty();
-        if (hasBody) {
-            sb.append(" {\n");
-            currentMethodIsMutable = modifiesSelf(method) || consumesSelf(method) || implementsStatefulTrait(method);
-            currentEmittingTraitDefaultBody = true;
-            currentMethodFallible = fallible(method);
-            currentMethodParamNames = new HashSet<>();
-            if (method.parameters != null) for (Parameter p : method.parameters) currentMethodParamNames.add(p.name);
-            for (int i = 0; i < method.body.size(); i++) {
-                Statement stmt = method.body.get(i);
-                boolean isLast = (i == method.body.size() - 1);
-                emitStatement(stmt, INDENT + INDENT, isLast, sb);
-            }
-            currentEmittingTraitDefaultBody = false;
-            currentMethodFallible = false;
-            sb.append(INDENT).append("}\n\n");
-        } else {
-            sb.append(";\n\n");
         }
     }
 
@@ -1134,11 +1141,84 @@ public class Rust implements Emitter<StringBuilder> {
                 .anyMatch(a -> a instanceof OverrideAnnotation);
     }
 
+    /** The last statement of a body, comments aside (the place of the generator's code is written after the statements); null if there is none. */
+    private static Statement lastStatement(List<Statement> body) {
+        for (int i = body.size() - 1; i >= 0; i--) if (!(body.get(i) instanceof Comment)) return body.get(i);
+        return null;
+    }
+
+    private static boolean maybeAbsent(Method method) {
+        return method.annotation != null && method.annotation.stream().anyMatch(a -> a instanceof MaybeAbsent);
+    }
+
+    /** A text field of the object itself that has an initialiser: a String, and not an Option of it. */
+    private boolean isOwnTextField(Expression expression) {
+        return expression instanceof Variable && ((Variable) expression).field == Variable.VariableKind.FIELD_VARIABLE && !isOptionField(((Variable) expression).name)
+                && currentClass != null && currentClass.fields.stream().anyMatch(f -> f.name.equals(((Variable) expression).name) && !f.modifiers.contains(Modifier.STATIC) && isStringType(f.type));
+    }
+
+    /** The definition of an interface that is generated, or null. */
+    private Class definitionOf(TypeName intfce) {
+        final TypeName name = intfce instanceof ParameterizedType ? ((ParameterizedType) intfce).rawType : intfce;
+        if (!(name instanceof ClassName)) return null;
+        final Class definition = classRegistry.get(toPascalCase(((ClassName) name).simpleName));
+        return definition != null && definition.isInterface ? definition : null;
+    }
+
+    /**
+     * An interface that a catalogue's configuration names and that nothing generates (java.io.Serializable, or an interface of the
+     * application's): it exists in Java only, and Rust has no trait for it. No method of the class is said to implement it.
+     */
+    private boolean isAbsentFromRust(TypeName intfce, Class clazz) {
+        return !classRegistry.isEmpty() && definitionOf(intfce) == null && clazz.methods.stream().noneMatch(this::isInterfaceImplementation);
+    }
+
+    /**
+     * The methods of a trait that are methods of the struct itself, and are not marked as overriding (the accessors of a bean, for an
+     * interface that the catalogue declares): the trait's method calls the struct's, which remains usable without importing the trait.
+     */
+    private void emitMethodsOfTheStruct(TypeName intfce, Class clazz, StringBuilder sb) {
+        final Class definition = definitionOf(intfce);
+        if (definition == null) return;
+        for (Method required : definition.methods) {
+            final int count = required.parameters == null ? 0 : required.parameters.size();
+            final Method own = clazz.methods.stream().filter(m -> m.name.equals(required.name) && !isInterfaceImplementation(m)
+                    && !m.modifiers.contains(Modifier.STATIC) && (m.parameters == null ? 0 : m.parameters.size()) == count).findFirst().orElse(null);
+            if (own == null) continue;
+            if (required.parameters != null) for (Parameter p : required.parameters) addTypeImport(p.type);
+            if (required.returnType != null) addTypeImport(required.returnType);
+            emitTraitMethodSignature(required, sb);
+            final String field = optionFieldSetBy(own);
+            if (field != null) {   // the struct's setter takes a value; the trait's takes an Option, as Java's takes null, and None removes the value
+                final Parameter value = required.parameters.get(0);
+                sb.append(" {\n").append(INDENT).append(INDENT).append("self.").append(sanitizeName(toSnakeCase(field))).append(" = ").append(sanitizeName(toSnakeCase(value.name)))
+                        .append(isStringType(value.type) ? ".map(str::to_string)" : "").append(";\n").append(INDENT).append("}\n\n");
+                continue;
+            }
+            sb.append(" {\n").append(INDENT).append(INDENT).append("Self::").append(sanitizeName(toSnakeCase(required.name))).append("(self");
+            if (required.parameters != null) for (Parameter p : required.parameters) sb.append(", ").append(sanitizeName(toSnakeCase(p.name)));
+            sb.append(")\n").append(INDENT).append("}\n\n");
+        }
+    }
+
+    /** The name of the field that a method assigns its only parameter to, if this is all it does and the field is an Option; or null. */
+    private String optionFieldSetBy(Method method) {
+        final Statement last = method.body == null ? null : lastStatement(method.body);
+        if (!(last instanceof Assignment) || method.parameters == null || method.parameters.size() != 1
+                || method.body.stream().filter(s -> !(s instanceof Comment)).count() != 1) return null;
+        final Assignment assignment = (Assignment) last;
+        if (!(assignment.leftHandExpression instanceof Variable) || !(assignment.value instanceof Variable)) return null;
+        final Variable field = (Variable) assignment.leftHandExpression;
+        return field.field == Variable.VariableKind.FIELD_VARIABLE && isOptionField(field.name)
+                && ((Variable) assignment.value).name.equals(method.parameters.get(0).name) ? field.name : null;
+    }
+
     /**
      * Emit trait implementations for a struct
      */
     private void emitTraitImplementations(Class clazz, StringBuilder sb) {
         for (TypeName intfce : clazz.interfaces) {
+            if (isAbsentFromRust(intfce, clazz)) continue;
             String traitName = convertInterfaceToTrait(intfce);
             //System.out.println("addTraintImport for " + intfce + " "  + traitName);
             addTraitImport(intfce);
@@ -1154,6 +1234,7 @@ public class Rust implements Emitter<StringBuilder> {
                     emitMethod(method, true, sb);
                 }
             }
+            emitMethodsOfTheStruct(intfce, clazz, sb);
 
             sb.append("}\n\n");
         }
@@ -2036,12 +2117,12 @@ public class Rust implements Emitter<StringBuilder> {
                 boolean returnsOptionFieldRef = false;
                 currentMethodReturnsSelfOptionValue = false;
                 if (!currentMethodConsumesSelf && method.body != null && !method.body.isEmpty()) {
-                    Statement lastStmt = method.body.get(method.body.size() - 1);
+                    Statement lastStmt = lastStatement(method.body);
                     if (lastStmt instanceof Return) {
                         Expression retExpr = ((Return) lastStmt).expression;
                         if (retExpr instanceof Variable && ((Variable) retExpr).field == Variable.VariableKind.FIELD_VARIABLE
                                 && isOptionField(((Variable) retExpr).name)
-                                && !isKnownTrait(method.returnType) && !isList(method.returnType) && !isMap(method.returnType)) {
+                                && !isKnownTrait(method.returnType) && (maybeAbsent(method) || !isList(method.returnType) && !isMap(method.returnType))) {
                             // a getter of a field that is an Option<T> (a role accessor, T47): it returns the Option, as Java's null is None
                             currentMethodReturnsSelfOptionValue = true;
                         } else if (isSelfOptionFieldAccess(retExpr)) {
@@ -2113,7 +2194,7 @@ public class Rust implements Emitter<StringBuilder> {
             if (method.body != null && !method.body.isEmpty()) {
                 for (int i = 0; i < method.body.size(); i++) {
                     Statement statement = method.body.get(i);
-                    boolean isLastStatement = (i == method.body.size() - 1);
+                    boolean isLastStatement = statement == lastStatement(method.body);
                     currentBodyStatement = statement;
                     currentFollowingStatements = method.body.subList(i + 1, method.body.size());
                     emitStatement(statement, INDENT + INDENT, isLastStatement, sb);
@@ -2759,6 +2840,8 @@ public class Rust implements Emitter<StringBuilder> {
                 if (currentMethodReturnsSelfOptionValue && ret.expression instanceof Variable
                         && !(currentMethodReturnType != null && isPrimitiveType(currentMethodReturnType))) {
                     retExpr = retExpr + ".clone()";   // self is borrowed
+                } else if (isOwnTextField(ret.expression) && !retExpr.endsWith(".clone()") && !retExpr.endsWith(".to_string()")) {
+                    retExpr = retExpr + ".clone()";   // the same, for a text that is never absent (isA)
                 } else if (currentMethodReturnsNullable && !(ret.expression instanceof Constant && ((Constant) ret.expression).constantType == Constant.ConstantType.NULL)) {
                     retExpr = "Some(" + retExpr + ")";
                 } else if (currentMethodReturnType != null && "Box<dyn std::any::Any>".equals(convertTypeToRust(currentMethodReturnType))

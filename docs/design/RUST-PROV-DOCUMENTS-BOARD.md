@@ -27,6 +27,7 @@ Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections
 | DR9 | SVG, through Graphviz | DR4, DR7 | M | ✅ 2026-12-25 |
 | DR10 | Comparison with the Java service over HTTP | DR8, DR9 | M | ✅ 2026-12-25 |
 | DR11 | Documentation, packaging, final check | all | S | ✅ 2026-12-25 |
+| DR12 | What a larger set of templates found | DR11 | S | ✅ 2026-12-25; T81 and Q29 to be ruled |
 
 Sizes compare the stages with each other (S, M, L); they are not durations.
 
@@ -222,12 +223,29 @@ The Maven profile `rust` passes (JDK 23).
 **The full tests**: 134 tests of Rust pass, none fails, and two are only run by others; the Maven build passes with the profile `rust`, and without it, with the tests of the modules of the model, the serialisers and the templates.
 **Not verified**: the image on amd64; a drawing of Alpine's Graphviz beside one of Java's on the same machine; the service behind a real proxy or under many requests at once; templates of other repositories than this one.
 
+### DR12. What a larger set of templates found
+
+The code was tried on a catalogue of another repository: 194 templates (182 simple, 12 composite), the Java service and the Rust server on one database, in UTC.
+
+**The same**: 2,538 records as PROV-JSONLD or PROV-N, and 664 drawings, have the same bytes; none differs. 74 of the templates had only records with made-up values.
+**Not tried there**: lists of records, live nodes, one variable's node, access rights, another zone, the image.
+
+**Corrected: the interfaces of a catalogue.** A configuration can declare `interfaces` that its beans implement. The beans were said in Rust to implement traits that nothing wrote, and their accessors did not type-check:
+the crate did not compile. None of this repository's catalogues with Rust declares any. The traits are now written, with the accessors: a getter answers an `Option`, a setter takes one, `None` removing the value as null does in Java.
+An interface that the configuration names and that exists only in Java (`java.io.Serializable`) has no trait. The beans keep their own accessors, whose setters take a value.
+**Tested**: `catalogue-tests/forms` declares interfaces of each kind (variables, roles, both derived and declared, on full beans and beans of inputs); `typed.rs` uses beans of two templates through one trait.
+The output of the library's catalogues is unchanged in Java, Python, JavaScript and Rust, but for the line numbers of the generator that it quotes, dates, and the order of two keys in the JSON schemas, which varies from run to run.
+The full tests pass: 135 of Rust, and those of the Java modules of the model, the serialisers and the templates.
+
+**To be ruled**: a membership whose member is absent, where Java fails and Rust does not (T81); the status of a record that the explainer cannot explain (Q29 of the store's design).
+
 ---
 
 ## History
 
 | Date | |
 |---|---|
+| 2026-12-25 | DR12: tried on 194 templates of another repository, no document differs. The traits of a catalogue's interfaces are written, which its beans need to compile. T81 and Q29 filed. |
 | 2026-12-25 | DR11 built: guide, image of a catalogue's service (63 MB), full tests. `prov-model` corrected for Alpine. The board is complete; what is not verified is said at DR11. |
 | 2026-12-25 | DR10 built: the Java service and the Rust server, over HTTP on one database, give the same documents, in UTC and in London. The differences that remain are in answers to wrong requests and are listed in the design. |
 | 2026-12-25 | DR9 built: SVG through Graphviz; its text has the bytes of Java, and a drawing has a limit of time. 5,000 records in one drawing take Graphviz five minutes. T80 filed. |

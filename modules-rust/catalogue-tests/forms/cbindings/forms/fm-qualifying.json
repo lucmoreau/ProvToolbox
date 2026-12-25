@@ -1,7 +1,7 @@
 {
     "var": {
-        "general": [{"@id": "t:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
-        "specific": [{"@id": "t:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
+        "general": [{"@id": "t:*", "@role": "cause", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
+        "specific": [{"@id": "t:*", "@role": "effect", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
         "other": [{"@id": "t:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
         "spec": [{"@id": "r:spec/*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "relation"}],
         "membership": [{"@id": "r:membership/*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "relation"}],

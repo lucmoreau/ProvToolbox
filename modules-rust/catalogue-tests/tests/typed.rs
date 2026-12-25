@@ -149,3 +149,43 @@ fn the_catalogue_s_own_trait_records_through_a_store() {
     assert!(error.to_string().contains("The variable filename has no value, in a record of template plead_transforming"), "{error}");
     assert!(matches!(error.downcast_ref::<Error>(), Some(Error::Invalid(_))));
 }
+
+/// The interfaces that the configuration of a catalogue declares are traits, which its beans implement: the same code reads and changes
+/// the beans of several templates. `None` removes a value, as null does in Java.
+#[test]
+fn beans_share_the_interfaces_of_their_catalogue() {
+    use forms_catalogue::org::openprovenance::prov::template::forms::client::common::{fm_qualifying_bean::FmQualifyingBean, fm_relating_bean::FmRelatingBean, fm_typing_bean::FmTypingBean};
+    use forms_catalogue::org::openprovenance::prov::template::forms::{acting::Acting, dated::Dated, two_ended::TwoEnded};
+
+    fn turn(bean: &mut dyn TwoEnded) -> String {
+        let (cause, effect) = (bean.get_cause(), bean.get_effect());
+        bean.set_cause(effect);
+        bean.set_effect(cause);
+        bean.is_a()
+    }
+    let (mut relating, mut qualifying) = (FmRelatingBean::new(), FmQualifyingBean::new());
+    relating.source = Some(1);
+    relating.made = Some(2);
+    qualifying.general = Some(3);
+    assert_eq!(turn(&mut relating), "org.openprovenance.prov.template.forms.FmRelating");
+    assert_eq!(turn(&mut qualifying), "org.openprovenance.prov.template.forms.FmQualifying");
+    assert_eq!((relating.source, relating.made), (Some(2), Some(1)));
+    assert_eq!((qualifying.general, qualifying.specific), (None, Some(3)));
+
+    fn date(bean: &mut dyn Dated, date: Option<&str>) -> Option<String> {
+        let before = bean.get_order_date();
+        bean.set_order_date(date);
+        before
+    }
+    let mut typing = FmTypingBean::new();
+    assert_eq!(date(&mut typing, Some("2026-12-25T10:00:00Z")), None);
+    assert_eq!(typing.order_date.as_deref(), Some("2026-12-25T10:00:00Z"));
+    assert_eq!(date(&mut typing, None).as_deref(), Some("2026-12-25T10:00:00Z"));
+    assert_eq!(typing.order_date, None);
+
+    // a bean's own accessors need no trait: a setter takes a value
+    typing.set_type("kind");
+    assert_eq!(typing.get_type().as_deref(), Some("kind"));
+    Acting::set_cause(&mut typing, Some(7));
+    assert_eq!(typing.secret_agent, Some(7));
+}

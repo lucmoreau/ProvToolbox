@@ -5,7 +5,7 @@
         "escaped": [{"@id": "t:x-*", "@type": "xsd:string", "@documentation": "a name", "@input": "optional", "@escape": "true", "@sql.table": "thing"}],
         "kind": [{"@id": "fm:*", "@type": "xsd:string", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
         "property": [{"@id": "fm:p_*", "@type": "xsd:string", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
-        "secret_agent": [{"@id": "ag:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "agent"}],
+        "secret_agent": [{"@id": "ag:*", "@role": "cause", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "agent"}],
         "move": [[{"@value": "*", "@type": "xsd:string", "@documentation": "a value", "@input": "optional", "@sql.type": "nullableTEXT"}]],
         "match": [[{"@value": "*", "@type": "xsd:int", "@documentation": "a value", "@input": "optional"}]],
         "orderDate": [[{"@value": "*", "@type": "xsd:dateTime", "@documentation": "a value", "@input": "optional", "@sql.type": "timestamptz"}]],

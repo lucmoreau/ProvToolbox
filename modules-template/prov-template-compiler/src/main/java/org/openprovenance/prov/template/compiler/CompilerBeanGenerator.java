@@ -8,6 +8,9 @@ import org.openprovenance.prov.template.compiler.common.Constants;
 import org.openprovenance.prov.template.compiler.configuration.*;
 import org.openprovenance.prov.template.compiler.past.*;
 import org.openprovenance.prov.template.compiler.past.annotations.JsonIgnoreAnnotation;
+import org.openprovenance.prov.template.compiler.past.annotations.AbsentText;
+import org.openprovenance.prov.template.compiler.past.annotations.MaybeAbsent;
+import org.openprovenance.prov.template.compiler.past.annotations.StatefulProcessor;
 import org.openprovenance.prov.template.compiler.past.annotations.OverrideAnnotation;
 import org.openprovenance.prov.template.compiler.past.type.ParameterizedType;
 import org.openprovenance.prov.template.compiler.past.type.TypeVariable;
@@ -322,6 +325,7 @@ public class CompilerBeanGenerator {
                 .MODIFIERS(Modifier.PUBLIC)
                 .RETURNS(fieldType)
                 .COMMENT("Accessor for variable $N.", key)
+                .ANNOTATION(new MaybeAbsent())
                 .BODY(RETURN(VARIABLE(key, Variable.VariableKind.FIELD_VARIABLE)));
         compilerUtil.debugFileLocation(getter);
         pastClass.METHOD(getter);
@@ -422,12 +426,14 @@ public class CompilerBeanGenerator {
                 intface.METHOD(METHOD("get" + suffix)
                         .MODIFIERS(Modifier.PUBLIC, Modifier.ABSTRACT)
                         .RETURNS(type)
-                        .COMMENT("Accessor for variable $N.", var));
+                        .COMMENT("Accessor for variable $N.", var)
+                        .ANNOTATION(new MaybeAbsent()));
                 intface.METHOD(METHOD("set" + suffix)
                         .MODIFIERS(Modifier.PUBLIC, Modifier.ABSTRACT)
                         .RETURNS(VOID)
                         .PARAMETER(type, "value")
-                        .COMMENT("Mutator for variable $N.", var));
+                        .COMMENT("Mutator for variable $N.", var)
+                        .ANNOTATION(new StatefulProcessor(), new AbsentText()));
             });
 
             roleTypes.forEach((role, type) -> {
@@ -435,17 +441,20 @@ public class CompilerBeanGenerator {
                 intface.METHOD(METHOD("get" + suffix)
                         .MODIFIERS(Modifier.PUBLIC, Modifier.ABSTRACT)
                         .RETURNS(type)
-                        .COMMENT("Role accessor ($N).", role));
+                        .COMMENT("Role accessor ($N).", role)
+                        .ANNOTATION(new MaybeAbsent()));
                 intface.METHOD(METHOD("set" + suffix)
                         .MODIFIERS(Modifier.PUBLIC, Modifier.ABSTRACT)
                         .RETURNS(VOID)
                         .PARAMETER(type, "value")
-                        .COMMENT("Role mutator ($N).", role));
+                        .COMMENT("Role mutator ($N).", role)
+                        .ANNOTATION(new StatefulProcessor(), new AbsentText()));
             });
 
             String directory=locations.convertToDirectory(packge);
             Supplier<Boolean> javaGenerator=() -> generateJava(intface, packge, configs, directory, stackTraceElement, compilerUtil);
-            new SpecificationFile(javaGenerator, emptyGenerator, emptyGenerator, emptyGenerator).save();
+            Supplier<Boolean> rustGenerator=() -> generateRust(intface, packge, locations, stackTraceElement);
+            new SpecificationFile(javaGenerator, emptyGenerator, emptyGenerator, rustGenerator).save();
         }
     }
 
@@ -511,17 +520,20 @@ public class CompilerBeanGenerator {
                 intface.METHOD(METHOD("get" + suffix)
                         .MODIFIERS(Modifier.PUBLIC, Modifier.ABSTRACT)
                         .RETURNS(type)
-                        .COMMENT("Role accessor ($N).", role));
+                        .COMMENT("Role accessor ($N).", role)
+                        .ANNOTATION(new MaybeAbsent()));
                 intface.METHOD(METHOD("set" + suffix)
                         .MODIFIERS(Modifier.PUBLIC, Modifier.ABSTRACT)
                         .RETURNS(VOID)
                         .PARAMETER(type, "value")
-                        .COMMENT("Role mutator ($N).", role));
+                        .COMMENT("Role mutator ($N).", role)
+                        .ANNOTATION(new StatefulProcessor(), new AbsentText()));
             });
 
             String directory=locations.convertToDirectory(packge);
             Supplier<Boolean> javaGenerator=() -> generateJava(intface, packge, configs, directory, stackTraceElement, compilerUtil);
-            new SpecificationFile(javaGenerator, emptyGenerator, emptyGenerator, emptyGenerator).save();
+            Supplier<Boolean> rustGenerator=() -> generateRust(intface, packge, locations, stackTraceElement);
+            new SpecificationFile(javaGenerator, emptyGenerator, emptyGenerator, rustGenerator).save();
         }
     }
 
@@ -551,6 +563,7 @@ public class CompilerBeanGenerator {
                 .ANNOTATIONS(JsonIgnoreAnnotation.NAME)
                 .RETURNS(fieldType)
                 .COMMENT("Role accessor ($N) for variable $N.", role, key)
+                .ANNOTATION(new MaybeAbsent())
                 .BODY(RETURN(VARIABLE(key, Variable.VariableKind.FIELD_VARIABLE)));
         pastClass.METHOD(getter);
 

@@ -11,7 +11,7 @@
     "rust_prov_model": "../../../prov-model",
     "script": "forms_run",
     "script_dir": "target/forms/bin",
-    "integrator": false,
+    "integrator": true,
     "jsweet": false,
     "jsonschema": "schema-forms.json",
     "documentation": "doc-forms.html",
@@ -23,7 +23,8 @@
             "name": "fm_relating",
             "package": "org.openprovenance.prov.template.forms",
             "template": "forms/fm-relating",
-            "cbindings": "forms/fm-relating.json"
+            "cbindings": "forms/fm-relating.json",
+            "interfaces": {"plain": ["org.openprovenance.prov.template.forms.TwoEnded"], "input": ["org.openprovenance.prov.template.forms.TwoEnded"]}
         },
         {
             "@type": "simple",
@@ -31,7 +32,8 @@
             "name": "fm_qualifying",
             "package": "org.openprovenance.prov.template.forms",
             "template": "forms/fm-qualifying",
-            "cbindings": "forms/fm-qualifying.json"
+            "cbindings": "forms/fm-qualifying.json",
+            "interfaces": {"plain": ["org.openprovenance.prov.template.forms.TwoEnded", "java.io.Serializable"], "input": ["org.openprovenance.prov.template.forms.TwoEnded"]}
         },
         {
             "@type": "simple",
@@ -39,9 +41,14 @@
             "name": "fm_typing",
             "package": "org.openprovenance.prov.template.forms",
             "template": "forms/fm-typing",
-            "cbindings": "forms/fm-typing.json"
+            "cbindings": "forms/fm-typing.json",
+            "interfaces": {"plain": ["org.openprovenance.prov.template.forms.Dated", "org.openprovenance.prov.template.forms.Acting"], "input": ["org.openprovenance.prov.template.forms.Dated", "org.openprovenance.prov.template.forms.Acting"], "generate": true}
         }
     ],
+    "interfaces": {
+        "org.openprovenance.prov.template.forms.TwoEnded": {"roles": ["cause", "effect"]},
+        "org.openprovenance.prov.template.forms.Dated": ["orderDate", "match", "type", "flag", "reading"]
+    },
     "sql.tables": {
         "agent": {
             "id": "SERIAL",

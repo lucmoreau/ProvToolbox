@@ -402,6 +402,10 @@ println!("{}", provn::write(&document)?);
 
 `prov_model::merge` puts several documents together, as the server does for a list.
 
+The interfaces that a catalogue's configuration declares (`interfaces`) are traits of the crate, in the module of their package, and its beans
+implement them: a function that takes a `&mut dyn` of the trait works on the beans of several templates. A getter gives an `Option`, and
+a setter takes one: `None` removes the value. An interface that exists only in Java has no trait.
+
 `store.begin()` opens a transaction for several records; `store.get`, `recent`, `search`, `mentioning`, `verify`, `query`,
 `backward`, `forward` and `slice` are the questions of the server; `provstore::blocking::Store` is the same without `async`.
 `cargo doc --no-deps --open` has the rest.

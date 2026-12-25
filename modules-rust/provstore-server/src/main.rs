@@ -82,6 +82,9 @@ async fn main() -> std::process::ExitCode {
     if !server.config.path_prefix.is_empty() {
         log::info!("the paths are under {}", server.config.path_prefix);
     }
+    if let Some(explainer) = &server.config.explainer {
+        log::info!("records are explained by {explainer}");
+    }
     let stop = async {
         let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("a handler of the signal to end");
         tokio::select! {

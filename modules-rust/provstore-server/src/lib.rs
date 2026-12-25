@@ -2,13 +2,15 @@
 //!
 //! The endpoints that the Java service has for recording and reading records, with its paths, media types, statuses and bodies;
 //! and, under paths of its own, the questions that the Java service answers only as a PROV document or a drawing: a record as
-//! JSON, the records that mention a node, and the traversals.
+//! JSON, the records that mention a node, and the traversals. The explanation of a record is asked of a program that the
+//! configuration names ([`explain`]).
 //!
 //! The server has no login of its own. It takes the principal from a bearer token that it checks itself, when the configuration
 //! names the issuer or the keys of such tokens ([`auth`]); or from a header that a proxy sets, when the configuration names that
 //! header; otherwise every request is by the principal `nil`, as in the Java service without authentication.
 
 pub mod auth;
+pub mod explain;
 pub mod http;
 
 use http::{Request, Response};
@@ -49,6 +51,15 @@ fn default_keys_refresh() -> u64 {
 }
 fn default_keys_max_age() -> u64 {
     24 * 3600
+}
+fn default_explainer_timeout() -> u64 {
+    10
+}
+fn default_explainer_calls() -> usize {
+    8
+}
+fn default_explainer_max_answer() -> usize {
+    16 * 1024 * 1024
 }
 
 /// The configuration: a JSON file, of which each value can be replaced by a variable of the environment, `PROVSTORE_` and the
@@ -126,6 +137,19 @@ pub struct Config {
     /// checked until the issuer answers.
     #[serde(default = "default_keys_max_age")]
     pub bearer_keys_max_age: u64,
+    /// The address of the program that explains a record (`http://127.0.0.1:7072`): it is sent the record, and its answer is
+    /// passed on. None, and no record is explained.
+    #[serde(default)]
+    pub explainer: Option<String>,
+    /// The seconds that the explainer is given to answer.
+    #[serde(default = "default_explainer_timeout")]
+    pub explainer_timeout: u64,
+    /// The calls of the explainer that may be under way at once; one more is refused.
+    #[serde(default = "default_explainer_calls")]
+    pub explainer_calls: usize,
+    /// The largest answer of the explainer, in bytes.
+    #[serde(default = "default_explainer_max_answer")]
+    pub explainer_max_answer: usize,
 }
 
 impl Config {
@@ -135,6 +159,7 @@ impl Config {
         for (name, kind) in [
             ("database", 's'), ("descriptor", 's'), ("listen", 's'), ("connections", 'n'), ("queries", 'l'), ("readers", 'l'), ("principal_header", 's'), ("max_body", 'n'), ("public_url", 's'), ("all_or_nothing", 'b'), ("path_prefix", 's'),
             ("bearer_issuer", 's'), ("bearer_keys", 's'), ("bearer_ca", 's'), ("bearer_audience", 'c'), ("bearer_clients", 'c'), ("bearer_role", 's'), ("bearer_roles_claim", 's'), ("bearer_principal_claim", 's'), ("bearer_leeway", 'n'), ("bearer_keys_refresh", 'n'), ("bearer_keys_max_age", 'n'),
+            ("explainer", 's'), ("explainer_timeout", 'n'), ("explainer_calls", 'n'), ("explainer_max_answer", 'n'),
         ] {
             if let Some(value) = environment(&format!("PROVSTORE_{}", name.to_uppercase())) {
                 let value = match kind {
@@ -164,6 +189,15 @@ impl Config {
         let fetched = config.bearer_keys.as_ref().map_or(checked, |keys| keys.starts_with("http://") || keys.starts_with("https://"));
         if config.bearer_ca.is_some() && !fetched {
             return Err("the configuration: bearer_ca says whom to trust when keys are fetched, but none are: name bearer_issuer, or an address in bearer_keys".into());
+        }
+        if let Some(explainer) = &mut config.explainer {
+            *explainer = explainer.trim().trim_end_matches('/').to_string();
+            if !explainer.starts_with("http://") && !explainer.starts_with("https://") {
+                return Err(format!("the configuration: explainer is an address, http://… or https://…: {explainer}"));
+            }
+        }
+        if config.explainer_timeout == 0 || !(1..=256).contains(&config.explainer_calls) || config.explainer_max_answer == 0 {
+            return Err("the configuration: explainer_timeout and explainer_max_answer are more than 0, and explainer_calls is from 1 to 256".into());
         }
         Ok(config)
     }
@@ -198,6 +232,8 @@ pub struct Server {
     pub config: Config,
     /// The check of the bearer token of a request, if the configuration asks for one.
     pub bearer: Option<auth::Bearer>,
+    /// The program that explains records, if the configuration names one.
+    pub explainer: Option<explain::Explainer>,
 }
 
 fn failure(e: &Error) -> Response {
@@ -256,10 +292,12 @@ fn refusal(refused: auth::Refusal) -> Response {
 }
 
 impl Server {
-    /// A server of this store, as the configuration says; an error if the keys of the bearer tokens are a file that cannot be read.
+    /// A server of this store, as the configuration says; an error if the keys of the bearer tokens are a file that cannot be read, or if
+    /// records are explained and the descriptor cannot be.
     pub fn new(store: Store, config: Config) -> Result<Server, String> {
         let bearer = auth::Bearer::new(&config)?;
-        Ok(Server { store, config, bearer })
+        let explainer = explain::Explainer::new(&config)?;
+        Ok(Server { store, config, bearer, explainer })
     }
 
     /// Who asks: from the bearer token if tokens are checked, else from the proxy's header if one is named, else `nil`.
@@ -309,7 +347,14 @@ impl Server {
         match segments {
             ["health"] if get => (
                 match self.store.ping().await {
-                    Ok(()) => Response::json(200, &json!({"status": "ok", "catalogue": self.store.catalogue().name})),
+                    // (the server is well whatever the explainer does)
+                    Ok(()) => {
+                        let mut said = json!({"status": "ok", "catalogue": self.store.catalogue().name});
+                        if let Some(explainer) = &self.explainer {
+                            said["explainer"] = json!(explainer.health());
+                        }
+                        Response::json(200, &said)
+                    }
                     Err(e) => Response::json(503, &json!({"status": "the database cannot be reached", "message": e.to_string()})),
                 },
                 "/health".into(),
@@ -374,6 +419,11 @@ impl Server {
                 });
                 (done(answer), what)
             }
+            ["explanation", "template", template, id] if get => {
+                let what = format!("/explanation/template/{template}/{id}");
+                let Some(id) = number(id) else { return (Response::text(404, "not found"), what) };
+                (done(self.explanation(request, template, id, &principal).await), what)
+            }
             ["mentioning", relation, id] if get => {
                 let what = format!("/mentioning/{relation}/{id}");
                 let Some(id) = number(id) else { return (Response::text(404, "not found"), what) };
@@ -381,7 +431,7 @@ impl Server {
                 (done(self.store.mentioning(relation, id, limit, &principal).await.map(|entries| Response::json(200, &json!(entries)))), what)
             }
             ["traversal", direction @ ("backward" | "forward" | "slice")] if post => (done(self.traversal(request, direction, &principal).await), format!("/traversal/{direction}")),
-            ["health"] | ["statements"] | ["templates", "records"] | ["query", ..] | ["template", ..] | ["hash", ..] | ["rehash", ..] | ["record", ..] | ["mentioning", ..] | ["traversal", ..] => {
+            ["health"] | ["statements"] | ["templates", "records"] | ["query", ..] | ["template", ..] | ["hash", ..] | ["rehash", ..] | ["record", ..] | ["explanation", "template", _, _] | ["mentioning", ..] | ["traversal", ..] => {
                 (Response::text(405, "this method is not one of this address"), "(another method)".into())
             }
             _ => (Response::text(404, "not found"), "(unknown)".into()),
@@ -481,6 +531,29 @@ impl Server {
         }
         body.push('}');
         Ok(Response::new(200, "application/json", body.into_bytes()))
+    }
+
+    /// `GET /explanation/template/{template}/{id}`: what the explainer says of the record. A record that is not there, or that the
+    /// principal may not see, is explained as no record at all, as in the Java service, which does not tell the two apart.
+    async fn explanation(&self, request: &Request, template: &str, id: i32, principal: &str) -> provstore::Result<Response> {
+        let Some(explainer) = &self.explainer else {
+            return Ok(Response::json(501, &json!({"error": "unsupported", "message": "this server explains no record: its configuration names no explainer"})));
+        };
+        if !self.store.catalogue().templates.contains_key(template) {
+            return Ok(Response::json(404, &json!({"error": "unknown template", "message": format!("no template {template} in this catalogue")})));
+        }
+        let unavailable = |reason: &str| {
+            log::warn!("{template}/{id} is not explained: {reason}");
+            Response::json(503, &json!({"error": "explanations unavailable"}))
+        };
+        let Some(leave) = explainer.leave() else { return Ok(unavailable("as many calls of the explainer as may be are under way")) };
+        // (the connection to the database is given back here, before the explainer is called)
+        let read = self.store.get(template, id, principal).await?;
+        let records: Vec<Json> = read.iter().flat_map(|read| &read.records).map(|r| json!({"template": r.template, "id": r.id, "values": r.values})).collect();
+        Ok(match explainer.explain(leave, template, id, &records, request.header("accept"), request.header(explain::EXPLANATION_HEADER)).await {
+            Ok(explained) => Response::new(200, &explained.content_type, explained.body),
+            Err(reason) => unavailable(&reason),
+        })
     }
 
     /// `POST /templates/records`: a search, answered as CSV, the composites of the records among them.
@@ -649,6 +722,23 @@ mod tests {
         assert_eq!((config.path_prefix.as_str(), config.bearer_issuer.as_deref(), config.bearer_leeway), ("/x/provapi", Some("https://i/realm"), 5));
         assert_eq!(config.bearer_ca.as_deref(), Some("/ca.pem"));
         assert_eq!((config.bearer_audience, config.bearer_clients), (vec!["https://store.example".to_string(), "store".to_string()], vec!["app".to_string()]));
+    }
+
+    #[test]
+    fn the_explainer_of_a_configuration() {
+        let read = |more: &str| Config::read(&format!(r#"{{"database": "x", "descriptor": "c"{more}}}"#), &|_| None);
+        let plain = read("").unwrap();
+        assert_eq!((plain.explainer, plain.explainer_timeout, plain.explainer_calls, plain.explainer_max_answer), (None, 10, 8, 16 * 1024 * 1024));
+        assert_eq!(read(r#", "explainer": "http://127.0.0.1:7072/""#).unwrap().explainer.as_deref(), Some("http://127.0.0.1:7072"));
+        for wrong in [r#", "explainer": "127.0.0.1:7072""#, r#", "explainer": """#, r#", "explainer_calls": 0"#, r#", "explainer_calls": 100000"#, r#", "explainer_timeout": 0"#] {
+            assert!(read(wrong).unwrap_err().contains("explainer"), "{wrong}");
+        }
+        let config = Config::read(r#"{"database": "x", "descriptor": "c"}"#, &|name| match name {
+            "PROVSTORE_EXPLAINER" => Some("https://explainer.example/x".to_string()),
+            "PROVSTORE_EXPLAINER_TIMEOUT" => Some("3".to_string()),
+            _ => None,
+        });
+        assert_eq!(config.map(|c| (c.explainer, c.explainer_timeout)), Ok((Some("https://explainer.example/x".to_string()), 3)));
     }
 
     #[test]

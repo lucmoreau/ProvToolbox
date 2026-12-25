@@ -373,3 +373,4 @@ The recommendations of Q1–Q12. A different answer changes:
 | 2026-12-24 | After RS11: the server serves its paths under a prefix (`path_prefix`) and checks a bearer token itself (`bearer_*`); design §8.3, Q26 and Q27 added. |
 | 2026-12-25 | The server fetches the keys of an issuer whose certificate is of a private authority (`bearer_ca`); Q28 added. |
 | 2026-12-25 | A database that a change of templates left with former versions of an insert function is no longer refused at start: one of the versions must be the descriptor's. The message names the first difference only. |
+| 2026-12-25 | The server answers `GET /explanation/template/{template}/{id}` by asking a program that the configuration names (`explainer`); design §8.4. |

@@ -176,6 +176,42 @@ nothing in front of the server to rewrite it. `GET /health` is answered under th
 the server without knowing the prefix. The `Location` of an answer is `public_url`, the prefix, and the path of the record:
 `public_url` is given without the prefix.
 
+## Explanations
+
+The server writes no sentence about a record; it can ask a program of yours to, the *explainer*, and pass its answer on.
+Name its address: `"explainer": "http://127.0.0.1:7072"`. Then
+
+```bash
+curl -H 'Accept: text/plain' http://127.0.0.1:7071/explanation/template/$N.PleadFiltering/1
+```
+
+is answered so: the server reads the record as the caller may see it, and sends it to the explainer:
+
+```
+POST /explain
+Content-Type: application/json
+Accept: text/plain                    (the caller's; and the caller's Accept-PROV-explanation, if there is one)
+
+{"descriptor": "sha256:…", "template": "….PleadFiltering", "id": 1,
+ "records": [{"template": "….PleadFiltering", "id": 1, "values": {"filename": "filtered.csv", …}}]}
+```
+
+- `descriptor` is the SHA-256 of the bytes of the file `x.catalogue.json` that the server was started with: an explainer made
+  for another catalogue, or another version of it, can refuse (409) instead of writing a wrong sentence. Both must be given
+  the very same file.
+- `records` holds the record; or the elements of a composite, in order, those that the caller may see. It is empty when there
+  is no such record or the caller may not see it: the two are not told apart, as in the Java service.
+- The explainer is told neither who asks nor their token.
+- An answer 200 is passed on, with its `Content-Type`. Anything else (another status, a redirection, no answer in
+  `explainer_timeout` seconds, an answer cut or too large, more than `explainer_calls` calls at once) is answered 503,
+  `{"error": "explanations unavailable"}`; the reason is in the log. The call is not made again.
+- Without `explainer`, the address is answered 501.
+
+Whatever the explainer does, records are made and read: a call keeps no connection to the database. `GET /health` stays 200,
+and says of the explainer `"ok"`, `"unavailable"` or `"unknown"` (not asked lately: ask again), from `GET <explainer>/health`,
+which answers 200 when it is ready. The records travel in clear unless the address is `https://`, with a certificate of a
+public authority.
+
 ## Configuration
 
 A JSON object; each value can be given, or replaced, by a variable of the environment: `PROVSTORE_DATABASE`,
@@ -205,6 +241,10 @@ A JSON object; each value can be given, or replaced, by a variable of the enviro
 | `bearer_leeway` | 30 | seconds by which the issuer's clock and the server's may differ |
 | `bearer_keys_refresh` | 3600 | seconds after which fetched keys are fetched again |
 | `bearer_keys_max_age` | 86400 | seconds for which fetched keys are kept when they cannot be fetched again |
+| `explainer` | none | the address of the program that explains a record; see *Explanations* |
+| `explainer_timeout` | 10 | seconds that it is given to answer |
+| `explainer_calls` | 8 | calls of it that may be under way at once (256 at most) |
+| `explainer_max_answer` | 16777216 | its largest answer, in bytes |
 
 In the environment, `PROVSTORE_BEARER_AUDIENCE` and `PROVSTORE_BEARER_CLIENTS` are lists separated by commas (an audience is
 often an address, which has a colon).

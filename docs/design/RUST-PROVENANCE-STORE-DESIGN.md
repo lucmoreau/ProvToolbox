@@ -27,7 +27,7 @@ A provenance store written in Rust that:
 **Out of scope**
 
 - The endpoints that exist for the interactive pages (`forms.html`, `form2.html`): visualisations, plots, activity counters.
-- Explanations.
+- Explanations: the store writes none. (Since 2026-12-25 the server can ask a program of the deployment for one, §8.4.)
 - The expansion of a record into a PROV document (PROV-N, JSON-LD, SVG). It needs PROV documents in Rust, which ProvToolbox does
   not have (Q8).
 - CSV submissions (Q9).
@@ -656,6 +656,32 @@ certificate is of a private authority, trusted when `bearer_ca` names it and not
 certificate of a public authority; a real
 issuer's tokens (Keycloak or other); the image of the Dockerfile, not built since these dependencies were added; a browser
 client, whose preflight `OPTIONS` request the server does not answer (it never did).
+
+### 8.4 The explanation of a record, asked of another program (2026-12-25)
+
+The Java service answers `GET /explanation/template/{template}/{id}` with sentences made from the record by plans and a
+dictionary. The Rust server does not make them: it hands the record to a program that the configuration names, the
+**explainer**, and passes the answer on. Off unless `explainer` is set (501). `modules-rust/README.md` has the protocol; here, what was
+decided in building.
+
+- *The rights* are the store's: the record is read as by `/record`, for the principal of the request. The explainer is sent the
+  record and not who asks, and needs no access to the store.
+- *No record*, or one that the principal may not see: the explainer is asked all the same, about no record, and says what it says
+  of nothing. A composite is sent with those of its elements that the principal may see; as in `/record`, nothing says that others were left out.
+- *The descriptor's digest* is that of the bytes of the file, not of its content: the same catalogue written otherwise is another
+  file. Simple, and errs on the side of refusing.
+- *What the rest of the server risks*: nothing. The connection to the database is given back before the call; a call has a limit of
+  time and of size; `explainer_calls` limits the calls under way, one more being refused before the record is read. A call that
+  its caller gave up counts until it ends. No connection to the explainer is kept open between calls: one that it had closed would
+  fail a call, which is not made again.
+- *The health* of the server does not depend on the explainer's. It says what `GET <explainer>/health` last answered, asked in the background
+  at most every ten seconds, and forgotten after five minutes.
+- *Every failure is one answer*, 503 `{"error":"explanations unavailable"}`, the reason in the log. That includes a request that the
+  explainer itself refuses (a type in `Accept` that it does not write).
+
+*Tested* (`provstore-server/tests/explain.rs`, a stand-in for the explainer): what is sent for a simple record, a composite, a
+composite partly visible, a record not visible; the answers passed on; each failure, and what the log says of it; the prefix; no token, no call; the health;
+and, with one connection to the database, records made and read while calls hang. *Not tested*: a real explainer; an address in `https://`.
 
 ## 9. Where it goes
 

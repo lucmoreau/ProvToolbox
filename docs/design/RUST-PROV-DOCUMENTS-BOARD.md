@@ -1,6 +1,6 @@
 # PROV documents in Rust: implementation board
 
-Status: **design accepted 2026-12-25; under way.**
+Status: **complete, 2026-12-25**: DR1 to DR11 are built, on the branch; not merged.
 Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections are cited as §, questions as P).
 
 ## Rules
@@ -26,7 +26,7 @@ Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections
 | DR8 | The server: lists, one variable, live nodes | DR7, P8 | M | ✅ 2026-12-25 |
 | DR9 | SVG, through Graphviz | DR4, DR7 | M | ✅ 2026-12-25 |
 | DR10 | Comparison with the Java service over HTTP | DR8, DR9 | M | ✅ 2026-12-25 |
-| DR11 | Documentation, packaging, final check | all | S | ⬜ |
+| DR11 | Documentation, packaging, final check | all | S | ✅ 2026-12-25 |
 
 Sizes compare the stages with each other (S, M, L); they are not durations.
 
@@ -215,12 +215,20 @@ The Maven profile `rust` passes (JDK 23).
 
 **Done when**: the guide works as written, and this board lists what was not verified.
 
+**Built 2026-12-25.** The guide (`modules-rust/README.md`) has a chapter *Records as PROV documents*, the four settings, and what is not covered. `Dockerfile.catalogue` makes the image of a catalogue's service from its generated crate; the image of the generic program needed `prov-model`, and builds again. The store's design and T72 are brought up to date.
+**The guide, followed** from an empty directory, with a new PostgreSQL cluster: its commands, taken from the file by a script, build the service of *plead*, install, record, read, and answer documents in the three formats; its Rust example compiles and writes its document.
+**The image** (Alpine, 63 MB, Graphviz 12.2.1, arm64): with PostgreSQL in another container it installs, records, writes a July time of London as `+01:00`, and draws an SVG whose accented and Cyrillic text is there. It runs without privileges and stops at once.
+**Corrected**: `prov-model` did not compile on Alpine (the crate `libc` lacks `getentropy` for musl). Its tests now pass there as well: the bytes of Java, and the times of the six zones of the reference files.
+**The full tests**: 134 tests of Rust pass, none fails, and two are only run by others; the Maven build passes with the profile `rust`, and without it, with the tests of the modules of the model, the serialisers and the templates.
+**Not verified**: the image on amd64; a drawing of Alpine's Graphviz beside one of Java's on the same machine; the service behind a real proxy or under many requests at once; templates of other repositories than this one.
+
 ---
 
 ## History
 
 | Date | |
 |---|---|
+| 2026-12-25 | DR11 built: guide, image of a catalogue's service (63 MB), full tests. `prov-model` corrected for Alpine. The board is complete; what is not verified is said at DR11. |
 | 2026-12-25 | DR10 built: the Java service and the Rust server, over HTTP on one database, give the same documents, in UTC and in London. The differences that remain are in answers to wrong requests and are listed in the design. |
 | 2026-12-25 | DR9 built: SVG through Graphviz; its text has the bytes of Java, and a drawing has a limit of time. 5,000 records in one drawing take Graphviz five minutes. T80 filed. |
 | 2026-12-25 | DR8 built: lists, one variable, live nodes; some 18,000 answers with the bytes of the Java store. |

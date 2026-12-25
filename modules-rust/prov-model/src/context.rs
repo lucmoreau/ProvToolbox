@@ -57,9 +57,13 @@ impl Context {
 
 /// A random UUID (version 4)
 fn random_uuid() -> String {
+    // (declared here, for the crate libc does not have it for musl)
+    extern "C" {
+        fn getentropy(buffer: *mut libc::c_void, length: libc::size_t) -> libc::c_int;
+    }
     let mut bytes = [0u8; 16];
     // Safety: writes at most the length given
-    let failed = unsafe { libc::getentropy(bytes.as_mut_ptr().cast(), bytes.len()) } != 0;
+    let failed = unsafe { getentropy(bytes.as_mut_ptr().cast(), bytes.len()) } != 0;
     assert!(!failed, "the system gives no random bytes");
     bytes[6] = bytes[6] & 0x0f | 0x40;
     bytes[8] = bytes[8] & 0x3f | 0x80;

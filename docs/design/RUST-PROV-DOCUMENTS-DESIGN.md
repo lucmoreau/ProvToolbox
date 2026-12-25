@@ -1,6 +1,6 @@
 # PROV documents in Rust: design
 
-Status: **approved by Luc on 2026-12-25**, with the rulings of §12; the other recommendations stand. Built stage by stage, to the board. A throwaway prototype was run against Java (§11).
+Status: **approved by Luc on 2026-12-25**, with the rulings of §12; the other recommendations stand. Built the same day, to the board. A throwaway prototype was run against Java (§11).
 Companion: [RUST-PROV-DOCUMENTS-BOARD.md](RUST-PROV-DOCUMENTS-BOARD.md), the stages and their tests.
 It takes up question Q8 of [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md), "a separate design if wanted".
 Grounded in `development2_0` at d051464b4.
@@ -298,7 +298,7 @@ pub trait Documents: Send + Sync {                       // implemented by the g
 Recording and questions keep reading the descriptor, now the linked one: nothing in them changes. The generic program remains, for a catalogue without builders and for the tests of the store, and answers 501 to documents, as now.
 
 **The image.** Today's holds one static program and nothing else. The service's image is now built for a catalogue, from the crate named at the build, and has Graphviz, fonts and `tzdata`: Alpine rather than an empty image.
-It is larger; its size is measured in DR11.
+It is larger: 63 MB, where the generic one has 8 MB (`modules-rust/Dockerfile.catalogue`).
 
 *Considered and left*: the template's statements as data in the descriptor, interpreted by one generic program (a second description of the expansion, and an interpreter to keep compatible); and another program asked over HTTP, as for the explanations.
 

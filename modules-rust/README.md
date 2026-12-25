@@ -4,12 +4,15 @@ A store for the records of provenance templates, on PostgreSQL, that works on th
 (`modules-services2`): the same tables, the same hashes, the same answers for the endpoints the two share. The design, with what
 was compared and what was not, is in [`docs/design/RUST-PROVENANCE-STORE-DESIGN.md`](../docs/design/RUST-PROVENANCE-STORE-DESIGN.md);
 the stages in which it was built, in [`RUST-PROVENANCE-STORE-BOARD.md`](../docs/design/RUST-PROVENANCE-STORE-BOARD.md).
+A record can also be had as a PROV document, in PROV-JSONLD, PROV-N or SVG: see *Records as PROV documents*, and
+[its design](../docs/design/RUST-PROV-DOCUMENTS-DESIGN.md).
 
 | Crate | |
 |---|---|
 | `provstore-api` | the catalogue descriptor, and the trait `TemplateInput` that the beans of a compiled catalogue implement |
 | `provstore` | the store: recording, reading, named queries, traversals; asynchronous (`tokio`), and `provstore::blocking` |
-| `provstore-server` | the store over HTTP |
+| `provstore-server` | the store over HTTP: a program for any catalogue, and the library of which a catalogue's own service is made |
+| `prov-model` | PROV documents, and their serialisations in PROV-JSONLD, PROV-N and Graphviz's text, the same bytes as Java's |
 | `catalogue-tests` | the store with the crates that the template compiler generates; outside the workspace, as it needs the Maven build |
 
 It needs: Rust 1.75 or later, PostgreSQL 14 or later, and a catalogue compiled by the template compiler, which writes, for a
@@ -95,9 +98,64 @@ curl http://127.0.0.1:7071/record/$N.PleadFiltering/1           # the record as 
 curl http://127.0.0.1:7071/hash/template/$N.PleadFiltering/1    # the hash kept
 curl http://127.0.0.1:7071/rehash/template/$N.PleadFiltering/1  # the hash of the record as it is now, and whether it is the one kept
 curl http://127.0.0.1:7071/template/plead_filtering/last/5.json # the latest records of the principal
-curl http://127.0.0.1:7071/mentioning/file/1                    # the records that mention file 1
+curl http://127.0.0.1:7071/mentioning/file/1                    # the records that mention file 1: `table_name` and `key` say which; `id` and `created_at` are the file's
 curl -X POST http://127.0.0.1:7071/templates/records -d '{"base_relation": "file", "limit": 10}'   # a search, as CSV
 ```
+
+The server above answers 501 to a record asked as a PROV document: for that, build the service of the catalogue, which follows.
+
+## Records as PROV documents
+
+A document is made by code that the template compiler generates from the template. So the service that answers documents is built
+for one catalogue: it is a program of the crate that the compiler writes for it (for *plead*,
+`modules-template/prov-template-library/target/rust/plead`; below, `$C`). In that directory:
+
+```bash
+cargo build --release --features server
+```
+
+gives `target/release/plead_catalogue_server`. It does all that `provstore-server` does, with the same configuration, but for two
+things: it holds its catalogue, so that `descriptor` is not needed (one that is given must be the same file, or the program does
+not start), and `install` is not given a script.
+
+```bash
+target/release/plead_catalogue_server install server.json
+target/release/plead_catalogue_server server.json
+```
+
+```bash
+curl http://127.0.0.1:7071/template/$N.PleadFiltering/1.provn                  # also .jsonld, and .svg
+curl http://127.0.0.1:7071/template/$N.PleadFiltering/1/filtered_file.provn    # only the node that a variable names
+curl http://127.0.0.1:7071/live/file/2.provn                                   # a node, from the records that mention it (30 at most)
+curl -X POST http://127.0.0.1:7071/templates.jsonld \
+  -d "{\"key\": [{\"isA\": \"$N.PleadTransforming\", \"ID\": 1}, {\"isA\": \"$N.PleadFiltering\", \"ID\": 1}]}"   # several records, merged
+```
+
+Without extension, `/live/…` and the address of a variable answer in the format that `Accept` asks for: PROV-JSONLD by default, SVG for a browser.
+A record that is not there, or that the caller may not read, gives a document without statements, as in the Java service.
+
+**When a template changes**, compile the catalogue again, build the service again and deploy it again: the server is as old as the
+crate that it was built from.
+
+**The settings of the compiler** that make this, in the configuration of the catalogue, beside `rust_dir` and `rust_crate`: `rust_prov_model`
+and `rust_store_server` say where cargo finds these two crates (a path from the root of the generated crate, or an absolute one).
+With the first alone, the crate has the documents and no server. `sqlFile` is needed for the server.
+
+**Names.** The identifiers in a document are addresses, under what `prov_api` says: `https://prov.example/api/live/file/2`. Give it
+the address by which the service is reached, prefix included; a service that takes the place of a Java one must have the value that
+the Java one had (`PROV_API`), or the same records get other identifiers.
+
+**Times** are written in the time zone of the machine, as by the Java service: set `TZ` (`TZ=Europe/London`) to have another. The
+zones are read from the system, which must have them (`tzdata`); the server says at its start which zone it writes.
+
+**Drawings** are made by the program `dot` of [Graphviz](https://graphviz.org), which must be installed, with fonts. The server finds it in `PATH`, or where
+the setting `dot` says; without it, SVG is answered 501 and the rest works. A drawing is stopped after `dot_timeout` seconds and answered 504, and
+`dot_at_once` drawings are made at a time, the others waiting. Fifty records take 0.1 s, five hundred 2 s, five thousand five minutes:
+read a large document in another format.
+
+**What is not covered.** Documents are written and not read: there is no reader of PROV-N or PROV-JSONLD here, and no RDF, XML or
+JSON of PROV. A template's statements `wasStartedBy`, `wasEndedBy`, `wasInformedBy`, `mentionOf`, qualified `alternateOf` and dictionaries are **left out
+of the documents without a word**, by the Java builder and so by this one.
 
 ## A first traversal
 
@@ -222,7 +280,7 @@ A JSON object; each value can be given, or replaced, by a variable of the enviro
 | Name | Default | |
 |---|---|---|
 | `database` | (required) | `host=… port=… user=… password=… dbname=…`, or a `postgresql://` URL |
-| `descriptor` | (required) | the file `x.catalogue.json` |
+| `descriptor` | (required) | the file `x.catalogue.json`; not needed by the service of a catalogue |
 | `listen` | `127.0.0.1:7071` | |
 | `connections` | 8 | connections to PostgreSQL |
 | `queries` | none | directories of named queries |
@@ -247,6 +305,10 @@ A JSON object; each value can be given, or replaced, by a variable of the enviro
 | `explainer_timeout` | 10 | seconds that it is given to answer |
 | `explainer_calls` | 8 | calls of it that may be under way at once (256 at most) |
 | `explainer_max_answer` | 16777216 | its largest answer, in bytes |
+| `prov_api` | `http://localhost:8080/ems/provapi` | what the identifiers in documents start with; see *Records as PROV documents* |
+| `dot` | the one in `PATH` | Graphviz's program, which draws documents: a path or a name; an empty text for no drawings |
+| `dot_timeout` | 30 | seconds that a drawing may take |
+| `dot_at_once` | the number of processors | drawings made at a time |
 
 In the environment, `PROVSTORE_BEARER_AUDIENCE` and `PROVSTORE_BEARER_CLIENTS` are lists separated by commas (an audience is
 often an address, which has a colon).
@@ -277,7 +339,24 @@ docker run --rm -v $R:/catalogue:ro -e PROVSTORE_DATABASE='host=db user=me dbnam
   -p 127.0.0.1:7071:7071 provstore-server
 ```
 
-In the image the server listens on every interface of the container; `-p 127.0.0.1:7071:7071` gives it to the host's loopback
+That image is `provstore-server`, for any catalogue and without PROV documents. The image of a catalogue's own service is built from the
+crate that the compiler generated, which is named as a second context of the build (Docker's BuildKit does this):
+
+```bash
+docker build -f modules-rust/Dockerfile.catalogue --build-context catalogue=$C --build-arg CRATE=plead_catalogue -t plead-store .
+```
+
+It has the program, Graphviz, a font (Liberation, with which Graphviz measures Latin, Greek and Cyrillic text; add others to the
+`Dockerfile` for other scripts) and the time zones, some 63 MB in all, and no volume is needed. `--build-arg JOBS=2` limits the cores of the build.
+Another version of Graphviz, or another font, draws the same nodes and edges elsewhere by a little.
+
+```bash
+docker run --rm -e PROVSTORE_DATABASE='host=db user=me dbname=provenance' plead-store install
+docker run --rm -e PROVSTORE_DATABASE='host=db user=me dbname=provenance' -e TZ=Europe/London \
+  -e PROVSTORE_PROV_API=https://prov.example/api -p 127.0.0.1:7071:7071 plead-store
+```
+
+In both images the server listens on every interface of the container; `-p 127.0.0.1:7071:7071` gives it to the host's loopback
 address only.
 
 ## In a Rust program
@@ -305,6 +384,24 @@ let made = store.record(&inputs, &Submission::by("joe").key("order-17")).await?;
 println!("record {}, file {:?}, hash {:?}", made.id, made.outputs.transformed_file, made.hash);
 ```
 
+A record is also written as a PROV document without any store or server, from its bean (the crate needs `rust_prov_model` only; add
+`prov-model` to your dependencies):
+
+```rust
+use plead_catalogue::org::openprovenance::prov::template::library::plead::client::common as common;
+use common::{plead_transforming_bean::PleadTransformingBean, plead_transforming_document::PleadTransformingDocument};
+use prov_model::{jsonld, provn, Context};
+
+let mut bean = PleadTransformingBean::new();
+bean.transformed_file = Some(1);
+bean.filename = Some("clean.csv".into());
+let document = PleadTransformingDocument::from_bean(&Context::new("https://prov.example/api"), &bean)?;
+println!("{}", jsonld::write(&document));
+println!("{}", provn::write(&document)?);
+```
+
+`prov_model::merge` puts several documents together, as the server does for a list.
+
 `store.begin()` opens a transaction for several records; `store.get`, `recent`, `search`, `mentioning`, `verify`, `query`,
 `backward`, `forward` and `slice` are the questions of the server; `provstore::blocking::Store` is the same without `async`.
 `cargo doc --no-deps --open` has the rest.
@@ -314,9 +411,9 @@ println!("record {}, file {:?}, hash {:?}", made.id, made.outputs.transformed_fi
 ```bash
 cargo test --workspace                 # needs PostgreSQL (initdb, pg_ctl, psql: PROVSTORE_PG_BIN, or the PATH)
 (cd catalogue-tests && cargo test)     # needs the Maven build of prov-template-library
-mvn test -Prust -pl modules-template/prov-template-compiler,modules-template/prov-template-library,modules-services2/service-templates-core,modules-rust
+mvn test -Prust -pl modules-core/prov-model,modules-template/prov-template-compiler,modules-template/prov-template-library,modules-services2/service-templates-core,modules-rust
 ```
 
 The tests make a PostgreSQL cluster of their own and remove it; none touches another database. Those that compare with the Java
-store need the Maven build of `service-templates-core` and a `java`. A test that lacks what it needs says so and passes: the
+store, or with the Java service over HTTP, need the Maven build of `service-templates-core` and a `java`; those of drawings need Graphviz. A test that lacks what it needs says so and passes: the
 last command, from the root of the repository, is the one that runs them all.

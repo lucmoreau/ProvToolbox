@@ -48,7 +48,8 @@ fn local(instant: i64) -> (i64, String) {
     unsafe {
         TZ.call_once(|| tzset());
         let mut tm: libc::tm = std::mem::zeroed();
-        let time = instant as libc::time_t;
+        // (the type is time_t, by its use: the crate libc marks its name for musl as one that will change)
+        let time = instant as _;
         if libc::localtime_r(&time, &mut tm).is_null() {
             return (0, "UTC".to_string());
         }

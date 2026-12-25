@@ -28,8 +28,8 @@ A provenance store written in Rust that:
 
 - The endpoints that exist for the interactive pages (`forms.html`, `form2.html`): visualisations, plots, activity counters.
 - Explanations: the store writes none. (Since 2026-12-25 the server can ask a program of the deployment for one, §8.4.)
-- The expansion of a record into a PROV document (PROV-N, JSON-LD, SVG). It needs PROV documents in Rust, which ProvToolbox does
-  not have (Q8). Since 2026-12-25 it has a design of its own, proposed: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md).
+- The expansion of a record into a PROV document (PROV-N, JSON-LD, SVG). It needs PROV documents in Rust, which ProvToolbox did
+  not have (Q8). *Built since, 2026-12-25*, to a design of its own: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md).
 - CSV submissions (Q9).
 - Replacing the Java service. It stays, and the two can work on the same database.
 
@@ -558,12 +558,13 @@ when the database does not answer.
 
 *Where it differs from the Java service*, by decision or by what it is:
 
-- A CSV submission is refused (415; Q9). A record asked as `provn`, `jsonld` or `svg` is refused (501; Q8). No signature (Q10).
+- A CSV submission is refused (415; Q9). A record asked as `provn`, `jsonld` or `svg` is refused (501; Q8) by the generic program; since 2026-12-25 the service
+  built for a catalogue answers it ([RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md), §8). No signature (Q10).
 - The body of a refusal is JSON, `{"error": kind, "message": …}`; the Java service's is a page of HTML. The statuses are the
   Java service's where its code gives one: 400 for a template that is not of the catalogue, a record that is not valid, an
   `Accept` or a key that is not as it should be; 409 for a key of another submission; 404 and the Java service's words for a
   named query that is not there. Others are the server's own: 415, 413, 411, 405, 501, and 503 when the database cannot be reached.
-- `GET /live/{relation}/{id}` and `GET /catalogue/backward-dispatch` are not offered; `/mentioning` answers the records of the first.
+- `GET /catalogue/backward-dispatch` is not offered. `GET /live/{relation}/{id}` is answered by the service built for a catalogue only; `/mentioning` answers its records in both.
 - HTTP/1.1 written for the purpose, on `tokio`, with `httparse` for the head of a request: a body of a stated length (no chunked
   request: 411), connections kept open, a head of 64 KB at most, a minute of silence at most. No TLS: behind a proxy. At a signal
   to end, it takes no new connection and lets the requests under way end, ten seconds at most.
@@ -834,7 +835,7 @@ Each has a recommendation, which the board assumes.
 | **Q5** | The generated Rust traits cannot report an error. Change them? | **Leave them**; provide the adapter, and `record` for new code. | Make them return `Result`: cleaner, but breaks existing Rust code. |
 | **Q6** | A repeated key with other values: return the first answer, as Java does? | **As Java**, and log it. | Refuse with 409; stricter, and different from the Java service. |
 | **Q7** | HTTP for what the Java service answers only as a PROV document or a drawing: a record, the records that mention a node, and the three traversals, as JSON? | **Add them under new paths**, settled in stage 9 and documented as additions; never give an existing path another meaning. | Library only. |
-| **Q8** | PROV documents (template expansion) in Rust? | **Not in this work.** A separate design if wanted. | Include it: it needs a PROV model and its serialisations, probably as much work as the store. |
+| **Q8** | PROV documents (template expansion) in Rust? | **Not in this work.** A separate design if wanted. *Asked for, designed and built on 2026-12-25: `RUST-PROV-DOCUMENTS-DESIGN.md`.* | Include it: it needs a PROV model and its serialisations, probably as much work as the store. |
 | **Q9** | CSV submissions? | **Not now**; JSON only, CSV is answered with 415. | Add a CSV reader driven by the descriptor. |
 | **Q10** | Signed receipts? | **Not now.** The hash is stored, so a signature can be added later. | Add them in the server stage, with the format of `ReceiptSigner`. |
 | **Q11** | An array of records: one transaction each? | **Each its own**, as Java, with an option for all in one. | All in one by default: safer, but different from Java. |

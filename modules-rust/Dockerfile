@@ -3,10 +3,12 @@
 # Built from the root of the repository, for the store embeds SQL of modules-services2/service-templates-core:
 #   docker build -f modules-rust/Dockerfile -t provstore-server .
 # The image has no catalogue: the descriptor (and, to install, the SQL script) are given at run time, in a volume.
+# It answers no PROV documents: for these, build the service of a catalogue, with Dockerfile.catalogue.
 # The server has no login: publish its port only to the proxy that authenticates, or have it check bearer tokens (see README.md).
 FROM rust:1-alpine AS build
 WORKDIR /src
 COPY modules-rust/Cargo.toml modules-rust/Cargo.lock modules-rust/
+COPY modules-rust/prov-model modules-rust/prov-model
 COPY modules-rust/provstore-api modules-rust/provstore-api
 COPY modules-rust/provstore modules-rust/provstore
 COPY modules-rust/provstore-server modules-rust/provstore-server

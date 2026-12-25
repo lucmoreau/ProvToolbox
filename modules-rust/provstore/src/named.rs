@@ -453,7 +453,7 @@ impl Store {
         let explain = |e: tokio_postgres::Error| -> Error {
             let syntax = e.as_db_error().is_some_and(|d| d.code().code() == "42601");
             match Error::from(e) {
-                Error::Database { sqlstate, message } if syntax && !reading.without_value.is_empty() => Error::Invalid(format!(
+                Error::Database { message, .. } if syntax && !reading.without_value.is_empty() => Error::Invalid(format!(
                     "{message}; the query has :{}, with no value given and no default declared",
                     reading.without_value.join(", :")
                 )),

@@ -214,11 +214,10 @@ Stages RS1 to RS11 of the board are built.
 **Left.**
 - The rulings asked in the design's §13: Q14 to Q24. Two are faults of the Java service: Q17 (text identifiers unquoted in the
   SQL of relations: the cause of T66's first fault) and Q23 (T76).
-- What was ruled "later": CSV submissions (Q9), signed receipts (Q10), authentication (Q12), the export of a record as PROV (Q8, ruled no; a design and a board
-  proposed 2026-12-25: `docs/design/RUST-PROV-DOCUMENTS-DESIGN.md`).
-- `GET /live/{relation}/{id}` and `GET /catalogue/backward-dispatch`, which the server does not offer.
-- What the board lists as not verified: the Java service's web layer was not run beside the server; the container image was
-  written and not built; no measure under many requests at once; *pg* (its catalogue's SQL does not install).
+- What was ruled "later": CSV submissions (Q9), signed receipts (Q10), authentication (Q12).
+- ~~The export of a record as PROV (Q8)~~ and ~~`GET /live/{relation}/{id}`~~: built 2026-12-25, `docs/design/RUST-PROV-DOCUMENTS-DESIGN.md` and its board.
+- `GET /catalogue/backward-dispatch`, which the server does not offer.
+- What the board lists as not verified: the Java service's web layer was run beside the server for documents only (stage DR10); no measure under many requests at once; *pg* (its catalogue's SQL does not install).
 
 **DoD.** Each line above ruled, and built or dropped.
 ### ⬜ T71: Decommission JSweet

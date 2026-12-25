@@ -113,6 +113,39 @@ async fn opening_an_incomplete_database_names_all_that_is_missing() {
     }
 }
 
+/// A template that gained a parameter: `CREATE OR REPLACE FUNCTION` left its former insert function beside the new one.
+#[tokio::test(flavor = "multi_thread")]
+async fn older_versions_of_an_insert_function_do_not_matter_if_one_is_the_descriptors() {
+    let Some((config, catalogue)) = common::installed("versions", common::library("plead")) else { return };
+    let cluster = common::cluster().unwrap();
+    // two former versions: one with a single parameter, one with a parameter of another type. Each answers what no record has,
+    // and would be seen if it were called
+    let versions = |script: &str| cluster.sql("versions", script);
+    versions("DO $$ DECLARE current text := pg_get_functiondef('insert_plead_transforming'::regproc); BEGIN \
+              EXECUTE 'CREATE FUNCTION insert_plead_transforming(input_filename text) RETURNS TABLE(id integer) LANGUAGE sql AS $f$SELECT -7$f$'; \
+              EXECUTE 'CREATE FUNCTION insert_plead_transforming(input_filename text, input_file text) RETURNS integer LANGUAGE sql AS $f$SELECT -8$f$'; END $$");
+    let store = Store::connect(config.clone(), catalogue.clone()).await.expect("one of the versions is the descriptor's");
+    let made = store.record_json(&transforming(1), &Submission::by("joe")).await.unwrap();
+    assert_eq!(made.id, 1);
+    // installed again over them, all is as before
+    Store::install(&config, &catalogue, &std::fs::read_to_string(common::library("plead").unwrap().sql).unwrap()).await.unwrap();
+    let store = Store::connect(config.clone(), catalogue.clone()).await.unwrap();
+    assert_eq!(store.record_json(&transforming(2), &Submission::by("joe")).await.unwrap().id, 2);
+    let composite = json!({"isA": format!("{PLEAD}PleadTransformingComposite"), "__elements": [{"isA": format!("{PLEAD}PleadTransforming"), "filename": "e", "file": 1, "transformed_file": -1, "transforming": -1}]});
+    store.record_json(&composite, &Submission::by("joe")).await.unwrap();
+
+    // without the descriptor's, the former versions are not enough, and the message is short
+    versions("DO $$ DECLARE f oid; BEGIN SELECT oid INTO f FROM pg_proc WHERE proname = 'insert_plead_transforming' ORDER BY pronargs DESC LIMIT 1; EXECUTE 'DROP FUNCTION ' || f::regprocedure || ' CASCADE'; END $$");
+    match Store::connect(config, catalogue).await {
+        Err(Error::Catalogue(m)) => {
+            assert!(m.contains("insert_plead_transforming is not the one of the descriptor") && m.contains("none of its 2 versions is"), "{m}");
+            assert!(m.contains("the parameter input_file text where the descriptor says the parameter input_file integer"), "{m}");
+            assert!(m.len() < 600, "{} characters: {m}", m.len());
+        }
+        other => panic!("{:?}", other.err()),
+    }
+}
+
 /// A row of a table of relations, without its own identifier: its columns in the order given.
 async fn relation(client: &tokio_postgres::Client, table: &str, columns: &str) -> Vec<String> {
     client.query(&format!("SELECT ROW({columns}, template, template_id, rel)::text FROM {table} ORDER BY id"), &[]).await.unwrap().iter().map(|r| r.get(0)).collect()

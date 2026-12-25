@@ -372,3 +372,4 @@ The recommendations of Q1–Q12. A different answer changes:
 | 2026-12-23 | After RS11: a single record's transaction begins and ends in the messages of its savepoint: 0.70 ms a record down to 0.51 (the Java store: 0.54). |
 | 2026-12-24 | After RS11: the server serves its paths under a prefix (`path_prefix`) and checks a bearer token itself (`bearer_*`); design §8.3, Q26 and Q27 added. |
 | 2026-12-25 | The server fetches the keys of an issuer whose certificate is of a private authority (`bearer_ca`); Q28 added. |
+| 2026-12-25 | A database that a change of templates left with former versions of an insert function is no longer refused at start: one of the versions must be the descriptor's. The message names the first difference only. |

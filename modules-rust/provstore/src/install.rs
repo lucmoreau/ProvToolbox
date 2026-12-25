@@ -7,7 +7,7 @@ use crate::descriptor::{Catalogue, Simple, Template};
 use crate::error::{Error, Result};
 use crate::pool::Pooled;
 use crate::relations;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The tables of PROV relations: the script that the Java service runs when it starts, the same file.
 pub const RELATIONS_SQL: &str = include_str!("../../../modules-services2/service-templates-core/src/main/sql/utils.sql");
@@ -80,6 +80,18 @@ async fn has_unique_index(connection: &mut Pooled, simple: &Simple) -> Result<bo
     Ok(!rows.is_empty())
 }
 
+/// A parameter of a function, or a column of its answer: its name, its mode (`i`, or `t`), its type.
+type Column = (String, String, String);
+
+/// Where the latest version of a function first differs from what the descriptor says.
+fn difference(found: &BTreeMap<u32, Vec<Column>>, expected: &[Column]) -> String {
+    let said = |column: Option<&Column>| column.map_or("nothing more".to_string(), |(name, mode, sql_type)| format!("{} {name} {sql_type}", if mode == "i" { "the parameter" } else { "the answer" }));
+    let latest = found.values().next_back().map(Vec::as_slice).unwrap_or_default();
+    let at = (0..latest.len().max(expected.len())).find(|i| latest.get(*i) != expected.get(*i)).unwrap_or(0);
+    let versions = if found.len() > 1 { format!("none of its {} versions is; the latest", found.len()) } else { "it".to_string() };
+    format!("{versions} has {} where the descriptor says {}", said(latest.get(at)), said(expected.get(at)))
+}
+
 /// Checks that the database has what the store needs of the catalogue, as the descriptor describes it; the error names all that is
 /// missing or different.
 pub(crate) async fn verify(connection: &mut Pooled, catalogue: &Catalogue) -> Result<()> {
@@ -127,9 +139,11 @@ pub(crate) async fn verify(connection: &mut Pooled, catalogue: &Catalogue) -> Re
         missing.push(format!("the index {}", crate::store::SUBMISSION_KEY_INDEX));
     }
 
-    // the insert functions: their parameters and their answers, by name, order and type
-    const SIGNATURE: &str = "SELECT a.n::text, a.m::text, format_type(a.t, NULL) \
-         FROM pg_proc p, unnest(p.proargnames, p.proargmodes, p.proallargtypes) WITH ORDINALITY AS a(n, m, t, o) \
+    // the insert functions: their parameters and their answers, by name, order and type. A template that gained a parameter left
+    // its former function behind, for PostgreSQL makes another one of the same name: each version is compared apart, and one of
+    // them must be the descriptor's. It is the one that is called: a call names every parameter, with its type.
+    const SIGNATURE: &str = "SELECT p.oid, coalesce(a.n::text, ''), coalesce(a.m::text, 'i'), coalesce(format_type(a.t, NULL), '') \
+         FROM pg_proc p, unnest(p.proargnames, p.proargmodes, coalesce(p.proallargtypes, p.proargtypes::oid[])) WITH ORDINALITY AS a(n, m, t, o) \
          WHERE p.proname = $1::text AND pg_function_is_visible(p.oid) ORDER BY p.oid, a.o";
     let mut types: HashMap<String, Option<String>> = HashMap::new();
     for (name, template) in &catalogue.templates {
@@ -137,7 +151,10 @@ pub(crate) async fn verify(connection: &mut Pooled, catalogue: &Catalogue) -> Re
             Template::Simple(s) => format!("insert_{}", s.name),
             Template::Composite(c) => format!("insert_{}_and_linker", c.name),
         };
-        let found: Vec<(String, String, String)> = connection.query(SIGNATURE, &[&function]).await?.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect();
+        let mut found: BTreeMap<u32, Vec<Column>> = BTreeMap::new();
+        for r in connection.query(SIGNATURE, &[&function]).await? {
+            found.entry(r.get(0)).or_default().push((r.get(1), r.get(2), r.get(3)));
+        }
         if found.is_empty() {
             missing.push(format!("the function {function}"));
             continue;
@@ -151,7 +168,7 @@ pub(crate) async fn verify(connection: &mut Pooled, catalogue: &Catalogue) -> Re
                     // the compiler gives a function without output one more column, so that it answers a table
                     columns.push(("__dummy_".into(), "t", "integer"));
                 }
-                let mut expected: Vec<(String, String, String)> = Vec::new();
+                let mut expected: Vec<Column> = Vec::new();
                 for (column, mode, sql_type) in columns {
                     if !types.contains_key(sql_type) {
                         // the type as PostgreSQL names it; a type that the database does not have is named as the descriptor does
@@ -160,17 +177,17 @@ pub(crate) async fn verify(connection: &mut Pooled, catalogue: &Catalogue) -> Re
                     }
                     expected.push((column, mode.to_string(), types[sql_type].clone().unwrap_or_else(|| sql_type.to_string())));
                 }
-                if found != expected {
-                    different.push(format!("the function {function} is not the one of the descriptor of {name}: it has {found:?}, the descriptor says {expected:?}"));
+                if !found.values().any(|version| *version == expected) {
+                    different.push(format!("the function {function} is not the one of the descriptor of {name}: {}", difference(&found, &expected)));
                 }
                 if !unique_columns(s).is_empty() && !has_unique_index(connection, s).await? {
                     missing.push(format!("the unique index of the table {} on {}", s.name, unique_columns(s).join(", ")));
                 }
             }
             Template::Composite(_) => {
-                let has = |n: &str, m: &str| found.iter().any(|(name, mode, _)| name == n && mode == m);
-                if !(has("_records", "i") && has("id", "t") && has("parent", "t")) {
-                    different.push(format!("the function {function} is not the one of the descriptor of {name}: it has {found:?}"));
+                let has = |version: &[Column], n: &str, m: &str| version.iter().any(|(name, mode, _)| name == n && mode == m);
+                if !found.values().any(|version| has(version, "_records", "i") && has(version, "id", "t") && has(version, "parent", "t")) {
+                    different.push(format!("the function {function} is not the one of the descriptor of {name}: it does not take _records and answer id and parent"));
                 }
             }
         }

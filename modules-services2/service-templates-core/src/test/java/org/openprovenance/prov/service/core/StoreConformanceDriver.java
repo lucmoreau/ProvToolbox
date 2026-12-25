@@ -176,8 +176,44 @@ public class StoreConformanceDriver {
                     // GET /template/{template}/{id}.jsonld and .provn; or, with "key", POST /templates.jsonld and .provn
                     List<Object[]> records = step.get("key") == null
                             ? templateQuery.query((String) step.get("template"), ((Number) step.get("id")).intValue(), false, principal)
-                            : templateQuery.queryTemplates(om.readValue(om.writeValueAsString(step), org.openprovenance.prov.service.core.readers.TableKeyList.class), false, principal);
+                            : templateQuery.queryTemplates(om.readValue(om.writeValueAsString(Map.of("key", step.get("key"))), org.openprovenance.prov.service.core.readers.TableKeyList.class), false, principal);
                     write(answer, templateQuery.constructDocument(dispatcher.getDocumentBuilderDispatcher(), records));
+                } else if ("node".equals(step.get("op")) || "live_node".equals(step.get("op"))) {
+                    // GET /template/{template}/{id}/{variable}, and GET /live/{relation}/{id}, as TemplateService answers them
+                    boolean live = "live_node".equals(step.get("op"));
+                    List<Object[]> records;
+                    List<TemplateQuery.RecordEntry2> entries = null;
+                    if (live) {
+                        entries = logic[0].generateLiveNode((String) step.get("relation"), ((Number) step.get("id")).intValue(), principal);
+                        org.openprovenance.prov.service.core.readers.TableKeyList keys = new org.openprovenance.prov.service.core.readers.TableKeyList();
+                        for (TemplateQuery.RecordEntry2 entry : entries) {
+                            org.openprovenance.prov.service.core.readers.TableKey tableKey = new org.openprovenance.prov.service.core.readers.TableKey();
+                            tableKey.isA = templateQuery.getLongNames().getOrDefault(entry.table_name, entry.table_name);
+                            tableKey.ID = entry.key;
+                            keys.key.add(tableKey);
+                        }
+                        records = templateQuery.queryTemplates(keys, false, principal);
+                    } else {
+                        records = templateQuery.query((String) step.get("template"), ((Number) step.get("id")).intValue(), false, principal);
+                    }
+                    org.openprovenance.prov.model.Document all = templateQuery.constructDocument(dispatcher.getDocumentBuilderDispatcher(), records);
+                    Collection<Object> selections = live ? new HashSet<>() : new LinkedList<>();
+                    for (int i = 0; i < records.size(); i++) {
+                        Object[] record = records.get(i);
+                        String template = live ? (String) record[0] : (String) step.get("template");
+                        int index = Arrays.asList(dispatcher.getPropertyOrder().get(template)).indexOf(live ? entries.get(i).property : (String) step.get("variable"));
+                        selections.add(dispatcher.getRecordMaker().get(template).apply(record)[index]);
+                    }
+                    org.openprovenance.prov.model.Document selected = pf.newDocument();
+                    selected.setNamespace(all.getNamespace());
+                    org.openprovenance.prov.model.ProvUtilities u = new org.openprovenance.prov.model.ProvUtilities();
+                    for (Object selection : selections) {
+                        String uri = ((org.openprovenance.prov.model.QualifiedName) selection).getUri();
+                        u.getEntity(all).stream().filter(e -> uri.equals(e.getId().getUri())).forEach(e -> selected.getStatementOrBundle().add(e));
+                        u.getAgent(all).stream().filter(e -> uri.equals(e.getId().getUri())).forEach(e -> selected.getStatementOrBundle().add(e));
+                        u.getActivity(all).stream().filter(e -> uri.equals(e.getId().getUri())).forEach(e -> selected.getStatementOrBundle().add(e));
+                    }
+                    write(answer, selected);
                 } else if ("last".equals(step.get("op"))) {
                     // GET /template/{relation}/last/{count}.json
                     answer.put("ids", templateQuery.queryIds4MostRecentTemplatesRecords((String) step.get("relation"), ((Number) step.get("count")).intValue(), principal));

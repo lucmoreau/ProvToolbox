@@ -15,6 +15,10 @@ pub type Values = serde_json::Map<String, serde_json::Value>;
 pub trait Documents: Send + Sync {
     /// The document of a record of a template, named in full: the template, with the values in the place of its variables
     fn document(&self, template: &str, values: &Values, cx: &Context) -> Result<Document, DocumentError>;
+
+    /// The name that a variable of a template gives to an entity, an activity or an agent of the record's document; none if the
+    /// variable has no value, and an error if it is not a variable that gives a name
+    fn name(&self, template: &str, values: &Values, variable: &str, cx: &Context) -> Result<Option<QualifiedName>, DocumentError>;
 }
 
 /// Why a record has no document. The message names the variable, and never holds its value, so that it can be logged.
@@ -22,6 +26,8 @@ pub trait Documents: Send + Sync {
 pub enum DocumentError {
     /// The catalogue has no builder for this template
     UnknownTemplate,
+    /// This is not a variable that names a node
+    NotAName(String),
     /// The value of this variable is not of its type
     WrongType(String),
     /// This variable has no value, and the document cannot be made without it
@@ -36,6 +42,7 @@ impl fmt::Display for DocumentError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             DocumentError::UnknownTemplate => write!(f, "the catalogue makes no document for this template"),
+            DocumentError::NotAName(variable) => write!(f, "{variable} is not a variable of this template that names an entity, an activity or an agent"),
             DocumentError::WrongType(variable) => write!(f, "the value of {variable} is not of the type of this variable"),
             DocumentError::Missing(variable) => write!(f, "{variable} has no value, and the document needs one"),
             DocumentError::Refused(variable, error) => write!(f, "the value of {variable} cannot be used: {error}"),

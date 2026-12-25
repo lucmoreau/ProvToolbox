@@ -23,7 +23,7 @@ Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections
 | DR5 | The generated builder: one template, then the way is chosen | DR2, P6 | M | ✅ 2026-12-25 |
 | DR6 | The generated builders of every template | DR3, DR5 | L | ✅ 2026-12-25 |
 | DR7 | The service linked with the catalogue's crate: a record as a document | DR4, DR6 | L | ✅ 2026-12-25 |
-| DR8 | The server: lists, one variable, live nodes | DR7, P8 | M | ⬜ |
+| DR8 | The server: lists, one variable, live nodes | DR7, P8 | M | ✅ 2026-12-25 |
 | DR9 | SVG, through Graphviz | DR4, DR7 | M | ⬜ |
 | DR10 | Comparison with the Java service over HTTP | DR8, DR9 | M | ⬜ |
 | DR11 | Documentation, packaging, final check | all | S | ⬜ |
@@ -164,6 +164,13 @@ The tests of the server run twice: on the generic one, and in `catalogue-tests` 
 
 **Done when**: these pass.
 
+**Built 2026-12-25.** `POST /templates.{ext}`, `GET /template/{template}/{id}/{variable}[.ext]`, `GET /live/{relation}/{id}[.ext]`, and the choice by `Accept`. The generated builders have a second function, `name`: the name that a variable gives to a node; so has the trait `Documents`.
+**Compared with the Java store**, whose driver now has these questions: *plead*, *ptm* and *datatypes*, 358 records, three principals, every variable of every record, 13 nodes of each relation, lists of all the records, of some (one twice, one that is not there) and of none, the two formats: some 18,000 answers, the same bytes.
+**Where Java fails (500)**, Rust answers: a variable without value is a document without statements; a variable that names no node, or does not exist, is 400; a variable of a composite is that of its elements (in Java it always fails). A template of a list that is not of the catalogue is 400.
+Asked for in `Accept`: PROV-N, PROV-JSONLD, a drawing, HTML (a drawing), in that order whatever the client's preference, as Java; PROV-JSONLD when none fits, so there is never a 406.
+**A live node is one that a record made**: a node that was only given as an input to records gives an empty document, as in Java, whose search looks in the table of the relation.
+Records of a list are read one by one. **Not measured yet**: a long list (DR10). **Not tested**: which 30 records of more are taken; neither side says.
+
 ### DR9. SVG, through Graphviz (§5.3)
 
 **What**: the module `dot` of `prov-model`: Java's plain layout, attribute boxes, clusters, and the `dot:*` attributes; in the server, running `dot`: standard input, a limit of time and of number, the settings, the look for the program at the start; `.svg` on every endpoint of DR7 and DR8.
@@ -197,6 +204,7 @@ more requests than the limit wait. A refused text (a control character): 500, an
 
 | Date | |
 |---|---|
+| 2026-12-25 | DR8 built: lists, one variable, live nodes; some 18,000 answers with the bytes of the Java store. |
 | 2026-12-25 | DR7 built: the service of a catalogue is a program of its crate, and a record is a document, the same bytes as the Java store's. |
 | 2026-12-25 | DR6 built: 17 templates, every form of statement, the same bytes; T79 filed for a condition without a value. |
 | 2026-12-25 | DR5 built: the builders are written by a dedicated writer over the same PAST; 14 templates give Java's bytes. Doubles read from JSON are now exact, in the store too. |

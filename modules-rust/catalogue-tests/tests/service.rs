@@ -13,7 +13,7 @@ use common::driver::{java, records, script};
 use provstore::descriptor::Template;
 use provstore_server::Config;
 use serde_json::{json, Value as Json};
-use support::{get, submit, PRINCIPAL};
+use support::{call, get, post, submit, PRINCIPAL};
 
 const PLEAD: &str = "org.openprovenance.prov.template.library.plead.";
 
@@ -69,13 +69,14 @@ async fn a_record_is_the_document_of_the_java_service_for_each_principal_() {
         }
         let by_java = java(&database, name, &json!(asked)).unwrap();
         let mut running = support::start(config, &catalogue, settings()).await;
+        let mut server = support::Conversation::open(&running.address).await;
         let mut said: std::collections::BTreeMap<&str, (usize, usize, usize)> = Default::default();
         for (step, j) in asked.iter().zip(&by_java).skip(1) {
             let principal = step["principal"].as_str().unwrap();
             let count = said.entry(principal).or_default();
             for format in ["jsonld", "provn"] {
                 let path = format!("/template/{}/{}.{format}", step["template"].as_str().unwrap(), step["id"]);
-                let answer = get(&running.address, &path, principal).await;
+                let answer = server.ask("GET", &path, principal, "").await;
                 match compare(&format!("{name}, {principal}, {path}"), j, format, &answer) {
                     false => count.2 += 1,
                     true if format == "provn" && !answer.body.contains("(") => count.1 += 1,
@@ -88,6 +89,133 @@ async fn a_record_is_the_document_of_the_java_service_for_each_principal_() {
         eprintln!("[catalogue-tests] {name}: {} records, by principal the documents (with statements or in PROV-JSONLD, without statements in PROV-N, refused by both): {said:?}", made.len());
         running.stop().await;
     }
+}
+
+#[test]
+fn lists_variables_and_live_nodes_are_the_documents_of_the_java_service() {
+    support::run(lists_variables_and_live_nodes_are_the_documents_of_the_java_service_);
+}
+
+async fn lists_variables_and_live_nodes_are_the_documents_of_the_java_service_() {
+    for name in ["plead", "ptm", "datatypes"] {
+        let database = format!("nodes_{name}");
+        let Some((config, catalogue)) = common::installed(&database, common::library(name)) else { return };
+        let steps = script(&catalogue, "nodes");
+        let Some(first) = java(&database, name, &steps) else { return };
+        let mut running = support::start(config, &catalogue, settings()).await;
+        let mut made = records(&steps, &first);
+        made.extend(common::driver::chains(&running.server.store, &catalogue, &database).await.into_iter().map(|(fqn, id, p)| (fqn, i64::from(id), p)));
+        let mut asked = vec![json!({"op": "readers", "readers": ["rita"], "principal": "rita"})];
+        for principal in ["joe", "rita", "zoe"] {
+            // all the records; the first ones, one of them twice and one that is not there; none
+            let key = |(fqn, id, _): &(String, i64, String)| json!({"isA": fqn, "ID": id});
+            let mut some: Vec<Json> = made.iter().take(9).rev().map(key).collect();
+            some.extend([key(&made[3]), json!({"isA": made[0].0, "ID": 100_000})]);
+            for list in [made.iter().map(key).collect(), some, vec![]] {
+                asked.push(json!({"op": "document", "key": list, "principal": principal}));
+            }
+            for (fqn, id, _) in &made {
+                let variables: Vec<&str> = match &catalogue.templates[fqn] {
+                    Template::Simple(simple) => simple.variables.iter().map(|v| v.name.as_str()).collect(),
+                    Template::Composite(composite) => catalogue.elements_of(composite).variables.iter().map(|v| v.name.as_str()).collect(),
+                };
+                asked.extend(variables.iter().chain(&["nothing"]).map(|variable| json!({"op": "node", "template": fqn, "id": id, "variable": variable, "principal": principal})));
+            }
+            for relation in &catalogue.search {
+                // (beyond 30 records that mention a node, neither service says which are taken)
+                asked.extend((1..=12).chain([100_000]).map(|id| json!({"op": "live_node", "relation": relation, "id": id, "principal": principal})));
+            }
+        }
+        let by_java = java(&database, name, &json!(asked)).unwrap();
+        let mut server = support::Conversation::open(&running.address).await;
+        let mut said: std::collections::BTreeMap<String, [usize; 5]> = Default::default();
+        for (step, j) in asked.iter().zip(&by_java).skip(1) {
+            let (principal, op) = (step["principal"].as_str().unwrap(), step["op"].as_str().unwrap());
+            let count = said.entry(op.to_string()).or_default();
+            for format in ["jsonld", "provn"] {
+                let (path, answer) = match op {
+                    "document" => (format!("/templates.{format}"), server.ask("POST", &format!("/templates.{format}"), principal, &json!({"key": step["key"]}).to_string()).await),
+                    "node" => {
+                        let path = format!("/template/{}/{}/{}.{format}", step["template"].as_str().unwrap(), step["id"], step["variable"].as_str().unwrap());
+                        (path.clone(), server.ask("GET", &path, principal, "").await)
+                    }
+                    _ => {
+                        let path = format!("/live/{}/{}.{format}", step["relation"].as_str().unwrap(), step["id"]);
+                        (path.clone(), server.ask("GET", &path, principal, "").await)
+                    }
+                };
+                if j.get("error").is_some() && matches!(step["template"].as_str().map(|t| &catalogue.templates[t]), Some(Template::Composite(_))) {
+                    // the Java service fails for every variable of a composite: here it is that of the elements
+                    assert!(answer.status == 200 || answer.status == 400, "{name}, {principal}, {path}: {}", answer.body);
+                    count[4] += 1;
+                } else if j.get("error").is_some() && op != "document" {
+                    // the Java service fails for a variable without value, and for one that names nothing: here a document without statements, and 400
+                    let empty = answer.status == 200 && if format == "provn" { !answer.body.contains("(") } else { answer.body.contains("\"@graph\"") && !answer.body.contains("\"@id\"") };
+                    assert!(empty || answer.status == 400, "{name}, {principal}, {path}: {j}\n{} {}", answer.status, answer.body);
+                    count[if empty { 2 } else { 3 }] += 1;
+                } else {
+                    assert!(compare(&format!("{name}, {principal}, {path}"), j, format, &answer), "{path}");
+                    count[usize::from(format == "provn" && !answer.body.contains("("))] += 1;
+                }
+            }
+        }
+        eprintln!("[catalogue-tests] {name}: {} records; the same documents, the same without statements, and where Java fails, without statements, or refused, and for a composite: {said:?}", made.len());
+        running.stop().await;
+    }
+}
+
+#[test]
+fn the_type_of_a_document_and_what_is_refused() {
+    support::run(the_type_of_a_document_and_what_is_refused_);
+}
+
+async fn the_type_of_a_document_and_what_is_refused_() {
+    let Some((config, catalogue)) = common::installed("types", common::library("plead")) else { return };
+    let mut running = support::start(config, &catalogue, settings()).await;
+    let address = running.address.clone();
+    let fqn = format!("{PLEAD}PleadTransforming");
+    let record = json!({"isA": fqn, "filename": "a.csv", "file": 1, "method": 2, "n_rows": 3});
+    let made = submit(&address, "joe", None, &json!([record])).await.json()[0].clone();
+    let (id, file) = (made["ID"].clone(), made["transformed_file"].clone());
+    // more records that mention the file than are read for its node
+    let mut using = record.clone();
+    using["file"] = file.clone();
+    submit(&address, "joe", None, &json!(vec![using; 40])).await;
+    let accepting = |path: String, accept: &'static str| {
+        let address = address.clone();
+        async move { call(&address, "GET", &path, &[(PRINCIPAL, "joe"), ("Accept", accept)], "").await }
+    };
+    let node = format!("/live/file/{file}");
+    for (accept, media_type) in [("text/provenance-notation", "text/provenance-notation"), ("application/ld+json, text/provenance-notation", "text/provenance-notation"), ("application/json", "application/ld+json"), ("*/*", "application/ld+json")] {
+        let answer = accepting(node.clone(), accept).await;
+        assert_eq!((answer.status, answer.header("Content-Type")), (200, Some(media_type)), "{accept}");
+        assert!(answer.body.contains(&format!("file:{file}")) && !answer.body.contains("method:2"), "{}", answer.body);
+    }
+    // the address of a node is in the documents: it is followed as it is
+    let document = accepting(format!("/template/{fqn}/{id}/method"), "text/provenance-notation").await;
+    assert!(document.status == 200 && document.body.contains("provapi/live/method/") && document.body.contains("entity(method:2"), "{}", document.body);
+    assert_eq!(document.body.matches("entity(").count(), 1);
+
+    let of = |body: Json| { let address = address.clone(); async move { post(&address, "/templates.provn", "joe", &body).await } };
+    assert_eq!(of(json!({"key": [{"isA": "no.such.Template", "ID": 1}]})).await.status, 400);
+    assert_eq!(of(json!({"key": [{"isA": fqn}]})).await.status, 400);
+    assert_eq!(of(json!([])).await.status, 400);
+    assert_eq!(post(&address, "/templates.txt", "joe", &json!({"key": []})).await.status, 400);
+    for (path, status) in [
+        (format!("/template/{fqn}/{id}/filename"), 400),
+        (format!("/template/{fqn}/{id}/nothing.provn"), 400),
+        (format!("/template/{fqn}/{id}/method.txt"), 400),
+        (format!("/template/{fqn}/one/method"), 404),
+        ("/live/method/two".into(), 404),
+        ("/live/nothing/1".into(), 400),
+        ("/live/x;%20drop/1".into(), 400),
+    ] {
+        let answer = get(&address, &path, "joe").await;
+        assert_eq!(answer.status, status, "{path}: {}", answer.body);
+    }
+    assert_eq!(call(&address, "POST", "/live/method/2", &[], "").await.status, 405);
+    assert_eq!(call(&address, "GET", "/templates.provn", &[], "").await.status, 405);
+    running.stop().await;
 }
 
 #[test]
@@ -115,6 +243,9 @@ async fn a_record_that_has_no_document_is_refused_and_its_values_are_not_said_()
     impl prov_model::Documents for Broken {
         fn document(&self, _: &str, values: &prov_model::documents::Values, _: &prov_model::Context) -> Result<prov_model::Document, prov_model::DocumentError> {
             prov_model::documents::time("filename", values["filename"].as_str().map(prov_model::Datum::from).as_ref()).map(|_| prov_model::Document::default())
+        }
+        fn name(&self, _: &str, _: &prov_model::documents::Values, _: &str, _: &prov_model::Context) -> Result<Option<prov_model::QualifiedName>, prov_model::DocumentError> {
+            Ok(None)
         }
     }
     running.stop().await;

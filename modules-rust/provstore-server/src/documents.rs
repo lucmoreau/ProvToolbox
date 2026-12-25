@@ -4,10 +4,11 @@
 //! other reading. As in the Java service, it is a merged document, of one record or of the elements of a composite; and a record
 //! that is not there, or that the principal may not see, gives a document without statements.
 
-use crate::http::Response;
+use crate::http::{Request, Response};
 use crate::{bad, Config, Server};
-use prov_model::{jsonld, merge, provn, Context, Document, DocumentError, Documents};
+use prov_model::{jsonld, merge, provn, Context, Document, DocumentError, Documents, QualifiedName};
 use provstore::Record;
+use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -28,6 +29,14 @@ impl Format {
             "svg" => Some(Format::Svg),
             _ => None,
         }
+    }
+
+    /// From the types that a request accepts, in the Java service's order, whatever the client prefers: PROV-N, PROV-JSONLD, a drawing (for
+    /// HTML too); and PROV-JSONLD when it accepts none of them.
+    pub fn accepted(accept: Option<&str>) -> Format {
+        let types: Vec<String> = accept.unwrap_or("").split(',').map(|t| t.split(';').next().unwrap_or("").trim().to_lowercase()).collect();
+        let accepts = |media_type: &str| types.iter().any(|t| t == media_type);
+        [Format::Provn, Format::Jsonld, Format::Svg].into_iter().find(|format| accepts(format.media_type())).unwrap_or(if accepts("text/html") { Format::Svg } else { Format::Jsonld })
     }
 
     pub fn media_type(self) -> &'static str {
@@ -64,7 +73,41 @@ impl Maker {
         let documents = records.iter().map(|record| self.builders.document(&record.template, &record.values, &self.context).map_err(|reason| NotMade { template: record.template.clone(), id: record.id, reason }));
         Ok(merge(&documents.collect::<Result<Vec<_>, _>>()?))
     }
+
+    /// The names that a variable gives in some records, each once.
+    fn names<'a>(&self, of: impl Iterator<Item = (&'a Record, &'a str)>) -> Result<Vec<QualifiedName>, NotMade> {
+        let mut names = Vec::new();
+        for (record, variable) in of {
+            let name = self.builders.name(&record.template, &record.values, variable, &self.context).map_err(|reason| NotMade { template: record.template.clone(), id: record.id, reason })?;
+            names.extend(name.filter(|name| !names.contains(name)));
+        }
+        Ok(names)
+    }
 }
+
+/// What a document is asked of: everything, or the nodes that variables name: one variable of every record, or one for each record.
+pub(crate) enum Part {
+    All,
+    Variable(String),
+    Variables(Vec<String>),
+}
+
+/// The records of a list, as the Java service is asked for them.
+#[derive(Deserialize)]
+struct Keys {
+    key: Vec<Key>,
+}
+
+#[derive(Deserialize)]
+struct Key {
+    #[serde(rename = "isA")]
+    template: String,
+    #[serde(rename = "ID")]
+    id: i32,
+}
+
+/// The records that mention a node, of which its document is made, at most: the Java service's number.
+const LIVE_RECORDS: i64 = 30;
 
 impl Server {
     /// `GET /template/{template}/{id}.{extension}`, for a document.
@@ -74,28 +117,98 @@ impl Server {
             Err(response) => return Ok(response),
         };
         let records = self.store.get(template, id, principal).await?.map(|read| read.records).unwrap_or_default();
-        Ok(self.written(records, format, |document| document).await)
+        Ok(self.written(records, format, Part::All).await)
+    }
+
+    /// `POST /templates.{extension}`: the document of a list of records. Those that are not there, or not readable, are left out.
+    pub(crate) async fn documents_of(&self, request: &Request, extension: &str, principal: &str) -> provstore::Result<Response> {
+        let format = match self.format(extension) {
+            Ok(format) => format,
+            Err(response) => return Ok(response),
+        };
+        let keys: Keys = match request.json().and_then(|json| serde_json::from_value(json).map_err(|e| e.to_string())) {
+            Ok(keys) => keys,
+            Err(message) => return Ok(bad(format!("a list of records is {{\"key\": [{{\"isA\": template, \"ID\": identifier}}]}}: {message}"))),
+        };
+        let mut records = Vec::new();
+        for key in &keys.key {
+            records.extend(self.store.get(&key.template, key.id, principal).await?.into_iter().flat_map(|read| read.records));
+        }
+        Ok(self.written(records, format, Part::All).await)
+    }
+
+    /// `GET /template/{template}/{id}/{variable}[.{extension}]`: the node that a variable names.
+    pub(crate) async fn node_of_variable(&self, request: &Request, template: &str, id: i32, variable: &str, principal: &str) -> provstore::Result<Response> {
+        let (variable, format) = match self.format_of(request, variable) {
+            Ok(both) => both,
+            Err(response) => return Ok(response),
+        };
+        let records = self.store.get(template, id, principal).await?.map(|read| read.records).unwrap_or_default();
+        Ok(self.written(records, format, Part::Variable(variable.to_string())).await)
+    }
+
+    /// `GET /live/{relation}/{id}[.{extension}]`: a node, from the records that mention it. This is the address that the names of a
+    /// document lead to.
+    pub(crate) async fn live(&self, request: &Request, relation: &str, id: &str, principal: &str) -> provstore::Result<Response> {
+        let (id, format) = match self.format_of(request, id) {
+            Ok(both) => both,
+            Err(response) => return Ok(response),
+        };
+        let Ok(id) = id.parse::<i32>() else { return Ok(Response::text(404, "not found")) };
+        let (mut records, mut variables) = (Vec::new(), Vec::new());
+        for entry in self.store.mentioning(relation, id, Some(LIVE_RECORDS), principal).await? {
+            let template = self.store.catalogue().templates.iter().find(|(_, template)| template.name() == entry.table_name).map(|(fqn, _)| fqn);
+            let (Some(template), Some(variable)) = (template, entry.property) else { continue };
+            for record in self.store.get(template, entry.key, principal).await?.into_iter().flat_map(|read| read.records) {
+                records.push(record);
+                variables.push(variable.clone());
+            }
+        }
+        Ok(self.written(records, format, Part::Variables(variables)).await)
+    }
+
+    /// The last part of an address without its extension, and the format: the extension's, or else what the request accepts.
+    fn format_of<'a>(&self, request: &Request, last: &'a str) -> Result<(&'a str, Format), Response> {
+        match last.split_once('.') {
+            Some((name, extension)) => Ok((name, self.format(extension)?)),
+            None => Ok((last, self.writes(Format::accepted(request.header("accept")))?)),
+        }
     }
 
     /// The format that an extension names, if this server writes it.
     pub(crate) fn format(&self, extension: &str) -> Result<Format, Response> {
-        let unsupported = |message: String| Err(Response::json(501, &json!({"error": "unsupported", "message": message})));
-        if self.documents.is_none() {
-            return unsupported(format!("this server answers a record as csv, not as {extension}: it was not built for a catalogue"));
-        }
         match Format::of_extension(extension) {
-            Some(Format::Svg) => unsupported("this server draws no document".into()),
-            Some(format) => Ok(format),
-            None => Err(bad(format!("unknown extension {extension}"))),
+            None if self.documents.is_some() => Err(bad(format!("unknown extension {extension}"))),
+            None => Err(unsupported(&format!("this server answers a record as csv, not as {extension}"))),
+            Some(format) => self.writes(format),
         }
     }
 
-    /// The answer that is a document: made of these records, of which `select` keeps what was asked. The work is done on a thread for
+    fn writes(&self, format: Format) -> Result<Format, Response> {
+        if self.documents.is_none() {
+            return Err(unsupported("this server answers a record as csv, not as a document: it was not built for a catalogue"));
+        }
+        if format == Format::Svg {
+            return Err(unsupported("this server draws no document"));
+        }
+        Ok(format)
+    }
+
+    /// The answer that is a document: made of these records, of which the part asked for is kept. The work is done on a thread for
     /// long work, so that a large document does not hold the other requests.
-    pub(crate) async fn written(&self, records: Vec<Record>, format: Format, select: impl FnOnce(Document) -> Document + Send + 'static) -> Response {
+    pub(crate) async fn written(&self, records: Vec<Record>, format: Format, part: Part) -> Response {
         let maker = self.documents.clone().expect("a format is only given by a server that makes documents");
         let made = tokio::task::spawn_blocking(move || {
-            maker.document(&records).map(select).map(|document| match format {
+            let mut document = maker.document(&records)?;
+            let names = match &part {
+                Part::All => None,
+                Part::Variable(variable) => Some(maker.names(records.iter().map(|record| (record, variable.as_str())))?),
+                Part::Variables(variables) => Some(maker.names(records.iter().zip(variables.iter().map(String::as_str)))?),
+            };
+            if let Some(names) = names {
+                document = document.select(&names);
+            }
+            Ok(match format {
                 Format::Jsonld => Ok(jsonld::write(&document)),
                 _ => provn::write(&document),
             })
@@ -103,6 +216,7 @@ impl Server {
         match made.await {
             Ok(Ok(Ok(text))) => Response::new(200, format.media_type(), text.into_bytes()),
             Ok(Ok(Err(error))) => not_made(&error.to_string()),
+            Ok(Err(NotMade { reason: reason @ DocumentError::NotAName(_), .. })) => bad(reason.to_string()),
             Ok(Err(error)) => {
                 log::warn!("{}/{} has no document: {}", error.template, error.id, error.reason);
                 Response::json(500, &json!({"error": "no document", "template": error.template, "id": error.id, "message": error.reason.to_string()}))
@@ -112,8 +226,33 @@ impl Server {
     }
 }
 
+fn unsupported(message: &str) -> Response {
+    Response::json(501, &json!({"error": "unsupported", "message": message}))
+}
+
 /// A document that failed for another reason than the values of a record.
 fn not_made(message: &str) -> Response {
     log::warn!("a document was not written: {message}");
     Response::json(500, &json!({"error": "no document", "message": message}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_format_is_chosen_as_the_java_service_does() {
+        for (accept, format) in [
+            (None, Format::Jsonld),
+            (Some("*/*"), Format::Jsonld),
+            (Some("application/json"), Format::Jsonld),
+            (Some("text/provenance-notation"), Format::Provn),
+            (Some("application/ld+json, text/provenance-notation;q=0.1"), Format::Provn),
+            (Some("image/svg+xml, Application/LD+json"), Format::Jsonld),
+            (Some("image/svg+xml"), Format::Svg),
+            (Some("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"), Format::Svg),
+        ] {
+            assert_eq!(Format::accepted(accept), format, "{accept:?}");
+        }
+    }
 }

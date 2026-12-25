@@ -317,6 +317,14 @@ impl Document {
         }
     }
 
+    /// The elements that have one of these names, and the document's namespaces: for each name in turn, the entities, the agents, then
+    /// the activities. Of a document without bundles, as a [merged](crate::merge) one is.
+    pub fn select(&self, names: &[QualifiedName]) -> Document {
+        let elements = |name, kind| self.items.iter().filter(move |item| matches!(item, Item::Statement(statement) if statement.kind == kind && statement.id.as_ref() == Some(name)));
+        let items = names.iter().flat_map(|name| [Kind::Entity, Kind::Agent, Kind::Activity].into_iter().flat_map(move |kind| elements(name, kind)));
+        Document { items: items.cloned().collect(), namespace: self.namespace.clone() }
+    }
+
     /// Every statement, those of the bundles included
     pub(crate) fn statements(&self) -> impl Iterator<Item = &Statement> {
         self.items.iter().flat_map(|item| match item {

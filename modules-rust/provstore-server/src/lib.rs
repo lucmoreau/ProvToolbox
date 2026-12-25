@@ -431,6 +431,13 @@ impl Server {
                 let answer = self.store.get(template, id, &principal).await.map(|found| Response::new(200, "text/csv", found.map(|r| r.csv()).unwrap_or_default().into_bytes()));
                 (done(answer), what)
             }
+            ["template", template, id, variable] if get => {
+                let what = format!("/template/{template}/{id}/{variable}");
+                let Some(id) = number(id) else { return (Response::text(404, "not found"), what) };
+                (done(self.node_of_variable(request, template, id, variable, &principal).await), what)
+            }
+            ["live", relation, id] if get => (done(self.live(request, relation, id, &principal).await), format!("/live/{relation}/{id}")),
+            [file] if post && file.starts_with("templates.") => (done(self.documents_of(request, &file["templates.".len()..], &principal).await), format!("/{file}")),
             ["hash", "template", template, id] if get => {
                 let what = format!("/hash/template/{template}/{id}");
                 let Some(id) = number(id) else { return (Response::text(404, "not found"), what) };
@@ -483,9 +490,10 @@ impl Server {
                 (done(self.store.mentioning(relation, id, limit, &principal).await.map(|entries| Response::json(200, &json!(entries)))), what)
             }
             ["traversal", direction @ ("backward" | "forward" | "slice")] if post => (done(self.traversal(request, direction, &principal).await), format!("/traversal/{direction}")),
-            ["health"] | ["statements"] | ["templates", "records"] | ["query", ..] | ["template", ..] | ["hash", ..] | ["rehash", ..] | ["record", ..] | ["explanation", "template", _, _] | ["mentioning", ..] | ["traversal", ..] => {
+            ["health"] | ["statements"] | ["templates", "records"] | ["query", ..] | ["template", ..] | ["live", ..] | ["hash", ..] | ["rehash", ..] | ["record", ..] | ["explanation", "template", _, _] | ["mentioning", ..] | ["traversal", ..] => {
                 (Response::text(405, "this method is not one of this address"), "(another method)".into())
             }
+            [file] if file.starts_with("templates.") => (Response::text(405, "this method is not one of this address"), "(another method)".into()),
             _ => (Response::text(404, "not found"), "(unknown)".into()),
         }
     }

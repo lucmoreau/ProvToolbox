@@ -171,6 +171,20 @@ pub async fn call(address: &str, method: &str, path: &str, headers: &[(&str, &st
     read_answer(&mut stream).await.unwrap_or_else(|| panic!("no answer to {method} {path}"))
 }
 
+/// A connection that is kept, for a test that asks thousands of questions: one for each would use the ports of the machine.
+pub struct Conversation(TcpStream);
+
+impl Conversation {
+    pub async fn open(address: &str) -> Conversation {
+        Conversation(TcpStream::connect(address).await.expect("the server takes a connection"))
+    }
+
+    pub async fn ask(&mut self, method: &str, path: &str, principal: &str, body: &str) -> Answer {
+        self.0.write_all(&request(method, path, &[(PRINCIPAL, principal)], body)).await.unwrap();
+        read_answer(&mut self.0).await.unwrap_or_else(|| panic!("no answer to {method} {path}"))
+    }
+}
+
 pub async fn get(address: &str, path: &str, principal: &str) -> Answer {
     call(address, "GET", path, &[(PRINCIPAL, principal)], "").await
 }

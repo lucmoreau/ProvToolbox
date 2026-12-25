@@ -9,9 +9,17 @@
 //! names the issuer or the keys of such tokens ([`auth`]); or from a header that a proxy sets, when the configuration names that
 //! header; otherwise every request is by the principal `nil`, as in the Java service without authentication.
 
+//!
+//! A program built for a catalogue, with the crate that the template compiler generates for it, also answers a record as a PROV
+//! document ([`documents`]). [`run`] is the whole of such a program, and of the generic one.
+
 pub mod auth;
+pub mod documents;
 pub mod explain;
 pub mod http;
+mod program;
+
+pub use program::{run, Linked};
 
 use http::{Request, Response};
 use provstore::{Bounds, Error, Node, Search, Store, StoreConfig, Submission};
@@ -58,6 +66,9 @@ fn default_explainer_timeout() -> u64 {
 fn default_explainer_calls() -> usize {
     8
 }
+fn default_prov_api() -> String {
+    "http://localhost:8080/ems/provapi".into()
+}
 fn default_explainer_max_answer() -> usize {
     16 * 1024 * 1024
 }
@@ -69,8 +80,12 @@ fn default_explainer_max_answer() -> usize {
 pub struct Config {
     /// The connection to PostgreSQL: `host=… port=… user=… dbname=…`, or a `postgresql://` URL.
     pub database: String,
-    /// The file of the catalogue's descriptor, written by the template compiler beside the catalogue's SQL.
+    /// The file of the catalogue's descriptor, written by the template compiler beside the catalogue's SQL. A program built for a
+    /// catalogue has it already: it needs none, and refuses to start if one is named that differs from its own.
     pub descriptor: String,
+    /// The descriptor that the program has, if it was built for a catalogue.
+    #[serde(skip)]
+    pub linked_descriptor: Option<&'static str>,
     /// The address to listen on. The loopback address by default: the server has no login of its own.
     #[serde(default = "default_listen")]
     pub listen: String,
@@ -150,16 +165,29 @@ pub struct Config {
     /// The largest answer of the explainer, in bytes.
     #[serde(default = "default_explainer_max_answer")]
     pub explainer_max_answer: usize,
+    /// What `${PROV_API}` stands for in the prefixes of the templates: the address that the names in a document start with. The Java
+    /// service's by default; a server that takes its place needs the same value, or the names change.
+    #[serde(default = "default_prov_api")]
+    pub prov_api: String,
 }
 
 impl Config {
     /// From the text of a file, and the environment.
     pub fn read(text: &str, environment: &dyn Fn(&str) -> Option<String>) -> Result<Config, String> {
+        Self::read_for(None, text, environment)
+    }
+
+    /// As [`Config::read`], for a program that has the descriptor of its catalogue: the configuration need not name one.
+    pub fn read_linked(descriptor: &'static str, text: &str, environment: &dyn Fn(&str) -> Option<String>) -> Result<Config, String> {
+        Self::read_for(Some(descriptor), text, environment)
+    }
+
+    fn read_for(linked: Option<&'static str>, text: &str, environment: &dyn Fn(&str) -> Option<String>) -> Result<Config, String> {
         let mut json: Map<String, Json> = if text.trim().is_empty() { Map::new() } else { serde_json::from_str(text).map_err(|e| format!("the configuration is not a JSON object: {e}"))? };
         for (name, kind) in [
             ("database", 's'), ("descriptor", 's'), ("listen", 's'), ("connections", 'n'), ("queries", 'l'), ("readers", 'l'), ("principal_header", 's'), ("max_body", 'n'), ("public_url", 's'), ("all_or_nothing", 'b'), ("path_prefix", 's'),
             ("bearer_issuer", 's'), ("bearer_keys", 's'), ("bearer_ca", 's'), ("bearer_audience", 'c'), ("bearer_clients", 'c'), ("bearer_role", 's'), ("bearer_roles_claim", 's'), ("bearer_principal_claim", 's'), ("bearer_leeway", 'n'), ("bearer_keys_refresh", 'n'), ("bearer_keys_max_age", 'n'),
-            ("explainer", 's'), ("explainer_timeout", 'n'), ("explainer_calls", 'n'), ("explainer_max_answer", 'n'),
+            ("explainer", 's'), ("explainer_timeout", 'n'), ("explainer_calls", 'n'), ("explainer_max_answer", 'n'), ("prov_api", 's'),
         ] {
             if let Some(value) = environment(&format!("PROVSTORE_{}", name.to_uppercase())) {
                 let value = match kind {
@@ -173,7 +201,11 @@ impl Config {
                 json.insert(name.to_string(), value);
             }
         }
+        if linked.is_some() {
+            json.entry("descriptor").or_insert_with(|| json!(""));
+        }
         let mut config: Config = serde_json::from_value(Json::Object(json)).map_err(|e| format!("the configuration: {e}"))?;
+        config.linked_descriptor = linked;
         let prefix = config.path_prefix.trim().trim_end_matches('/');
         if !prefix.is_empty() && !prefix.starts_with('/') {
             return Err(format!("the configuration: path_prefix starts with /, as in /x/provapi: {prefix}"));
@@ -202,9 +234,21 @@ impl Config {
         Ok(config)
     }
 
+    /// The text of the descriptor: that of the program, or else of the file that the configuration names. If there are both, they
+    /// are the same.
+    fn descriptor_text(&self) -> Result<String, String> {
+        if let (Some(linked), "") = (self.linked_descriptor, self.descriptor.as_str()) {
+            return Ok(linked.to_string());
+        }
+        let text = std::fs::read_to_string(&self.descriptor).map_err(|e| format!("the descriptor {}: {e}", self.descriptor))?;
+        match self.linked_descriptor {
+            Some(linked) if linked != text => Err(format!("the descriptor {} is not that of the catalogue for which this program was built: leave the setting out, or build the program again", self.descriptor)),
+            _ => Ok(text),
+        }
+    }
+
     fn parts(&self) -> Result<(StoreConfig, Catalogue), String> {
-        let descriptor = std::fs::read_to_string(&self.descriptor).map_err(|e| format!("the descriptor {}: {e}", self.descriptor))?;
-        let catalogue = Catalogue::from_json(&descriptor).map_err(|e| format!("the descriptor {}: {e}", self.descriptor))?;
+        let catalogue = Catalogue::from_json(&self.descriptor_text()?).map_err(|e| format!("the descriptor {}: {e}", self.descriptor))?;
         let mut config = StoreConfig::new(&self.database).map_err(|e| e.to_string())?.connections(self.connections).readers(self.readers.clone());
         if let Some(queries) = &self.queries {
             config = config.queries(queries.clone());
@@ -234,6 +278,8 @@ pub struct Server {
     pub bearer: Option<auth::Bearer>,
     /// The program that explains records, if the configuration names one.
     pub explainer: Option<explain::Explainer>,
+    /// What makes the documents of records, in a program built for a catalogue.
+    pub documents: Option<documents::Maker>,
 }
 
 fn failure(e: &Error) -> Response {
@@ -297,7 +343,13 @@ impl Server {
     pub fn new(store: Store, config: Config) -> Result<Server, String> {
         let bearer = auth::Bearer::new(&config)?;
         let explainer = explain::Explainer::new(&config)?;
-        Ok(Server { store, config, bearer, explainer })
+        Ok(Server { store, config, bearer, explainer, documents: None })
+    }
+
+    /// The server, with the builders of its catalogue: it then answers records as documents.
+    pub fn with_documents(mut self, builders: Arc<dyn prov_model::Documents>) -> Server {
+        self.documents = Some(documents::Maker::new(builders, &self.config));
+        self
     }
 
     /// Who asks: from the bearer token if tokens are checked, else from the proxy's header if one is named, else `nil`.
@@ -374,7 +426,7 @@ impl Server {
                 let what = format!("/template/{template}/{file}");
                 let Some((id, extension)) = file.split_once('.').and_then(|(id, extension)| Some((number(id)?, extension))) else { return (Response::text(404, "not found"), what) };
                 if extension != "csv" {
-                    return (Response::json(501, &json!({"error": "unsupported", "message": format!("this server answers a record as csv, not as {extension}")})), what);
+                    return (done(self.document(template, id, extension, &principal).await), what);
                 }
                 let answer = self.store.get(template, id, &principal).await.map(|found| Response::new(200, "text/csv", found.map(|r| r.csv()).unwrap_or_default().into_bytes()));
                 (done(answer), what)

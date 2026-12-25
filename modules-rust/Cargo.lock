@@ -614,6 +614,7 @@ dependencies = [
  "httparse",
  "libc",
  "log",
+ "prov-model",
  "provstore",
  "provstore-api",
  "ring",

@@ -4,6 +4,7 @@
 	"rust_crate": "ptm_catalogue",
 	"rust_store_api": "../../../../../modules-rust/provstore-api",
 	"rust_prov_model": "../../../../../modules-rust/prov-model",
+	"rust_store_server": "../../../../../modules-rust/provstore-server",
 	"name": "template_library",
 	"destination": "target",
 	"description": "PROV templates for prov template management",

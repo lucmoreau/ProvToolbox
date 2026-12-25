@@ -8,6 +8,26 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
+#[cfg(feature = "linked")]
+#[path = "../../../catalogue-tests/tests/linked/mod.rs"]
+pub mod linked;
+
+/// The program that is tested: the generic one, or in catalogue-tests the one built for the catalogue plead.
+#[cfg(not(feature = "linked"))]
+#[macro_export]
+macro_rules! program {
+    () => {
+        env!("CARGO_BIN_EXE_provstore-server").to_string()
+    };
+}
+#[cfg(feature = "linked")]
+#[macro_export]
+macro_rules! program {
+    () => {
+        $crate::support::linked::program()
+    };
+}
+
 pub const TEMPLATE_JSON: &str = "application/vnd.kcl.prov-template+json";
 pub const PRINCIPAL: &str = "X-Principal";
 
@@ -63,6 +83,11 @@ pub async fn start(store: StoreConfig, catalogue: &Catalogue, config: Config) ->
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap().to_string();
     let mut server = Server::new(store, config).unwrap();
+    // (the same tests run in catalogue-tests on a server that has the builders of the catalogue)
+    #[cfg(feature = "linked")]
+    if let Some(documents) = linked::builders_of(catalogue) {
+        server = server.with_documents(documents);
+    }
     if let Some(bearer) = &mut server.bearer {
         // (a test does not wait a minute for keys to be asked again)
         bearer.retry = std::time::Duration::from_millis(50);

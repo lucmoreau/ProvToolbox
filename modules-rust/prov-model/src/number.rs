@@ -48,7 +48,7 @@ fn shortest<T: LowerExp + FromStr + PartialEq + Copy>(value: T) -> String {
     let mantissa = shortest.split('e').next().expect("a mantissa").trim_start_matches('-');
     let decimals = mantissa.len().saturating_sub(2).max(1);
     let even = format!("{value:.decimals$e}");
-    if even != shortest && even.parse().map_or(false, |read: T| read == value) {
+    if even != shortest && even.parse().is_ok_and(|read: T| read == value) {
         let (mantissa, exponent) = even.split_once('e').expect("an exponent");
         return format!("{}e{exponent}", mantissa.trim_end_matches('0').trim_end_matches('.'));
     }

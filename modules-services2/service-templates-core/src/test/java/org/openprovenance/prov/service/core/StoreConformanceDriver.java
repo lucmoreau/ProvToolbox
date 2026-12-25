@@ -42,6 +42,15 @@ public class StoreConformanceDriver {
         return om.readValue(om.writeValueAsString(value), Object.class);
     }
 
+    /** A document, as the service writes it in the two notations. */
+    private static void write(Map<String, Object> answer, org.openprovenance.prov.model.Document document) throws Exception {
+        java.io.ByteArrayOutputStream jsonld = new java.io.ByteArrayOutputStream(), provn = new java.io.ByteArrayOutputStream();
+        new org.openprovenance.prov.core.jsonld11.serialization.ProvSerialiser().serialiseDocument(jsonld, document, true);
+        new org.openprovenance.prov.notation.ProvSerialiser(new org.openprovenance.prov.vanilla.ProvFactory()).serialiseDocument(provn, document, true);
+        answer.put("jsonld", jsonld.toString(java.nio.charset.StandardCharsets.UTF_8));
+        answer.put("provn", provn.toString(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     public static void main(String[] args) throws Exception {
         String jdbcUrl = args[0], user = args[1], cataloguePackage = args[2];
         Path script = Path.of(args[3]), answers = Path.of(args[4]);
@@ -71,7 +80,7 @@ public class StoreConformanceDriver {
         @SuppressWarnings("unchecked")
         CatalogueDispatcherInterface<FileBuilder> dispatcher = (CatalogueDispatcherInterface<FileBuilder>) Class.forName(cataloguePackage + ".CatalogueDispatcher")
                 .getConstructor(Map.class, ProvFactory.class)
-                .newInstance(new HashMap<String, String>(), pf);
+                .newInstance(new HashMap<>(Map.of(TemplateService.PROV_API, "http://localhost:8080/ems/provapi")), pf);
         dispatcher.initEnactorConverter(queryExecutor, (id, template) -> logic[0].submitPostProcessing(id, template), principalManager::getPrincipal);
         dispatcher.initCompositeEnactorConverter(queryExecutor, (id, template) -> logic[0].submitPostProcessing(id, template), principalManager::getPrincipal);
         Map<String, TemplateService.Linker> linkers = om.readValue(dispatcher.getLinkers(), om.getTypeFactory().constructMapType(HashMap.class, String.class, TemplateService.Linker.class));
@@ -163,6 +172,12 @@ public class StoreConformanceDriver {
                         lines.add(RecordCsv.line(dispatcher.getCsvConverter(), record));
                     }
                     answer.put("lines", lines);
+                } else if ("document".equals(step.get("op"))) {
+                    // GET /template/{template}/{id}.jsonld and .provn; or, with "key", POST /templates.jsonld and .provn
+                    List<Object[]> records = step.get("key") == null
+                            ? templateQuery.query((String) step.get("template"), ((Number) step.get("id")).intValue(), false, principal)
+                            : templateQuery.queryTemplates(om.readValue(om.writeValueAsString(step), org.openprovenance.prov.service.core.readers.TableKeyList.class), false, principal);
+                    write(answer, templateQuery.constructDocument(dispatcher.getDocumentBuilderDispatcher(), records));
                 } else if ("last".equals(step.get("op"))) {
                     // GET /template/{relation}/last/{count}.json
                     answer.put("ids", templateQuery.queryIds4MostRecentTemplatesRecords((String) step.get("relation"), ((Number) step.get("count")).intValue(), principal));

@@ -466,7 +466,7 @@ async fn the_program_starts_from_its_configuration_and_stops_at_a_signal_() {
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let file = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("server.json");
     std::fs::write(&file, json!({"database": "host=127.0.0.1 port=1 user=nobody dbname=nothing", "descriptor": descriptor, "listen": format!("127.0.0.1:{port}")}).to_string()).unwrap();
-    let program = env!("CARGO_BIN_EXE_provstore-server");
+    let program = &program!();
 
     // a configuration that is wrong: said, and the program ends
     let wrong = std::process::Command::new(program).arg(&file).env("PROVSTORE_DESCRIPTOR", "/nowhere/catalogue.json").output().unwrap();

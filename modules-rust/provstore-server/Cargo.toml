@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 provstore = { path = "../provstore" }
 provstore-api = { path = "../provstore-api" }
+prov-model = { path = "../prov-model" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["net", "io-util", "signal"] }
@@ -25,3 +26,7 @@ webpki-roots = "1"
 libc = "0.2"
 ring = "0.17"
 tokio-postgres = { workspace = true }
+
+[lints.rust]
+# set by catalogue-tests, which runs these tests on a server that has the builders of a catalogue
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("linked"))'] }

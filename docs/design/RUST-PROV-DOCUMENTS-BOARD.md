@@ -22,7 +22,7 @@ Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections
 | DR4 | Merging | DR1, DR3 | M | ✅ 2026-12-25 |
 | DR5 | The generated builder: one template, then the way is chosen | DR2, P6 | M | ✅ 2026-12-25 |
 | DR6 | The generated builders of every template | DR3, DR5 | L | ✅ 2026-12-25 |
-| DR7 | The service linked with the catalogue's crate: a record as a document | DR4, DR6 | L | ⬜ |
+| DR7 | The service linked with the catalogue's crate: a record as a document | DR4, DR6 | L | ✅ 2026-12-25 |
 | DR8 | The server: lists, one variable, live nodes | DR7, P8 | M | ⬜ |
 | DR9 | SVG, through Graphviz | DR4, DR7 | M | ⬜ |
 | DR10 | Comparison with the Java service over HTTP | DR8, DR9 | M | ⬜ |
@@ -147,6 +147,13 @@ The compiler has no `xsd:long`, `xsd:float` or `xsd:decimal` variable for any la
 
 **Done when**: these pass, and the present tests of the server pass unchanged but for the 501 of a program that has builders.
 
+**Built 2026-12-25.** `provstore_server::run` is the whole program. The compiler writes `main.rs` in the crate under the feature `server` when the new setting `rust_store_server` names `provstore-server`: `plead_catalogue_server`, which installs and serves without a file, and refuses to start with the descriptor of another catalogue.
+`GET /template/{template}/{id}.jsonld` and `.provn` (`provstore-server/src/documents.rs`). The generic program answers 501, as before.
+**Compared with the Java store** (`catalogue-tests/tests/service.rs`): *plead*, *ptm* and *datatypes*, 88 records, five principals (a reader, two who made records, one who was granted a record and a composite with one of its elements, one who may read nothing), the two formats: the same bytes each time. The Java side is the service's own queries and `constructDocument`, without its web layer (DR10).
+The tests of the server run twice: on the generic one, and in `catalogue-tests` on one that has the builders; the test of the program itself runs on `plead_catalogue_server`. `prov_api` and the zone (`Asia/Kolkata`) are tested on that program. A record that has no document is refused with 500, naming the variable; neither the answer nor the log holds the value.
+**As in Java**: a document asked for one record is a merged one, so its bundles are flattened; a record that is not there, or not readable, is a document without statements, with 200. **Not as in Java**: a template that is not of the catalogue is 400, as for `.csv` (Java: 500).
+**Not tested**: a value of the database that a real builder refuses: the store checks times when it records them. The test uses a builder of its own.
+
 ### DR8. The server: lists, one variable, live nodes (§8.1, P8)
 
 **What**: `POST /templates.{ext}`; `GET /template/{template}/{id}/{variable}[.ext]`; `GET /live/{relation}/{id}[.ext]`; the choice by `Accept`.
@@ -190,6 +197,7 @@ more requests than the limit wait. A refused text (a control character): 500, an
 
 | Date | |
 |---|---|
+| 2026-12-25 | DR7 built: the service of a catalogue is a program of its crate, and a record is a document, the same bytes as the Java store's. |
 | 2026-12-25 | DR6 built: 17 templates, every form of statement, the same bytes; T79 filed for a condition without a value. |
 | 2026-12-25 | DR5 built: the builders are written by a dedicated writer over the same PAST; 14 templates give Java's bytes. Doubles read from JSON are now exact, in the store too. |
 | 2026-12-25 | DR4 built: merging. Sets of documents made to collide found two rules of Java that the prototype did not follow. |

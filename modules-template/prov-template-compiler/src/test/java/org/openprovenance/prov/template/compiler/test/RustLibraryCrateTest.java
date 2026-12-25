@@ -50,6 +50,35 @@ public class RustLibraryCrateTest extends TestCase {
     }
 
     /** DR5: the crate depends on prov-model when the catalogue says where it is, and is otherwise the same */
+    public void testTheCrateOfAStoreServer() throws Exception {
+        Path src = tree("server", "src");
+        RustProjectGenerator.writeLibraryCrate(src.toString(), "c", "1.0.0", "../store-api", "../prov-model");
+        String without = Files.readString(src.getParent().resolve("Cargo.toml"));
+        // the service needs the catalogue's SQL, and its builders
+        for (String provModel : new String[]{"../prov-model", null}) {
+            try {
+                RustProjectGenerator.writeLibraryCrate(src.toString(), "c", "1.0.0", "../store-api", provModel, "../provstore-server");
+                fail("accepted without " + (provModel == null ? "prov-model" : "SQL"));
+            } catch (IllegalArgumentException e) {
+                assertTrue(e.getMessage(), e.getMessage().contains(provModel == null ? "rust_prov_model" : "sqlFile"));
+            }
+        }
+        Files.writeString(src.resolve("catalogue.sql"), "");
+        RustProjectGenerator.writeLibraryCrate(src.toString(), "c", "1.0.0", "../store-api", "../prov-model", "../provstore-server");
+        String cargo = Files.readString(src.getParent().resolve("Cargo.toml"));
+        assertTrue(cargo, cargo.contains("provstore-server = { path = \"../provstore-server\", optional = true }\n")
+                && cargo.contains("name = \"c_server\"\npath = \"src/main.rs\"\nrequired-features = [\"server\"]\n"));
+        assertTrue(Files.readString(src.resolve("main.rs")).contains("use c::{catalogue, documents::CatalogueDocuments};"));
+        assertFalse(Files.readString(src.resolve("lib.rs")).contains("main"));
+        // without the setting again: the program goes, and the crate is as it was; a program that is not generated stays
+        RustProjectGenerator.writeLibraryCrate(src.toString(), "c", "1.0.0", "../store-api", "../prov-model");
+        assertFalse(Files.exists(src.resolve("main.rs")));
+        assertEquals(without, Files.readString(src.getParent().resolve("Cargo.toml")));
+        Files.writeString(src.resolve("main.rs"), "fn main() {}\n");
+        RustProjectGenerator.writeLibraryCrate(src.toString(), "c", "1.0.0", "../store-api", "../prov-model");
+        assertTrue(Files.exists(src.resolve("main.rs")));
+    }
+
     public void testTheCrateOfAProvModel() throws Exception {
         Path src = tree("model", "src");
         RustProjectGenerator.writeLibraryCrate(src.toString(), "c", "1.0.0", "../store-api");

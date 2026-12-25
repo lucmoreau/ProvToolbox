@@ -73,12 +73,12 @@ impl Explainer {
     /// The explainer that the configuration names, if it names one; an error if the descriptor cannot be read.
     pub fn new(config: &Config) -> Result<Option<Explainer>, String> {
         let Some(base) = &config.explainer else { return Ok(None) };
-        let descriptor = std::fs::read(&config.descriptor).map_err(|e| format!("the descriptor {}: {e}", config.descriptor))?;
+        let descriptor = config.descriptor_text()?;
         let timeout = Duration::from_secs(config.explainer_timeout);
         // (no redirection is followed: a record goes where the configuration says, and nowhere else. And no connection is kept:
         // one that the explainer has closed meanwhile would fail a call that is not tried again)
         let agent = ureq::AgentBuilder::new().timeout(timeout).redirects(0).max_idle_connections(0).build();
-        Ok(Some(Explainer { base: base.clone(), timeout, max_answer: config.explainer_max_answer as u64, descriptor: digest(&descriptor), agent, calls: Arc::new(Semaphore::new(config.explainer_calls)), health: Arc::default() }))
+        Ok(Some(Explainer { base: base.clone(), timeout, max_answer: config.explainer_max_answer as u64, descriptor: digest(descriptor.as_bytes()), agent, calls: Arc::new(Semaphore::new(config.explainer_calls)), health: Arc::default() }))
     }
 
     /// The leave to make a call; none if as many as may be are under way.

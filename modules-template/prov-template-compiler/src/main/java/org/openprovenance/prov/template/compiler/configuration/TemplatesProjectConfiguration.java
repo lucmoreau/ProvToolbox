@@ -46,6 +46,12 @@ public class TemplatesProjectConfiguration {
      * root, or absolute) or a version requirement. With it, the crate has a builder of documents for each template, beside its bean.
      */
     public String rust_prov_model;
+    /**
+     * DR7: where cargo finds the crate {@code provstore-server}, for the crate named by {@code rust_crate}: a path (relative to that
+     * crate's root, or absolute) or a version requirement. With it, and with {@code rust_prov_model} and {@code sqlFile}, the crate has
+     * the feature {@code server}, under which it is also a program: the provenance service of this catalogue.
+     */
+    public String rust_store_server;
 
     public boolean integrator;
     public boolean jsweet;

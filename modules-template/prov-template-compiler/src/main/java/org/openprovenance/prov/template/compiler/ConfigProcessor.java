@@ -883,7 +883,7 @@ public class ConfigProcessor implements Constants {
         }
 
         if (configs.rust_crate != null) {   // RS2: a library crate of this catalogue, where rust_dir says; cargo is not run
-            org.openprovenance.prov.template.compiler.past.emitter.RustProjectGenerator.writeLibraryCrate(configs.rust_dir, configs.rust_crate, configs.version, configs.rust_store_api, configs.rust_prov_model);
+            org.openprovenance.prov.template.compiler.past.emitter.RustProjectGenerator.writeLibraryCrate(configs.rust_dir, configs.rust_crate, configs.version, configs.rust_store_api, configs.rust_prov_model, configs.rust_store_server);
         } else {
             compileRustProject(configs.rust_dir, configs.name,configs.version);
         }

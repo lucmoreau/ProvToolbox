@@ -308,6 +308,14 @@
             "type": "string",
             "description": "Where cargo finds the crate provstore-api, for the crate named by rust_crate: a path (relative to that crate's root, or absolute) or a version requirement. With it the crate has the feature store, under which its beans of inputs implement the store's trait."
         },
+        "rust_prov_model": {
+            "type": "string",
+            "description": "Where cargo finds the crate prov-model, as for rust_store_api. With it the crate has, for each template, a builder that makes the PROV document of a record."
+        },
+        "rust_store_server": {
+            "type": "string",
+            "description": "Where cargo finds the crate provstore-server, as for rust_store_api; needs rust_prov_model and sqlFile. With it the crate has the feature server, under which it is also a program: the provenance service of this catalogue."
+        },
         "rust_crate": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9_]*$",

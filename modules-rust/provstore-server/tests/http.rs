@@ -251,7 +251,7 @@ async fn a_request_that_is_not_as_it_should_be_is_refused_and_nothing_is_recorde
     let Some((config, catalogue)) = common::installed("refusals", common::library("plead")) else { return };
     let (fqn, simple) = catalogue.templates.iter().find_map(|(fqn, t)| if let Template::Simple(s) = t { Some((fqn.clone(), s)) } else { None }).unwrap();
     let good = bean(&fqn, simple, 1, false);
-    let mut running = support::start(config, &catalogue, Config { max_body: 4000, ..support::config() }).await;
+    let mut running = support::start(config, &catalogue, Config { max_body: 4000, dot: Some(String::new()), ..support::config() }).await;
     let address = running.address.clone();
     let client = common::client("refusals").await;
     let statements = |headers: Vec<(&'static str, &'static str)>, body: String| {

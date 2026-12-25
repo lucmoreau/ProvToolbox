@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T79** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T80) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T80** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T81) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T80 | The drawing of a summary shows "(null)" beside the name of an element instead of its size. | ⬜ BACKLOG | Drawing | [T80 section](#-t80-the-size-of-an-element-of-a-summary) |
 | T79 | A generated builder of documents fails with a NullPointerException when the variable of a condition (`tmpl:if`) has no value. | ⬜ BACKLOG | Template compiler | [T79 section](#-t79-a-condition-without-a-value) |
 | T77 | What T73 left for a `@unique` value registered again: the row of `record_index` is added then removed (two statements), two registrations at the same moment without a transaction can each keep a row, and no migration removes the rows of earlier registrations. | ⬜ BACKLOG | Service / Store | [T77 section](#-t77-what-t73-left-a-unique-value-registered-again) |
 | T76 | The service's traversals (`recursiveTraversal`, `sliceTraversal`) answer every connection to every principal: the condition of access is in the `ON` of a `LEFT JOIN`, where it filters nothing. | 🔴 HIGH | Service / Security | [T76 section](#-t76-the-services-traversals-are-not-filtered-by-access) |
@@ -144,6 +145,14 @@ two stores refuse the same files.
 **DoD.** As ruled; with (1), a test: a declared reading that inserts in an ordinary table is refused by PostgreSQL.
 
 ---
+
+### ⬜ T80: The size of an element of a summary
+
+**Priority**: ⬜ BACKLOG.  **Category**: Drawing.  **Filed 2026-12-25** (found by the comparison of the Rust and Java drawings, DR9).
+
+`ProvViz.displaySize` adds the value of the attribute `sum:size` to the label of an element, for summaries. It reads `getConvertedValue()`, which is null until
+`convertValueToObject` or `setValueFromObject` has been called on the attribute, and `ProvFactory.newAttribute` calls neither: the label is then `e1 (null)`. `getValue()` would do.
+The Rust crate `prov-model` writes `(null)` as well, to agree with Java (`prov_model::dot`): change both together. Documents read from a file were not looked at.
 
 ### ⬜ T79: A condition without a value
 

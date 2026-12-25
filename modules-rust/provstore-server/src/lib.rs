@@ -15,6 +15,7 @@
 
 pub mod auth;
 pub mod documents;
+pub mod drawing;
 pub mod explain;
 pub mod http;
 mod program;
@@ -65,6 +66,9 @@ fn default_explainer_timeout() -> u64 {
 }
 fn default_explainer_calls() -> usize {
     8
+}
+fn default_dot_timeout() -> u64 {
+    30
 }
 fn default_prov_api() -> String {
     "http://localhost:8080/ems/provapi".into()
@@ -169,6 +173,16 @@ pub struct Config {
     /// service's by default; a server that takes its place needs the same value, or the names change.
     #[serde(default = "default_prov_api")]
     pub prov_api: String,
+    /// The program `dot` of Graphviz, which draws documents: its path, or its name if it is in `PATH`. Not said: `dot`, if it is there.
+    /// An empty text: no document is drawn.
+    #[serde(default)]
+    pub dot: Option<String>,
+    /// The seconds that `dot` is given for a drawing; then it is stopped.
+    #[serde(default = "default_dot_timeout")]
+    pub dot_timeout: u64,
+    /// The drawings that may be made at once; more wait. Not said: as many as there are processors.
+    #[serde(default)]
+    pub dot_at_once: Option<usize>,
 }
 
 impl Config {
@@ -187,7 +201,7 @@ impl Config {
         for (name, kind) in [
             ("database", 's'), ("descriptor", 's'), ("listen", 's'), ("connections", 'n'), ("queries", 'l'), ("readers", 'l'), ("principal_header", 's'), ("max_body", 'n'), ("public_url", 's'), ("all_or_nothing", 'b'), ("path_prefix", 's'),
             ("bearer_issuer", 's'), ("bearer_keys", 's'), ("bearer_ca", 's'), ("bearer_audience", 'c'), ("bearer_clients", 'c'), ("bearer_role", 's'), ("bearer_roles_claim", 's'), ("bearer_principal_claim", 's'), ("bearer_leeway", 'n'), ("bearer_keys_refresh", 'n'), ("bearer_keys_max_age", 'n'),
-            ("explainer", 's'), ("explainer_timeout", 'n'), ("explainer_calls", 'n'), ("explainer_max_answer", 'n'), ("prov_api", 's'),
+            ("explainer", 's'), ("explainer_timeout", 'n'), ("explainer_calls", 'n'), ("explainer_max_answer", 'n'), ("prov_api", 's'), ("dot", 's'), ("dot_timeout", 'n'), ("dot_at_once", 'n'),
         ] {
             if let Some(value) = environment(&format!("PROVSTORE_{}", name.to_uppercase())) {
                 let value = match kind {
@@ -230,6 +244,9 @@ impl Config {
         }
         if config.explainer_timeout == 0 || !(1..=256).contains(&config.explainer_calls) || config.explainer_max_answer == 0 {
             return Err("the configuration: explainer_timeout and explainer_max_answer are more than 0, and explainer_calls is from 1 to 256".into());
+        }
+        if config.dot_timeout == 0 || config.dot_at_once.is_some_and(|n| !(1..=256).contains(&n)) {
+            return Err("the configuration: dot_timeout is more than 0, and dot_at_once is from 1 to 256".into());
         }
         Ok(config)
     }
@@ -280,6 +297,8 @@ pub struct Server {
     pub explainer: Option<explain::Explainer>,
     /// What makes the documents of records, in a program built for a catalogue.
     pub documents: Option<documents::Maker>,
+    /// What draws them, if there is a program for it.
+    pub dot: Option<Arc<drawing::Dot>>,
 }
 
 fn failure(e: &Error) -> Response {
@@ -343,13 +362,15 @@ impl Server {
     pub fn new(store: Store, config: Config) -> Result<Server, String> {
         let bearer = auth::Bearer::new(&config)?;
         let explainer = explain::Explainer::new(&config)?;
-        Ok(Server { store, config, bearer, explainer, documents: None })
+        Ok(Server { store, config, bearer, explainer, documents: None, dot: None })
     }
 
-    /// The server, with the builders of its catalogue: it then answers records as documents.
-    pub fn with_documents(mut self, builders: Arc<dyn prov_model::Documents>) -> Server {
+    /// The server, with the builders of its catalogue: it then answers records as documents, and draws them if Graphviz is there. An
+    /// error if the program that the configuration names for it is not.
+    pub fn with_documents(mut self, builders: Arc<dyn prov_model::Documents>) -> Result<Server, String> {
         self.documents = Some(documents::Maker::new(builders, &self.config));
-        self
+        self.dot = drawing::Dot::new(&self.config)?;
+        Ok(self)
     }
 
     /// Who asks: from the bearer token if tokens are checked, else from the proxy's header if one is named, else `nil`.
@@ -787,6 +808,25 @@ mod tests {
         assert_eq!((config.path_prefix.as_str(), config.bearer_issuer.as_deref(), config.bearer_leeway), ("/x/provapi", Some("https://i/realm"), 5));
         assert_eq!(config.bearer_ca.as_deref(), Some("/ca.pem"));
         assert_eq!((config.bearer_audience, config.bearer_clients), (vec!["https://store.example".to_string(), "store".to_string()], vec!["app".to_string()]));
+    }
+
+    #[test]
+    fn the_program_that_draws_in_a_configuration() {
+        let read = |more: &str| Config::read(&format!(r#"{{"database": "x", "descriptor": "c"{more}}}"#), &|_| None);
+        let plain = read("").unwrap();
+        assert_eq!((plain.dot, plain.dot_timeout, plain.dot_at_once), (None, 30, None));
+        assert!(read(r#", "dot_timeout": 0"#).is_err() && read(r#", "dot_at_once": 0"#).is_err());
+        let dot = |more: &str| drawing::Dot::new(&read(more).unwrap()).map(|dot| dot.map(|dot| dot.program.clone()));
+        assert_eq!(dot(r#", "dot": "/bin/sh""#), Ok(Some("/bin/sh".into())));
+        assert_eq!(dot(r#", "dot": """#), Ok(None));
+        assert!(dot(r#", "dot": "/nowhere/dot""#).unwrap_err().contains("/nowhere/dot"));
+        let environment = |name: &str| match name {
+            "PROVSTORE_DOT" => Some("/opt/dot".to_string()),
+            "PROVSTORE_DOT_AT_ONCE" => Some("2".to_string()),
+            _ => None,
+        };
+        let config = Config::read(r#"{"database": "x", "descriptor": "c"}"#, &environment).unwrap();
+        assert_eq!((config.dot.as_deref(), config.dot_at_once), (Some("/opt/dot"), Some(2)));
     }
 
     #[test]

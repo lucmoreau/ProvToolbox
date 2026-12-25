@@ -47,6 +47,7 @@ fn a_record_gives_the_bytes_of_java() {
         let Some(first) = documents.first() else { continue };
         for (which, document) in [("direct", first), ("merged", &merge(&documents))] {
             assert_eq!(prov_model::jsonld::write(document), set[which]["jsonld"].as_str().unwrap(), "{which}: {:#}", set["records"]);
+            assert_eq!(prov_model::dot::write(document).unwrap(), set[which]["dot"].as_str().unwrap(), "{which}: {:#}", set["records"]);
             assert_eq!(prov_model::provn::write(document).unwrap(), set[which]["provn"].as_str().unwrap(), "{which}: {:#}", set["records"]);
         }
     }

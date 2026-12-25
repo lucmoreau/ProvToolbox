@@ -18,6 +18,7 @@
 
 mod context;
 pub mod documents;
+pub mod dot;
 mod error;
 mod factory;
 pub mod java;

@@ -86,7 +86,7 @@ pub async fn start(store: StoreConfig, catalogue: &Catalogue, config: Config) ->
     // (the same tests run in catalogue-tests on a server that has the builders of the catalogue)
     #[cfg(feature = "linked")]
     if let Some(documents) = linked::builders_of(catalogue) {
-        server = server.with_documents(documents);
+        server = server.with_documents(documents).unwrap();
     }
     if let Some(bearer) = &mut server.bearer {
         // (a test does not wait a minute for keys to be asked again)

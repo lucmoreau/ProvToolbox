@@ -24,7 +24,7 @@ Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections
 | DR6 | The generated builders of every template | DR3, DR5 | L | ✅ 2026-12-25 |
 | DR7 | The service linked with the catalogue's crate: a record as a document | DR4, DR6 | L | ✅ 2026-12-25 |
 | DR8 | The server: lists, one variable, live nodes | DR7, P8 | M | ✅ 2026-12-25 |
-| DR9 | SVG, through Graphviz | DR4, DR7 | M | ⬜ |
+| DR9 | SVG, through Graphviz | DR4, DR7 | M | ✅ 2026-12-25 |
 | DR10 | Comparison with the Java service over HTTP | DR8, DR9 | M | ⬜ |
 | DR11 | Documentation, packaging, final check | all | S | ⬜ |
 
@@ -182,6 +182,16 @@ more requests than the limit wait. A refused text (a control character): 500, an
 
 **Done when**: no text differs, and no process is left behind by any test.
 
+**Built 2026-12-25.** `prov_model::dot` writes the text, `provstore-server/src/drawing.rs` runs the program. Settings: `dot` (a path or a name; not said, the one of `PATH`; an empty text, no drawing), `dot_timeout` (30 s), `dot_at_once` (the number of processors). A server that is told of a program that is not there does not start; one that finds none says so in its log, and answers 501 for SVG alone.
+**The text, compared with Java's**: 6,500 random sets of documents, alone and merged, a third of them with `dot:*` attributes; and 68,336 documents of the generated builders of 17 templates, in UTC and in London: the same bytes, or refused by both (a `dot:size` that is not a number, a name with an escape that is none). The builders' values showed that Java takes only certain escapes out of a name; the random documents now have such names.
+**The drawing, over HTTP** (`catalogue-tests/tests/drawing.rs`): 79 drawings of *plead*, *ptm* and *datatypes*, by the four endpoints, are those of `dot` on Java's text. Quotes, `<`, `&`, line breaks and a backslash are drawn; a control character is refused with 500, and its value is not in the log.
+**The program** (`provstore-server/tests/drawing.rs`, with stand-ins for it): one that never ends is stopped and waited for before the 504 is written; twelve drawings with a limit of two never run three at once; a text of 6 MB goes through both ways; one that fails is reported by its status and the line, not by its message.
+**Time**: 50 records take 0.1 s, 500 take 1.9 s, and 5,000 take **328 s**, of which 2 s are not Graphviz's. With the default limit such a document is answered 504, and can be read as PROV-N or PROV-JSONLD. The Java service has no limit: it would draw for as long.
+**A client that leaves** is not noticed while its answer is made: the drawing ends by itself, or at `dot_timeout`. What is tested is that no process stays when a drawing is given up inside the server.
+**As in Java**: the size of an element of a summary is drawn as `(null)` (T80). Graphviz is told that it runs for a server (`SERVER_NAME`), so that it reads no file that a text names; the drawings are the same.
+The Maven profile `rust` passes (JDK 23).
+**Not tested**: another version of Graphviz than 14.1.5, or other fonts; `dot` on Linux (DR11).
+
 ### DR10. Comparison with the Java service over HTTP (§10)
 
 **What**: the Java service and the Rust server on one throwaway database, asked the same questions.
@@ -204,6 +214,7 @@ more requests than the limit wait. A refused text (a control character): 500, an
 
 | Date | |
 |---|---|
+| 2026-12-25 | DR9 built: SVG through Graphviz; its text has the bytes of Java, and a drawing has a limit of time. 5,000 records in one drawing take Graphviz five minutes. T80 filed. |
 | 2026-12-25 | DR8 built: lists, one variable, live nodes; some 18,000 answers with the bytes of the Java store. |
 | 2026-12-25 | DR7 built: the service of a catalogue is a program of its crate, and a record is a document, the same bytes as the Java store's. |
 | 2026-12-25 | DR6 built: 17 templates, every form of statement, the same bytes; T79 filed for a condition without a value. |

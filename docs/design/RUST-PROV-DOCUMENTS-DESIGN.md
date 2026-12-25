@@ -208,7 +208,11 @@ Its path is a setting, `dot`, by default the one found in `PATH`; the server loo
 
 **A case that fails in both.** A control character in a value (U+0001) makes `dot` refuse the text. Java's service fails. Rust answers 500 and says that Graphviz refused the document.
 
-One small run of `dot` took 0.1 s, and one of 250 KB of text, which `dot` refused in the end for that reason, 0.3 s. No large valid document was timed.
+**Time.** The drawing of 50 records takes 0.1 s, of 500 records 1.9 s, and of 5,000 records five and a half minutes, nearly all of it Graphviz's: a large document is to be read in another format, and the limit protects the service.
+
+**A client that leaves** does not stop its drawing, which ends by itself or at the limit. To notice it, the server would have to read the connection while it answers, and could not tell a client that has gone from one that has only finished sending.
+
+**Links.** A drawing has the addresses of its nodes as links, and those that a template asks for with `dot:url`. As in Java, they are not checked: a template that makes one from a value of a record lets that value choose the address.
 
 ### 5.4 Size
 

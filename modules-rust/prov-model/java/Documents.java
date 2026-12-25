@@ -23,14 +23,15 @@ public class Documents {
 
     static final String[] NAMESPACES = {"http://a.org/", "http://b.org/ns#", "urn:x:", "https://openprovenance.org/ns/openprov#", NamespacePrefixMapper.PROV_NS, "http://example.org/very/long/namespace/"};
     static final String[] PREFIXES = {"a", "bb", "x", "openprov", "prov", "ex"};
-    static final String[] LOCALS = {"e1", "e2", "entity/12", "Aa", "BB", "\\=q", "été", "z.", "activity", "hadActivity", "generation", "asItem", "n-1", "42", "p%20q", "type2", "hadUsage", "usage", "hadPreviousEntity"};
-    static final String[] TEXTS = {"", "plain", "two words", "q\"uote", "back\\slash", "line\nbreak", "tab\there", "é ü 日本", "emoji 😀", "</script>", "ctrl\u0001", "\u2028sep", "\u007f", "1", "Aa", "BB", "AaAa", "BBBB", "AaBB", "cr\r\nlf"};
+    static final String[] LOCALS = {"e1", "e2", "entity/12", "Aa", "BB", "\\=q", "été", "z.", "activity", "hadActivity", "generation", "asItem", "n-1", "42", "p%20q", "type2", "hadUsage", "usage", "hadPreviousEntity", "p_back%5Cslash", "x\\(y%3Cz%3e", "u\\u0041\\u1F600", "a\\qb%2F", "a\\/b"};
+    static final String[] TEXTS = {"", "plain", "two words", "q\"uote", "back\\slash", "line\nbreak", "tab\there", "é ü 日本", "emoji 😀", "</script>", "ctrl\u0001", "\u2028sep", "\u007f", "1", "Aa", "BB", "AaAa", "BBBB", "AaBB", "cr\r\nlf", "a long text, of more than a hundred characters, which the box of a drawing cuts: and at a cut, pair\ud83d\ude00\ud83d\ude00\ud83d\ude00"};
     static final String[] TIMES = {"2026-12-24T16:26:25.005Z", "2026-07-01T10:00:00Z", "2024-02-29T23:59:59.9+05:30", "2020-01-01T00:00:00"};
     static final double[] DOUBLES = {0.1, 1e10, 1.0, 1e-5, 3.0E100, 123456789.125, -0.0, 1e7, 1e-3, 9999999.0};
 
     static Random random;
     static boolean small;
     static boolean colliding;
+    static boolean looks;
 
     public static void main(String[] args) throws IOException {
         final int sets = Integer.parseInt(args[1]);
@@ -41,6 +42,7 @@ public class Documents {
         final StringJoiner result = new StringJoiner(",\n", "[\n", "\n]\n");
         for (int i = 0; i < sets; i++) {
             colliding = i % 2 == 1;
+            looks = i % 3 == 0; // the documents ask for colours, styles, sizes
             final List<Document> documents = new ArrayList<>();
             for (int n = 1 + random.nextInt(3); n > 0; n--) documents.add(document(1 + random.nextInt(small ? 6 : i % 10 == 0 ? 300 : 25)));
             result.add(set(documents));
@@ -69,7 +71,16 @@ public class Documents {
     static String files(Document document) throws IOException {
         return "{\"jsonld\": " + written(out -> jsonld.serialiseDocument(out, document, true))
                 + ",\n  \"provn\": " + written(out -> provn.serialiseDocument(out, document, true))
-                + ",\n  \"dot\": " + written(out -> new org.openprovenance.prov.dot.ProvSerialiser(pf, "dot", 100).serialiseDocument(out, document, true)) + "}";
+                + ",\n  \"dot\": " + drawn(document) + "}";
+    }
+
+    /** The document for Graphviz; null when Java fails: a dot:size that is not a number, a name with an escape that is none */
+    static String drawn(Document document) throws IOException {
+        try {
+            return written(out -> new org.openprovenance.prov.dot.ProvSerialiser(pf, "dot", 100).serialiseDocument(out, document, true));
+        } catch (IllegalArgumentException e) {
+            return "null";
+        }
     }
 
     static String written(Writer writer) throws IOException {
@@ -216,6 +227,21 @@ public class Documents {
         }
     }
 
+    static final String[] HINTS = {"fillcolor", "color", "style", "url", "tooltip"};
+    static final String[] LOOKS = {"red", "#00FF00", "dotted", "dashed , bold,, filled,dashed", " , ", "http://a.org/?x=1&y=<2>", "<b>", "q\"uote", "back\\", "", "\u00a0,\u001c,bold"};
+
+    /** What a document asks of its drawing */
+    static Attribute look() {
+        final String hint = pick(HINTS);
+        if (random.nextInt(small ? 60 : 400) == 0) return pf.newAttribute(NAMESPACES[0], "\\u00g1", "a", 1, name.XSD_INT);
+        if (random.nextInt(8) == 0) return pf.newAttribute(NamespacePrefixMapper.SUMMARY_NS, "size", "sum", random.nextInt(50), name.XSD_INT);
+        if (random.nextInt(4) == 0) return random.nextInt(small ? 8 : 60) == 0
+                ? pf.newAttribute(NamespacePrefixMapper.DOT_NS, "size", "dot", pick(new String[]{"2", "large"}), name.XSD_STRING)
+                : pf.newAttribute(NamespacePrefixMapper.DOT_NS, "size", "dot", DOUBLES[random.nextInt(DOUBLES.length)], name.XSD_DOUBLE);
+        if (random.nextInt(6) == 0) return pf.newAttribute(NamespacePrefixMapper.DOT_NS, hint, "dot", aName(), name.PROV_QUALIFIED_NAME);
+        return pf.newAttribute(NamespacePrefixMapper.DOT_NS, hint, "dot", random.nextInt(20) == 0 ? "long\ud83d\ude00".repeat(400) : pick(LOOKS), name.XSD_STRING);
+    }
+
     /** @param own the attributes that the statement has beside the common ones: L a location, R a role, V a value */
     static List<Attribute> attributes(String own) {
         final List<Attribute> result = new LinkedList<>();
@@ -229,6 +255,7 @@ public class Documents {
                 default: result.add(attribute(aName()));
             }
         }
+        if (looks) for (int n = random.nextInt(4); n > 0; n--) result.add(look());
         if (random.nextInt(small ? 60 : 12) == 0) // enough of them for Java's tables to grow
             for (int i = 0; i < 20; i++) {
                 result.add(attribute(name.PROV_TYPE));

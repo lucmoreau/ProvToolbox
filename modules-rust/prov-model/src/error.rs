@@ -14,6 +14,10 @@ pub enum ModelError {
     AttributeRefused(Kind, AttributeKind),
     /// A name of a namespace that no prefix stands for: the document's namespaces were not gathered
     UndeclaredNamespace,
+    /// An attribute `dot:size` that is not a number: the document cannot be drawn
+    NotASize,
+    /// A name with `\u` and not four hexadecimal digits after it: the document cannot be drawn
+    NotAnEscape,
 }
 
 impl fmt::Display for ModelError {
@@ -24,6 +28,8 @@ impl fmt::Display for ModelError {
             ModelError::NotATime => write!(f, "a value is not a time of XML Schema, such as 2026-07-01T10:00:00Z"),
             ModelError::AttributeRefused(kind, attribute) => write!(f, "the statement {kind:?} cannot have the attribute {attribute:?}"),
             ModelError::UndeclaredNamespace => write!(f, "a name belongs to a namespace that has no prefix in the document"),
+            ModelError::NotASize => write!(f, "an attribute dot:size is not a number"),
+            ModelError::NotAnEscape => write!(f, "a name has an escape without its four hexadecimal digits"),
         }
     }
 }

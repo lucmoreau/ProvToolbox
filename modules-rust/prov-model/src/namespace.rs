@@ -208,3 +208,37 @@ pub fn escape_local_name(local: &str) -> String {
     }
     result
 }
+/// `unescapeProvLocalName`: the local part of a name without the escapes of PROV-N; an error for a `\u` that four hexadecimal digits do not follow
+pub(crate) fn unescape_local_name(local: &str) -> Result<String, ModelError> {
+    let mut result: Vec<u16> = Vec::with_capacity(local.len());
+    let mut rest = local;
+    while let Some(c) = rest.chars().next() {
+        let escaped = match rest.as_bytes() {
+            [b'\\', c @ (b'=' | b'\'' | b'(' | b')' | b',' | b'-' | b':' | b';' | b'[' | b']' | b'.'), ..] => Some((u16::from(*c), 2)),
+            [b'%', b'3', b'C' | b'c', ..] => Some((u16::from(b'<'), 3)),
+            [b'%', b'3', b'E' | b'e', ..] => Some((u16::from(b'>'), 3)),
+            [b'%', b'5', b'C' | b'c', ..] => Some((u16::from(b'\\'), 3)),
+            [b'\\', b'u', ..] => {
+                let digits = rest[1..].trim_start_matches('u');
+                let digits = digits.strip_prefix('+').unwrap_or(digits);
+                let four = digits.get(..4).filter(|four| four.bytes().all(|b| b.is_ascii_hexdigit())).ok_or(ModelError::NotAnEscape)?;
+                Some((u16::from_str_radix(four, 16).map_err(|_| ModelError::NotAnEscape)?, rest.len() - digits.len() + 4))
+            }
+            _ => None,
+        };
+        let length = match escaped {
+            Some((unit, length)) => {
+                result.push(unit);
+                length
+            }
+            None => {
+                result.extend_from_slice(c.encode_utf16(&mut [0; 2]));
+                c.len_utf8()
+            }
+        };
+        rest = &rest[length..];
+    }
+    // (half of a pair is written ? by Java)
+    Ok(char::decode_utf16(result).map(|c| c.unwrap_or('?')).collect())
+}
+

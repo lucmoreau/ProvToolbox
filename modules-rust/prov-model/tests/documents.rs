@@ -66,15 +66,26 @@ fn sets() -> Vec<Json> {
     sets
 }
 
+/// A format, and how a document is written in it; `None` if it cannot be, and Java's file is then `null`
+type Format<'a> = (&'a str, fn(&Document) -> Option<String>);
+const FORMATS: [Format; 3] = [("jsonld", |d| Some(jsonld::write(d))), ("provn", |d| Some(provn::write(d).unwrap())), ("dot", |d| dot::write(d).ok())];
+
 /// Compares what `made` gives of each set with what Java wrote, shows the first difference, and counts them
-fn compare(which: &str, made: impl Fn(&[Document]) -> Document, formats: &[(&str, fn(&Document) -> String)]) {
+fn compare(which: &str, made: impl Fn(&[Document]) -> Document, formats: &[Format]) {
     let sets = sets();
     let mut wrong = vec![];
     for (i, set) in sets.iter().enumerate() {
         let documents: Vec<Document> = set["documents"].as_array().unwrap().iter().map(document).collect();
         let made = made(&documents);
         for (format, write) in formats {
-            let (written, expected) = (write(&made), set[which][format].as_str().unwrap());
+            let (written, expected) = (write(&made), set[which][format].as_str());
+            if written.is_none() || expected.is_none() {
+                if written.is_some() || expected.is_some() {
+                    wrong.push(format!("set {i}, {which}.{format}: refused by {}", if written.is_none() { "Rust only" } else { "Java only" }));
+                }
+                continue;
+            }
+            let (written, expected) = (written.unwrap(), expected.unwrap());
             if written != expected {
                 let line = written.lines().zip(expected.lines()).position(|(a, b)| a != b).unwrap_or(0);
                 let at = |text: &str| text.lines().nth(line).unwrap_or("").to_string();
@@ -88,12 +99,12 @@ fn compare(which: &str, made: impl Fn(&[Document]) -> Document, formats: &[(&str
 
 #[test]
 fn documents_are_written_as_in_java() {
-    compare("direct", |documents| documents[0].clone(), &[("jsonld", jsonld::write), ("provn", |d| provn::write(d).unwrap())]);
+    compare("direct", |documents| documents[0].clone(), &FORMATS);
 }
 
 #[test]
 fn merged_documents_are_written_as_in_java() {
-    compare("merged", |documents| merge(documents), &[("jsonld", jsonld::write), ("provn", |d| provn::write(d).unwrap())]);
+    compare("merged", |documents| merge(documents), &FORMATS);
 }
 
 #[test]

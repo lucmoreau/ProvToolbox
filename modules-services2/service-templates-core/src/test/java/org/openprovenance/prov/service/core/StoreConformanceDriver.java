@@ -42,12 +42,15 @@ public class StoreConformanceDriver {
         return om.readValue(om.writeValueAsString(value), Object.class);
     }
 
-    /** A document, as the service writes it in the two notations. */
+    /** A document, as the service writes it in the two notations, and the text that Graphviz draws. */
     private static void write(Map<String, Object> answer, org.openprovenance.prov.model.Document document) throws Exception {
         java.io.ByteArrayOutputStream jsonld = new java.io.ByteArrayOutputStream(), provn = new java.io.ByteArrayOutputStream();
         new org.openprovenance.prov.core.jsonld11.serialization.ProvSerialiser().serialiseDocument(jsonld, document, true);
         new org.openprovenance.prov.notation.ProvSerialiser(new org.openprovenance.prov.vanilla.ProvFactory()).serialiseDocument(provn, document, true);
         answer.put("jsonld", jsonld.toString(java.nio.charset.StandardCharsets.UTF_8));
+        java.io.ByteArrayOutputStream dot = new java.io.ByteArrayOutputStream();
+        new org.openprovenance.prov.dot.ProvSerialiser(new org.openprovenance.prov.vanilla.ProvFactory(), "dot", 100).serialiseDocument(dot, document, true);
+        answer.put("dot", dot.toString(java.nio.charset.StandardCharsets.UTF_8));
         answer.put("provn", provn.toString(java.nio.charset.StandardCharsets.UTF_8));
     }
 

@@ -100,7 +100,7 @@ async fn program(linked: Option<Linked>) -> ExitCode {
         let listener = tokio::net::TcpListener::bind(&config.listen).await.map_err(|e| format!("listening on {}: {e}", config.listen))?;
         let mut server = Server::new(store, config)?;
         if let Some(linked) = &linked {
-            server = server.with_documents(linked.documents.clone());
+            server = server.with_documents(linked.documents.clone())?;
         }
         Ok::<_, String>((Arc::new(server), listener))
     };
@@ -124,6 +124,10 @@ async fn program(linked: Option<Linked>) -> ExitCode {
     }
     if server.documents.is_some() {
         log::info!("documents name their nodes under {}, and write times in the zone of the machine, now {}", server.config.prov_api, prov_model::time::zone());
+        match &server.dot {
+            Some(dot) => log::info!("documents are drawn by {}", dot.program.display()),
+            None => log::info!("no document is drawn: {}", if server.config.dot.is_some() { "the configuration says so" } else { "the program dot of Graphviz is not in PATH, and the configuration does not name it" }),
+        }
     }
     let stop = async {
         let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("a handler of the signal to end");

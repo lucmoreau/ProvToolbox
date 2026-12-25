@@ -251,7 +251,7 @@ async fn a_record_that_has_no_document_is_refused_and_its_values_are_not_said_()
     running.stop().await;
     let (config, _) = (provstore::StoreConfig::new(&common::cluster().unwrap().connection("no_document")).unwrap(), ());
     let store = provstore::Store::connect(config, catalogue.clone()).await.unwrap();
-    let server = provstore_server::Server::new(store, settings()).unwrap().with_documents(std::sync::Arc::new(Broken));
+    let server = provstore_server::Server::new(store, settings()).unwrap().with_documents(std::sync::Arc::new(Broken)).unwrap();
     let request = provstore_server::http::Request { method: "GET".into(), target: format!("/template/{fqn}/{id}.provn"), headers: vec![(PRINCIPAL.to_lowercase(), "joe".into())], body: Vec::new() };
     let refused = server.answer(&request).await;
     let body = String::from_utf8(refused.body.clone()).unwrap();

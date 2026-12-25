@@ -5,8 +5,8 @@
 //! that is not there, or that the principal may not see, gives a document without statements.
 
 use crate::http::{Request, Response};
-use crate::{bad, Config, Server};
-use prov_model::{jsonld, merge, provn, Context, Document, DocumentError, Documents, QualifiedName};
+use crate::{bad, drawing, Config, Server};
+use prov_model::{dot, jsonld, merge, provn, Context, Document, DocumentError, Documents, QualifiedName};
 use provstore::Record;
 use serde::Deserialize;
 use serde_json::json;
@@ -188,14 +188,14 @@ impl Server {
         if self.documents.is_none() {
             return Err(unsupported("this server answers a record as csv, not as a document: it was not built for a catalogue"));
         }
-        if format == Format::Svg {
-            return Err(unsupported("this server draws no document"));
+        if format == Format::Svg && self.dot.is_none() {
+            return Err(unsupported("this server draws no document: it was started without the program dot of Graphviz"));
         }
         Ok(format)
     }
 
     /// The answer that is a document: made of these records, of which the part asked for is kept. The work is done on a thread for
-    /// long work, so that a large document does not hold the other requests.
+    /// long work, so that a large document does not hold the other requests; Graphviz is another program.
     pub(crate) async fn written(&self, records: Vec<Record>, format: Format, part: Part) -> Response {
         let maker = self.documents.clone().expect("a format is only given by a server that makes documents");
         let made = tokio::task::spawn_blocking(move || {
@@ -210,10 +210,19 @@ impl Server {
             }
             Ok(match format {
                 Format::Jsonld => Ok(jsonld::write(&document)),
-                _ => provn::write(&document),
+                Format::Provn => provn::write(&document),
+                Format::Svg => dot::write(&document),
             })
         });
         match made.await {
+            Ok(Ok(Ok(text))) if format == Format::Svg => match self.dot.as_ref().expect("a format is only given if it is written").svg(text).await {
+                Ok(drawing) => Response::new(200, format.media_type(), drawing),
+                Err(drawing::Failure::TooLong(seconds)) => {
+                    log::warn!("a document was not drawn in {seconds} s: Graphviz was stopped");
+                    Response::json(504, &json!({"error": "no drawing", "message": format!("the document was not drawn in {seconds} s; it can be read as provn or jsonld")}))
+                }
+                Err(drawing::Failure::Refused(reason)) => not_made(&reason),
+            },
             Ok(Ok(Ok(text))) => Response::new(200, format.media_type(), text.into_bytes()),
             Ok(Ok(Err(error))) => not_made(&error.to_string()),
             Ok(Err(NotMade { reason: reason @ DocumentError::NotAName(_), .. })) => bad(reason.to_string()),

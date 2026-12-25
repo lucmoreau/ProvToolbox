@@ -1,0 +1,63 @@
+{
+    "group": "org.openprovenance.prov",
+    "name": "template_forms",
+    "destination": "target/forms",
+    "description": "Templates that have every form of statement the compiler writes: tests of the Rust builders of documents",
+    "version": "0.1.0",
+    "root_package": "org.openprovenance.prov.template.forms",
+    "rust_dir": "target/forms/rust/src",
+    "rust_crate": "forms_catalogue",
+    "rust_store_api": "../../../provstore-api",
+    "rust_prov_model": "../../../prov-model",
+    "script": "forms_run",
+    "script_dir": "target/forms/bin",
+    "integrator": false,
+    "jsweet": false,
+    "jsonschema": "schema-forms.json",
+    "documentation": "doc-forms.html",
+    "sqlFile": "forms.sql",
+    "templates": [
+        {
+            "@type": "simple",
+            "fullyQualifiedName": "org.openprovenance.prov.template.forms.FmRelating",
+            "name": "fm_relating",
+            "package": "org.openprovenance.prov.template.forms",
+            "template": "forms/fm-relating",
+            "cbindings": "forms/fm-relating.json"
+        },
+        {
+            "@type": "simple",
+            "fullyQualifiedName": "org.openprovenance.prov.template.forms.FmQualifying",
+            "name": "fm_qualifying",
+            "package": "org.openprovenance.prov.template.forms",
+            "template": "forms/fm-qualifying",
+            "cbindings": "forms/fm-qualifying.json"
+        },
+        {
+            "@type": "simple",
+            "fullyQualifiedName": "org.openprovenance.prov.template.forms.FmTyping",
+            "name": "fm_typing",
+            "package": "org.openprovenance.prov.template.forms",
+            "template": "forms/fm-typing",
+            "cbindings": "forms/fm-typing.json"
+        }
+    ],
+    "sql.tables": {
+        "agent": {
+            "id": "SERIAL",
+            "created_at": "timestamp with time zone NOT NULL DEFAULT NOW()"
+        },
+        "activity": {
+            "id": "SERIAL",
+            "created_at": "timestamp with time zone NOT NULL DEFAULT NOW()"
+        },
+        "thing": {
+            "id": "SERIAL",
+            "created_at": "timestamp with time zone NOT NULL DEFAULT NOW()"
+        },
+        "relation": {
+            "id": "SERIAL",
+            "created_at": "timestamp with time zone NOT NULL DEFAULT NOW()"
+        }
+    }
+}

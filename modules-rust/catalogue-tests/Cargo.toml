@@ -18,6 +18,8 @@ plead_catalogue = { path = "../../modules-template/prov-template-library/target/
 prov-model = { path = "../prov-model" }
 pg_catalogue = { path = "../../modules-template/prov-template-library/target/rust/pg", features = ["store"] }
 ptm_catalogue = { path = "../../modules-template/prov-template-library/target/rust/ptm", features = ["store"] }
+# generated from the templates of forms/ (modules-rust/pom.xml, execution compile-template-forms)
+forms_catalogue = { path = "../target/forms/rust", features = ["store"] }
 datatypes_catalogue = { path = "../../modules-template/prov-template-library/target/rust/datatypes", features = ["store"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

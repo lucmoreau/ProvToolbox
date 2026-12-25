@@ -1,0 +1,11 @@
+{
+  "forms/fm-relating": {
+    "provn": "forms/fm-relating.provn"
+  },
+  "forms/fm-qualifying": {
+    "provn": "forms/fm-qualifying.provn"
+  },
+  "forms/fm-typing": {
+    "provn": "forms/fm-typing.provn"
+  }
+}

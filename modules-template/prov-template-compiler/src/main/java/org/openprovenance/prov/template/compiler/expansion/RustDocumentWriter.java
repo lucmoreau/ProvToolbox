@@ -251,8 +251,10 @@ public class RustDocumentWriter {
                 } else throw unknown(s);
             } else if (s instanceof Assignment) {   // attrs = new LinkedList<>()
                 if (!"attrs".equals(variable(((Assignment) s).leftHandExpression))) throw unknown(s);
-                boolean filled = i + 1 < body.size() && adding(body.get(i + 1), "attrs");
-                if (i + 1 < body.size() && body.get(i + 1) instanceof Comment) filled = true;
+                int next = i + 1;
+                while (body.get(next) instanceof Comment) next++;
+                boolean filled = adding(body.get(next), "attrs");
+                if (!filled && !takesAttributes(body.get(next))) continue;   // only a condition: the statement has no attributes
                 out.append("        let ").append(filled ? "mut " : "").append("attrs = Vec::new();\n");
             } else if (s instanceof IfStatement) {
                 IfStatement choice = (IfStatement) s;
@@ -378,7 +380,10 @@ public class RustDocumentWriter {
 
     /** The condition in Rust, or null when it is always false: a name that the template does not give. */
     private String simplified(Expression e) {
-        if (e instanceof MethodCall && ((MethodCall) e).methodName.equals("toBoolean")) return "documents::is_true(" + locals.get(variable(((MethodCall) e).arguments.get(0))) + ".as_ref())";
+        if (e instanceof MethodCall && ((MethodCall) e).methodName.equals("toBoolean")) {
+            String key = variable(((MethodCall) e).arguments.get(0));
+            return "documents::is_true(" + text(key) + ", " + locals.get(key) + ".as_ref())?";
+        }
         if (!(e instanceof BinaryOp)) throw unknown(e);
         BinaryOp op = (BinaryOp) e;
         switch (op.op) {
@@ -421,6 +426,13 @@ public class RustDocumentWriter {
         if (!(s instanceof MethodCall)) return false;
         MethodCall call = (MethodCall) s;
         return call.methodName != null && call.methodName.equals("add") && call.object instanceof Variable && ((Variable) call.object).name.equals(variable);
+    }
+
+    /** Whether a statement that is added has the attributes among its arguments. */
+    private static boolean takesAttributes(Statement s) {
+        Statement added = s instanceof IfStatement ? ((IfStatement) s).thenBlock.get(0) : s;
+        if (!(added instanceof MethodCall) || ((MethodCall) added).arguments.isEmpty() || !(((MethodCall) added).arguments.get(0) instanceof MethodCall)) return false;
+        return ((MethodCall) ((MethodCall) added).arguments.get(0)).arguments.stream().anyMatch(e -> e instanceof Variable && ((Variable) e).name.equals("attrs"));
     }
 
     /** {@code __C_document.getStatementOrBundle().add(…)} */

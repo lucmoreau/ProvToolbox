@@ -14,7 +14,8 @@ import java.util.*;
 /**
  * Writes random records of the templates of catalogues, and the documents that the generated Java builders make of them, for the test of
  * the generated Rust builders (tests/documents.rs). Arguments: the file, how many sets of records for each template, the seed (or
- * "random"), and the descriptors of the catalogues, whose Java classes are on the class path.
+ * "random"), and the descriptors of the catalogues. Their Java classes are on the class path; or, for {@code descriptor@directory}, they are
+ * compiled from the sources in this directory.
  *
  * <p>A set is one to three records of a template, or of any templates for the last sets. Its files are those of the document of the
  * first record, and those of all the documents merged. A record that Java's builder refuses is marked as such, and has no file.
@@ -54,13 +55,15 @@ public class Builders {
         random = new Random(seed);
         final JsonMapper mapper = new JsonMapper();
         final List<Template> templates = new ArrayList<>();
-        for (String descriptor : Arrays.asList(args).subList(3, args.length)) {
+        for (String argument : Arrays.asList(args).subList(3, args.length)) {
+            final String descriptor = argument.contains("@") ? argument.substring(0, argument.indexOf('@')) : argument;
+            final ClassLoader classes = argument.contains("@") ? compiled(Path.of(argument.substring(descriptor.length() + 1))) : Builders.class.getClassLoader();
             for (Map.Entry<String, JsonNode> e : mapper.readTree(Files.readString(Path.of(descriptor))).get("templates").properties()) {
                 if (!e.getValue().get("kind").asString().equals("simple")) continue;
                 final Template template = new Template();
                 final String name = e.getValue().get("name").asString();
                 template.name = e.getKey();
-                template.builder = (FileBuilder) Class.forName(e.getKey().substring(0, e.getKey().lastIndexOf('.') + 1) + Character.toUpperCase(name.charAt(0)) + name.substring(1) + "Builder")
+                template.builder = (FileBuilder) Class.forName(e.getKey().substring(0, e.getKey().lastIndexOf('.') + 1) + Character.toUpperCase(name.charAt(0)) + name.substring(1) + "Builder", true, classes)
                         .getDeclaredConstructor(ProvFactory.class).newInstance(pf);
                 template.builder.setVariableMap(VARIABLES);
                 e.getValue().get("variables").forEach(template.variables::add);
@@ -103,6 +106,17 @@ public class Builders {
         System.out.println("builders: " + made + " documents made, " + refused + " records refused");
         Files.createDirectories(Path.of(args[0]).toAbsolutePath().getParent());
         Files.writeString(Path.of(args[0]), result.toString());
+    }
+
+    /** The classes of the sources in a directory: the compiler's own output, main code only */
+    static ClassLoader compiled(Path directory) throws IOException {
+        final Path classes = Files.createTempDirectory("builders");
+        final List<String> command = new ArrayList<>(List.of("-nowarn", "-proc:none", "-d", classes.toString(), "-cp", System.getProperty("java.class.path")));
+        try (java.util.stream.Stream<Path> files = Files.walk(directory)) {
+            files.map(Path::toString).filter(file -> file.endsWith(".java") && file.contains("/main/")).forEach(command::add);
+        }
+        if (javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, null, command.toArray(new String[0])) != 0) throw new IllegalStateException("the generated Java in " + directory + " does not compile");
+        return new java.net.URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, Builders.class.getClassLoader());
     }
 
     static <T> T one(T[] from) {

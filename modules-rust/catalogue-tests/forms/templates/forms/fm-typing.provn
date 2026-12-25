@@ -1,0 +1,15 @@
+document
+prefix vargen <http://openprovenance.org/vargen#>
+prefix tmpl <http://openprovenance.org/ns/tmpl#>
+prefix var <http://openprovenance.org/var#>
+prefix fm <https://openprovenance.org/ns/forms#>
+
+bundle vargen:view
+entity(var:type, [prov:type = 'var:kind', fm:move = 'var:move', fm:match = 'var:match', fm:orderDate = 'var:orderDate', fm:values = 'var:values'])
+entity(var:whole, [fm:reading = 'var:reading', fm:flag = 'var:flag', fm:day = 'var:day'])
+entity(var:escaped, [fm:of = 'var:type', fm:whole = 'var:whole', fm:view = 'vargen:view', fm:made = 'vargen:made'])
+entity(vargen:made, [var:property = 'var:move'])
+agent(var:secret_agent, [fm:secret = 'var:secret', fm:key = 'var:secret_key'])
+wasAttributedTo(var:type, var:secret_agent)
+endBundle
+endDocument

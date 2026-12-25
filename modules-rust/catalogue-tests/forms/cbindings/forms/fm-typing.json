@@ -1,0 +1,32 @@
+{
+    "var": {
+        "type": [{"@id": "t:{*}/*", "@type": "xsd:string", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
+        "whole": [{"@id": "*", "@type": "xsd:string", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
+        "escaped": [{"@id": "t:x-*", "@type": "xsd:string", "@documentation": "a name", "@input": "optional", "@escape": "true", "@sql.table": "thing"}],
+        "kind": [{"@id": "fm:*", "@type": "xsd:string", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
+        "property": [{"@id": "fm:p_*", "@type": "xsd:string", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
+        "secret_agent": [{"@id": "ag:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "agent"}],
+        "move": [[{"@value": "*", "@type": "xsd:string", "@documentation": "a value", "@input": "optional", "@sql.type": "nullableTEXT"}]],
+        "match": [[{"@value": "*", "@type": "xsd:int", "@documentation": "a value", "@input": "optional"}]],
+        "orderDate": [[{"@value": "*", "@type": "xsd:dateTime", "@documentation": "a value", "@input": "optional", "@sql.type": "timestamptz"}]],
+        "values": [[{"@value": "*", "@type": "xsd:string", "@documentation": "a value", "@input": "optional", "@sql.type": "nullableTEXT"}]],
+        "reading": [[{"@value": "*", "@type": "xsd:double", "@documentation": "a value", "@input": "optional", "@sql.type": "double precision"}]],
+        "flag": [[{"@value": "*", "@type": "xsd:boolean", "@documentation": "a value", "@input": "optional"}]],
+        "day": [[{"@value": "*", "@type": "xsd:date", "@documentation": "a value", "@input": "optional", "@sql.type": "date"}]],
+        "secret": [[{"@value": "*", "@type": "xsd:string", "@documentation": "a value", "@input": "optional", "@transient": true}]],
+        "secret_key": [[{"@value": "*", "@type": "xsd:string", "@documentation": "a value", "@input": "optional", "@transient": "pt:local-log"}]]
+    },
+    "context": {
+        "ag": "${PROV_API}/live/agent/",
+        "act": "${PROV_API}/live/activity/",
+        "t": "${PROV_API}/live/thing/",
+        "r": "${PROV_API}/live/relation/",
+        "fm": "https://openprovenance.org/ns/forms#",
+        "game": "${game_ns}",
+        "pgo": "${pgo_ns}",
+        "prov": "${prov_ns}",
+        "uuid": "${uuid_ns}"
+    },
+    "template": "fm_typing",
+    "@documentation": "Every type of value, names that Rust reserves, names given whole or escaped, and a name for an attribute."
+}

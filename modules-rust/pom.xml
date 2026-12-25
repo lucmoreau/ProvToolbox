@@ -44,6 +44,13 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- it compiles the templates of catalogue-tests/forms, and the generated Java builders call it -->
+            <groupId>org.openprovenance.prov</groupId>
+            <artifactId>prov-template-compiler</artifactId>
+            <version>2.6.1-SNAPSHOT</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <!-- what the generated Java builders call -->
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-template</artifactId>
@@ -122,6 +129,27 @@
                         </configuration>
                     </execution>
                     <execution>
+                        <!-- templates that have every form of statement the compiler writes: their Rust and their Java go to target/forms -->
+                        <id>compile-template-forms</id>
+                        <phase>test</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <skip>${skipTests}</skip>
+                            <executable>java</executable>
+                            <classpathScope>test</classpathScope>
+                            <arguments>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>org.openprovenance.prov.template.compiler.ConfigProcessor</argument>
+                                <argument>catalogue-tests/forms/config/forms.json</argument>
+                                <argument>${project.basedir}</argument>
+                                <argument>${project.basedir}/catalogue-tests/forms/cbindings</argument>
+                                <argument>${project.basedir}</argument>
+                                <argument>${project.basedir}/catalogue-tests/forms/templates</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <!-- random records, new ones each time, and the documents that the generated Java builders make of them -->
                         <id>java-builders</id>
                         <phase>test</phase>
@@ -141,6 +169,7 @@
                                 <argument>${library.rust}/pg/src/catalogue.json</argument>
                                 <argument>${library.rust}/ptm/src/catalogue.json</argument>
                                 <argument>${library.rust}/datatypes/src/catalogue.json</argument>
+                                <argument>${project.build.directory}/forms/rust/src/catalogue.json@${project.build.directory}/forms/template_forms</argument>
                             </arguments>
                         </configuration>
                     </execution>

@@ -1,0 +1,19 @@
+{
+    "var": {
+        "general": [{"@id": "t:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
+        "specific": [{"@id": "t:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
+        "other": [{"@id": "t:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
+        "spec": [{"@id": "r:spec/*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "relation"}],
+        "membership": [{"@id": "r:membership/*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "relation"}],
+        "since": [[{"@value": "*", "@type": "xsd:dateTime", "@documentation": "a value", "@input": "optional", "@sql.type": "timestamptz"}]],
+        "joined": [[{"@value": "*", "@type": "xsd:string", "@documentation": "a value", "@input": "optional", "@sql.type": "nullableTEXT"}]]
+    },
+    "context": {
+        "ag": "${PROV_API}/live/agent/",
+        "act": "${PROV_API}/live/activity/",
+        "t": "${PROV_API}/live/thing/",
+        "r": "${PROV_API}/live/relation/"
+    },
+    "template": "fm_qualifying",
+    "@documentation": "Specialisation, alternates and membership, plain and qualified, some on a condition."
+}

@@ -1,0 +1,19 @@
+document
+prefix vargen <http://openprovenance.org/vargen#>
+prefix tmpl <http://openprovenance.org/ns/tmpl#>
+prefix var <http://openprovenance.org/var#>
+prefix fm <https://openprovenance.org/ns/forms#>
+prefix provext <https://openprovenance.org/ns/provext#>
+bundle vargen:view
+entity(var:general, [prov:type = 'prov:Collection'])
+entity(var:specific)
+entity(var:other)
+specializationOf(var:specific, var:general)
+alternateOf(var:specific, var:other)
+hadMember(var:general, var:specific)
+provext:specializationOf(var:spec; var:other, var:general, [fm:since = 'var:since'])
+provext:specializationOf(var:other, var:general)
+provext:hadMember(var:membership; var:general, var:other, [fm:since = 'var:since', tmpl:if = 'var:joined'])
+provext:hadMember(var:general, var:specific, [tmpl:if = 'var:joined'])
+endBundle
+endDocument

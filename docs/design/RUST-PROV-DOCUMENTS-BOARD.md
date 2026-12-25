@@ -21,7 +21,7 @@ Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections
 | DR3 | The two serialisers, and Java's orders | DR2 | L | ✅ 2026-12-25 |
 | DR4 | Merging | DR1, DR3 | M | ✅ 2026-12-25 |
 | DR5 | The generated builder: one template, then the way is chosen | DR2, P6 | M | ✅ 2026-12-25 |
-| DR6 | The generated builders of every template | DR3, DR5 | L | ⬜ |
+| DR6 | The generated builders of every template | DR3, DR5 | L | ✅ 2026-12-25 |
 | DR7 | The service linked with the catalogue's crate: a record as a document | DR4, DR6 | L | ⬜ |
 | DR8 | The server: lists, one variable, live nodes | DR7, P8 | M | ⬜ |
 | DR9 | SVG, through Graphviz | DR4, DR7 | M | ⬜ |
@@ -130,6 +130,13 @@ Without the setting, the 1,604 files generated for the library are those of befo
 
 **Done when**: no file differs, and every statement written by the compiler is in at least one test; those it omits silently are named in the guide.
 
+**Built 2026-12-25.** The three templates of `catalogue-tests/forms` have the forms that the library lacks: every relation with identifier, attributes and time, the short forms, a condition, specialisation, alternate, membership (plain, qualified, one and several), influence; names given whole, escaped, or that Rust reserves;
+the name of an attribute given by a variable; two transient variables. `mvn -Prust test` compiles them (Rust and Java), and compares them with the library's 14. For the seeds 5, 6 and 7: 29,185 documents with the same bytes, 3,072 records refused by both. `from_bean` and `from_values` give the same document; a transient value is in no file.
+The whole profile `rust` passes (JDK 23).
+**Read back by Java**, once, as DR3 asked: all the PROV-JSONLD files are read. PROV-N files are read unless a name has characters that PROV-N wants escaped (a space, `=`, a negative number as identifier): Java writes them so too, and the bytes are the same. `@escape` in the bindings is what avoids it.
+**Found on the way**: Java's builder fails when the variable of a condition (`tmpl:if`) has no value (T79); Rust refuses the record, with a message. A plain `specializationOf` never reaches the builder: the compiler makes it a qualified one without identifier; `new_specialization_of` is thus tested by DR3 only.
+The compiler has no `xsd:long`, `xsd:float` or `xsd:decimal` variable for any language (T70), so these are not tested here. **Not applicable**: the archetype has no catalogue of its own in this repository. A variable named `self` gives a bean that Rust refuses, as before this work.
+
 ### DR7. The service linked with the catalogue's crate: a record as a document (§8)
 
 **What**: the trait `Documents`; `main` of `provstore-server` moved to a function `run`; the generated program (feature `server`), with the descriptor and the SQL of its crate; the zone in the log; `prov_api`; `GET /template/{template}/{id}.jsonld` and `.provn`.
@@ -183,6 +190,7 @@ more requests than the limit wait. A refused text (a control character): 500, an
 
 | Date | |
 |---|---|
+| 2026-12-25 | DR6 built: 17 templates, every form of statement, the same bytes; T79 filed for a condition without a value. |
 | 2026-12-25 | DR5 built: the builders are written by a dedicated writer over the same PAST; 14 templates give Java's bytes. Doubles read from JSON are now exact, in the store too. |
 | 2026-12-25 | DR4 built: merging. Sets of documents made to collide found two rules of Java that the prototype did not follow. |
 | 2026-12-25 | DR3 built: PROV-JSONLD and PROV-N, the same bytes as Java for 12,000 files; the comparison is part of the Maven profile `rust`. |

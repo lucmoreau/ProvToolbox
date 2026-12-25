@@ -1,0 +1,33 @@
+{
+    "var": {
+        "made": [{"@id": "t:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
+        "source": [{"@id": "t:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
+        "bare": [{"@id": "t:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "thing"}],
+        "making": [{"@id": "act:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "activity"}],
+        "resting": [{"@id": "act:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "activity"}],
+        "maker": [{"@id": "ag:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "agent"}],
+        "firm": [{"@id": "ag:*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "agent"}],
+        "usage": [{"@id": "r:usage/*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "relation"}],
+        "generation": [{"@id": "r:generation/*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "relation"}],
+        "derivation": [{"@id": "r:derivation/*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "relation"}],
+        "association": [{"@id": "r:association/*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "relation"}],
+        "attribution": [{"@id": "r:attribution/*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "relation"}],
+        "delegation": [{"@id": "r:delegation/*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "relation"}],
+        "influence": [{"@id": "r:influence/*", "@type": "xsd:int", "@documentation": "a name", "@input": "optional", "@sql.table": "relation"}],
+        "title": [[{"@value": "*", "@type": "xsd:string", "@documentation": "a value", "@input": "optional", "@sql.type": "nullableTEXT"}]],
+        "place": [[{"@value": "*", "@type": "xsd:string", "@documentation": "a value", "@input": "optional", "@sql.type": "nullableTEXT"}]],
+        "size": [[{"@value": "*", "@type": "xsd:int", "@documentation": "a value", "@input": "optional"}]],
+        "spoiled": [[{"@value": "*", "@type": "xsd:boolean", "@documentation": "a value", "@input": "optional"}]],
+        "begun": [[{"@value": "*", "@type": "xsd:dateTime", "@documentation": "a value", "@input": "optional", "@sql.type": "timestamptz"}]],
+        "ended": [[{"@value": "*", "@type": "xsd:dateTime", "@documentation": "a value", "@input": "optional", "@sql.type": "timestamptz"}]],
+        "at": [[{"@value": "*", "@type": "xsd:dateTime", "@documentation": "a value", "@input": "optional", "@sql.type": "timestamptz"}]]
+    },
+    "context": {
+        "ag": "${PROV_API}/live/agent/",
+        "act": "${PROV_API}/live/activity/",
+        "t": "${PROV_API}/live/thing/",
+        "r": "${PROV_API}/live/relation/"
+    },
+    "template": "fm_relating",
+    "@documentation": "Every relation, with an identifier, attributes and a time; and the short forms."
+}

@@ -5,12 +5,13 @@ use prov_model::{merge, Context, DocumentError, Documents};
 use serde_json::Value as Json;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-fn catalogues() -> [&'static dyn Documents; 4] {
+fn catalogues() -> [&'static dyn Documents; 5] {
     [
         &plead_catalogue::documents::CatalogueDocuments,
         &datatypes_catalogue::documents::CatalogueDocuments,
         &pg_catalogue::documents::CatalogueDocuments,
         &ptm_catalogue::documents::CatalogueDocuments,
+        &forms_catalogue::documents::CatalogueDocuments,
     ]
 }
 
@@ -51,4 +52,25 @@ fn a_record_gives_the_bytes_of_java() {
     }
     println!("{made} documents are the same, {refused} records are refused by both");
     assert!(made > 0);
+}
+
+#[test]
+fn a_bean_and_its_values_give_the_same_document() {
+    use datatypes_catalogue::org::openprovenance::prov::template::library::datatypes::client::common::{dt_measuring_bean::DtMeasuringBean, dt_measuring_document::DtMeasuringDocument};
+    let values = serde_json::json!({"isA": "dt_measuring", "measurement": 1, "sample": 2, "measuring": 3, "note": "a \"note\"", "quantity": 4, "reading": 1e7, "valid": false, "start": "2026-07-01T10:00:00Z"});
+    let bean: DtMeasuringBean = serde_json::from_value(values.clone()).unwrap();
+    let context = || context(&serde_json::json!({}), 7);
+    let from_bean = prov_model::provn::write(&DtMeasuringDocument::from_bean(&context(), &bean).unwrap()).unwrap();
+    assert_eq!(from_bean, prov_model::provn::write(&DtMeasuringDocument::from_values(&context(), values.as_object().unwrap()).unwrap()).unwrap());
+    assert!(from_bean.contains("1.0E7") && from_bean.contains("activity(act:3,2026-07-01T"), "{from_bean}");
+}
+
+#[test]
+fn a_transient_value_is_in_no_document() {
+    let values = serde_json::json!({"secret_agent": 1, "secret": "dropped", "secret_key": "logged only", "match": 5, "type": "seen"});
+    let variables = serde_json::json!({"game_ns": "http://game#", "pgo_ns": "http://pgo#", "prov_ns": prov_model::PROV_NS, "uuid_ns": "urn:uuid:"});
+    let document = forms_catalogue::documents::CatalogueDocuments.document("org.openprovenance.prov.template.forms.FmTyping", values.as_object().unwrap(), &context(&variables, 0)).unwrap();
+    for text in [prov_model::provn::write(&document).unwrap(), prov_model::jsonld::write(&document)] {
+        assert!(text.contains("seen") && !text.contains("dropped") && !text.contains("logged only") && !text.contains("secret_key"), "{text}");
+    }
 }

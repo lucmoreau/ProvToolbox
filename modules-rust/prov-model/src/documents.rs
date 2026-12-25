@@ -80,10 +80,10 @@ pub fn name(variable: &str, value: &Datum) -> Result<QualifiedName, DocumentErro
     }
 }
 
-/// Whether the variable on which a statement depends is true: as Java reads it, `true` in any case of letters. An absent value is
-/// false, where Java's builder fails.
-pub fn is_true(value: Option<&Datum>) -> bool {
-    value.is_some_and(|value| value.text().eq_ignore_ascii_case("true"))
+/// Whether the variable on which a statement depends is true: as Java reads it, `true` in any case of letters. Without a value the
+/// document is refused, as Java's builder does (T79).
+pub fn is_true(variable: &str, value: Option<&Datum>) -> Result<bool, DocumentError> {
+    value.map(|value| value.text().eq_ignore_ascii_case("true")).ok_or_else(|| DocumentError::Missing(variable.to_string()))
 }
 
 #[cfg(test)]
@@ -115,8 +115,8 @@ mod tests {
     #[test]
     fn a_condition_is_true_as_java_reads_it() {
         for (value, expected) in [(Datum::from(true), true), (Datum::from("TRUE"), true), (Datum::from("yes"), false), (Datum::from(1), false)] {
-            assert_eq!(is_true(Some(&value)), expected);
+            assert_eq!(is_true("x", Some(&value)), Ok(expected));
         }
-        assert!(!is_true(None));
+        assert_eq!(is_true("x", None), Err(DocumentError::Missing("x".into())));
     }
 }

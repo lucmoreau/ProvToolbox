@@ -3,6 +3,7 @@
     "rust_dir": "target/rust/pg/src",
     "rust_crate": "pg_catalogue",
     "rust_store_api": "../../../../../modules-rust/provstore-api",
+    "rust_prov_model": "../../../../../modules-rust/prov-model",
     "name": "template_library",
     "destination": "target/",
     "description": "Pokemon Go simulation",

@@ -11,6 +11,11 @@
     <name>PROV-STORE-RUST</name>
     <description>The provenance store in Rust: a cargo workspace, built and tested by cargo. This module is in the build only with the profile "rust" (mvn -Prust), which needs cargo.</description>
 
+    <properties>
+        <!-- the crates that the template compiler writes for the library -->
+        <library.rust>${project.basedir}/../modules-template/prov-template-library/target/rust</library.rust>
+    </properties>
+
     <dependencies>
         <!-- not used by cargo: it puts this module after the library, whose catalogue descriptors the Rust tests read -->
         <dependency>
@@ -35,6 +40,13 @@
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-n</artifactId>
+            <version>2.6.1-SNAPSHOT</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- what the generated Java builders call -->
+            <groupId>org.openprovenance.prov</groupId>
+            <artifactId>prov-template</artifactId>
             <version>2.6.1-SNAPSHOT</version>
             <scope>test</scope>
         </dependency>
@@ -110,7 +122,30 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <!-- the store with the crates generated for the library's catalogues: typed beans -->
+                        <!-- random records, new ones each time, and the documents that the generated Java builders make of them -->
+                        <id>java-builders</id>
+                        <phase>test</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <skip>${skipTests}</skip>
+                            <executable>java</executable>
+                            <classpathScope>test</classpathScope>
+                            <arguments>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>${project.basedir}/catalogue-tests/java/Builders.java</argument>
+                                <argument>${project.build.directory}/builders.json</argument>
+                                <argument>50</argument>
+                                <argument>random</argument>
+                                <argument>${library.rust}/plead/src/catalogue.json</argument>
+                                <argument>${library.rust}/pg/src/catalogue.json</argument>
+                                <argument>${library.rust}/ptm/src/catalogue.json</argument>
+                                <argument>${library.rust}/datatypes/src/catalogue.json</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <!-- the crates generated for the library's catalogues: with the store, typed beans; and the documents of their builders, the same bytes as Java's -->
                         <id>cargo-test-catalogues</id>
                         <phase>test</phase>
                         <goals><goal>exec</goal></goals>
@@ -118,6 +153,9 @@
                             <skip>${skipTests}</skip>
                             <executable>cargo</executable>
                             <workingDirectory>${project.basedir}/catalogue-tests</workingDirectory>
+                            <environmentVariables>
+                                <CATALOGUE_DOCUMENTS>${project.build.directory}/builders.json</CATALOGUE_DOCUMENTS>
+                            </environmentVariables>
                             <arguments>
                                 <argument>test</argument>
                                 <argument>--locked</argument>

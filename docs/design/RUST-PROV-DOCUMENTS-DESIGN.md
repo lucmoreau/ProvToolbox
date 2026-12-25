@@ -351,7 +351,7 @@ from a builder (they are covered as documents only); long documents and speed.
 | **P3** | How does the server reach the builders? | **Ruled (2026-12-25)**: the builders are compiled as part of the crates that the template compiler generates, and linked with the service, which is updated and built again accordingly (§8.2). | |
 | **P4** | The attributes that Java loses (T78)? | **Correct Java first**; Rust follows. | Reproduce the loss in Rust. |
 | **P5** | Times? | **Ruled (2026-12-25)**: the time zone of the machine (§3.5). | |
-| **P6** | How is the builder generated? | **From the same PAST**, with a dedicated writer as the way back (§4.2). | The dedicated writer at once. |
+| **P6** | How is the builder generated? | **From the same PAST**, with a dedicated writer as the way back (§4.2). *Settled at DR5: the dedicated writer.* | The dedicated writer at once. |
 | **P7** | SVG? | **Ruled (2026-12-25)**: the Rust service may count on Graphviz's `dot`, as Java's does (§5.3). | |
 | **P8** | `GET /live/{relation}/{id}`? | **Include it**: the identifiers in the documents are its addresses. | Leave it out, as today. |
 | **P9** | The statements that the Java builder omits silently (§4.4)? | **Leave them**, the same in both. | Add them to Java, then to Rust: a ticket of its own. |

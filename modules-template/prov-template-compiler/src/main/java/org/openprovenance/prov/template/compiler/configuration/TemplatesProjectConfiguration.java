@@ -41,6 +41,11 @@ public class TemplatesProjectConfiguration {
      * implement the store's trait.
      */
     public String rust_store_api;
+    /**
+     * DR5: where cargo finds the crate {@code prov-model}, for the crate named by {@code rust_crate}: a path (relative to that crate's
+     * root, or absolute) or a version requirement. With it, the crate has a builder of documents for each template, beside its bean.
+     */
+    public String rust_prov_model;
 
     public boolean integrator;
     public boolean jsweet;

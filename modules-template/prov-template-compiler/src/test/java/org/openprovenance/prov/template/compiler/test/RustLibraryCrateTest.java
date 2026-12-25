@@ -49,6 +49,21 @@ public class RustLibraryCrateTest extends TestCase {
         assertTrue(cargo.contains("version = \"0.0.0\""));
     }
 
+    /** DR5: the crate depends on prov-model when the catalogue says where it is, and is otherwise the same */
+    public void testTheCrateOfAProvModel() throws Exception {
+        Path src = tree("model", "src");
+        RustProjectGenerator.writeLibraryCrate(src.toString(), "c", "1.0.0", "../store-api");
+        String without = Files.readString(src.getParent().resolve("Cargo.toml"));
+        assertFalse(without, without.contains("prov-model"));
+        RustProjectGenerator.writeLibraryCrate(src.toString(), "c", "1.0.0", "../store-api", "../prov-model");
+        String path = Files.readString(src.getParent().resolve("Cargo.toml"));
+        assertEquals(without, path.replace("prov-model = { path = \"../prov-model\" }\n", ""));
+        assertFalse(without.equals(path));
+        RustProjectGenerator.writeLibraryCrate(src.toString(), "c", "1.0.0", null, "0.1");
+        String version = Files.readString(src.getParent().resolve("Cargo.toml"));
+        assertTrue(version, version.contains("prov-model = { version = \"0.1\" }\n"));
+    }
+
     public void testADirectoryNotNamedSrcIsTheCratesRoot() throws Exception {
         Path src = tree("flat", null);
         RustProjectGenerator.writeLibraryCrate(src.toString(), "flat_catalogue", "0.1");

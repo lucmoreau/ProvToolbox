@@ -5253,7 +5253,7 @@ public class Rust implements Emitter<StringBuilder> {
         return METHOD_REGISTRY.rustName(typeName);
     }
 
-    Map<String, String> methodNameConversion = new HashMap<>() {{
+    static final Map<String, String> methodNameConversion = new HashMap<>() {{
         put("add", "push");
         put("size", "len");
         put("isEmpty", "is_empty");
@@ -5265,7 +5265,22 @@ public class Rust implements Emitter<StringBuilder> {
         put("getAndDecrement", "fetch_sub");
     }};
 
-    private String sanitizeName(String name) {
+    /** DR5: the name in Rust of the field of a bean that holds a variable. */
+    public static String fieldName(String variable) {
+        return sanitizeName(toSnakeCase(variable));
+    }
+
+    /** DR5: the name of the file, without its extension, and of the module, of a generated class. */
+    public static String moduleName(String className) {
+        return toSnakeCase(className);
+    }
+
+    /** DR5: the name in Rust of a generated class. */
+    public static String typeName(String className) {
+        return toPascalCase(className);
+    }
+
+    private static String sanitizeName(String name) {
         if (name == null) return "unknown";
         // Registry-driven method name translation (replaces methodNameConversion, Phase 3).
         RustMethodSpec spec = METHOD_REGISTRY.resolveMethodGlobal(name);
@@ -5288,7 +5303,7 @@ public class Rust implements Emitter<StringBuilder> {
         return name;
     }
 
-    private boolean isRustKeyword(String name) {
+    static boolean isRustKeyword(String name) {
         return List.of("as", "break", "const", "continue", "crate", "else", "enum", "extern",
                         "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod",
                         "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct",

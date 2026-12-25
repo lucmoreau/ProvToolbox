@@ -69,7 +69,8 @@ public class CompilerExpansionBuilder {
     private final CompilerCommon compilerCommon;
     private final CompilerTypeManagement compilerTypeManagement;
     private final PastFactory pastFactory;
-
+    /** DR5: the builders of documents written in Rust for the catalogue being compiled, by the full names of their templates. */
+    public final SortedMap<String, String> rustDocuments = new TreeMap<>();
 
 
     public CompilerExpansionBuilder(boolean withMain, CompilerCommon compilerCommon, org.openprovenance.prov.model.ProvFactory pFactory, boolean debugComment, CompilerTypeManagement compilerTypeManagement) {
@@ -118,12 +119,14 @@ public class CompilerExpansionBuilder {
         pastClass.METHOD(compilerCommon.generateNameAccessor(templateName));
         pastClass.METHOD(compilerCommon.generateFullyQualifiedNameAccessor(templateFullyQualifiedName));
         Hashtable<QualifiedName, String> vmap = generateQualifiedNames(doc, pastClass);
-        pastClass.METHOD(generateTemplateGenerator(allVars, allAtts, doc, vmap, bindingsSchema, true));
+        Method generator = generateTemplateGenerator(allVars, allAtts, doc, vmap, bindingsSchema, true);
+        pastClass.METHOD(generator);
 
         pastClass.CONSTRUCTOR(generateConstructor2(vmap));
         pastClass.METHOD(commonAccessorGenerato(templateName, locations.getBeansPackage(templateFullyQualifiedName, BeanDirection.COMMON)));
         if (withMain) pastClass.METHOD(generateMain(allVars, allAtts, name, packge, bindingsSchema));
-        pastClass.METHOD(generateFactoryMethod(allVars, allAtts, name, bindingsSchema));
+        Method factoryMethod = generateFactoryMethod(allVars, allAtts, name, bindingsSchema);
+        pastClass.METHOD(factoryMethod);
         pastClass.METHOD(generateFactoryMethodWithContinuation(allVars, allAtts, name, templateName, packge, bindingsSchema));
         pastClass.METHOD(generateFactoryMethodWithArray(allVars, allAtts, name, bindingsSchema, foundSpecialTypes));
         pastClass.METHOD(generateFactoryMethodWithArrayAndContinuation(name, templateName, packge, bindingsSchema));
@@ -140,7 +143,12 @@ public class CompilerExpansionBuilder {
         Supplier<Boolean> pythonGenerator = () -> true;
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, packge, configs, directory, stackTraceElement, compilerUtil);
 
-        return new SpecificationFile(javaGenerator, pythonGenerator);
+        // DR5: the builder in Rust, from the same statements; for a catalogue that names the crate of the PROV model
+        if (locations.rust_dir == null || configs.rust_crate == null || configs.rust_prov_model == null) return new SpecificationFile(javaGenerator, pythonGenerator);
+        String beanPackage = locations.getBeansPackage(templateFullyQualifiedName, BeanDirection.COMMON), beanClass = compilerUtil.commonNameClass(templateName);
+        RustDocumentWriter rust = new RustDocumentWriter(templateName, beanPackage, beanClass, vmap, factoryMethod, generator);
+        rustDocuments.put(templateFullyQualifiedName, RustDocumentWriter.rustPath(beanPackage, beanClass));
+        return new SpecificationFile(javaGenerator, pythonGenerator, SpecificationFile.emptyGenerator, () -> rust.write(locations.rust_dir));
     }
 
 

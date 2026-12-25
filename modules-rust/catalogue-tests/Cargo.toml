@@ -15,6 +15,9 @@ publish = false
 provstore = { path = "../provstore" }
 provstore-api = { path = "../provstore-api" }
 plead_catalogue = { path = "../../modules-template/prov-template-library/target/rust/plead", features = ["store"] }
+prov-model = { path = "../prov-model" }
+pg_catalogue = { path = "../../modules-template/prov-template-library/target/rust/pg", features = ["store"] }
+ptm_catalogue = { path = "../../modules-template/prov-template-library/target/rust/ptm", features = ["store"] }
 datatypes_catalogue = { path = "../../modules-template/prov-template-library/target/rust/datatypes", features = ["store"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

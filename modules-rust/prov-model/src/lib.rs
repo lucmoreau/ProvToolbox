@@ -17,6 +17,7 @@
 //! Design: `docs/design/RUST-PROV-DOCUMENTS-DESIGN.md`.
 
 mod context;
+pub mod documents;
 mod error;
 mod factory;
 pub mod java;
@@ -30,6 +31,7 @@ pub mod provn;
 pub mod time;
 
 pub use context::Context;
+pub use documents::{DocumentError, Documents};
 pub use error::ModelError;
 pub use factory::{Datum, Factory};
 pub use merge::merge;

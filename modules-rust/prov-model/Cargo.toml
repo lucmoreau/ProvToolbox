@@ -10,6 +10,6 @@ publish.workspace = true
 [dependencies]
 # the time zone of the machine (localtime_r) and random identifiers (getentropy)
 libc = "0.2"
-
-[dev-dependencies]
+# the values of a record, as a store reads them
+serde = { workspace = true }
 serde_json = { workspace = true }

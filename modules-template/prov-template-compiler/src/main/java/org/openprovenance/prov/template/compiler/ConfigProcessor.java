@@ -16,6 +16,7 @@ import org.openprovenance.prov.template.compiler.common.Constants;
 import org.openprovenance.prov.template.compiler.configuration.*;
 import org.openprovenance.prov.template.compiler.expansion.CompilerBuilderInterface;
 import org.openprovenance.prov.template.compiler.expansion.CompilerExpansionBuilder;
+import org.openprovenance.prov.template.compiler.expansion.RustDocumentWriter;
 import org.openprovenance.prov.template.compiler.expansion.CompilerTypeManagement;
 import org.openprovenance.prov.template.compiler.expansion.CompilerTypedRecord;
 import org.openprovenance.prov.template.compiler.integration.CompilerIntegrator;
@@ -179,6 +180,7 @@ public class ConfigProcessor implements Constants {
             // RS3: the descriptor of this catalogue, collected as its templates are generated
             catalogueDescriptor = new CatalogueDescriptor(compilerUtil, (key, schema) -> compilerQueryInvoker.sqlConversionFor(key, schema, schema.getTemplate()));
             compilerCommon.catalogueDescriptor = catalogueDescriptor;
+            compilerExpansionBuilder.rustDocuments.clear();
 
             // Output directories from the catalogue are relative to the project being
             // generated, not to the current working directory: in a multi-module reactor
@@ -312,6 +314,8 @@ public class ConfigProcessor implements Constants {
                 catalogueDescriptor.write(configs, cli_src_dir +"/../resources");
                 if (configs.rust_dir!=null) catalogueDescriptor.writeRust(configs, locations, configs.rust_dir, java.nio.file.Path.of(cli_src_dir + "/../resources", configs.sqlFile));
             }
+            // DR5: the documents of any template of the catalogue, in Rust
+            if (!compilerExpansionBuilder.rustDocuments.isEmpty()) RustDocumentWriter.writeCatalogue(configs.rust_dir, compilerExpansionBuilder.rustDocuments);
             generateDocumentationEnd(configs, cli_src_dir);
             generateTurtleEnd(configs, cli_src_dir);
             generatePrivacyRegister(cli_webjar_dir);
@@ -879,7 +883,7 @@ public class ConfigProcessor implements Constants {
         }
 
         if (configs.rust_crate != null) {   // RS2: a library crate of this catalogue, where rust_dir says; cargo is not run
-            org.openprovenance.prov.template.compiler.past.emitter.RustProjectGenerator.writeLibraryCrate(configs.rust_dir, configs.rust_crate, configs.version, configs.rust_store_api);
+            org.openprovenance.prov.template.compiler.past.emitter.RustProjectGenerator.writeLibraryCrate(configs.rust_dir, configs.rust_crate, configs.version, configs.rust_store_api, configs.rust_prov_model);
         } else {
             compileRustProject(configs.rust_dir, configs.name,configs.version);
         }

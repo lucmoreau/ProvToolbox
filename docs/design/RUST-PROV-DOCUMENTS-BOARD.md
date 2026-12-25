@@ -20,7 +20,7 @@ Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections
 | DR2 | The crate, the model and the factory | P1, P2 | M | ✅ 2026-12-25 |
 | DR3 | The two serialisers, and Java's orders | DR2 | L | ✅ 2026-12-25 |
 | DR4 | Merging | DR1, DR3 | M | ✅ 2026-12-25 |
-| DR5 | The generated builder: one template, then the way is chosen | DR2, P6 | M | ⬜ |
+| DR5 | The generated builder: one template, then the way is chosen | DR2, P6 | M | ✅ 2026-12-25 |
 | DR6 | The generated builders of every template | DR3, DR5 | L | ⬜ |
 | DR7 | The service linked with the catalogue's crate: a record as a document | DR4, DR6 | L | ⬜ |
 | DR8 | The server: lists, one variable, live nodes | DR7, P8 | M | ⬜ |
@@ -55,7 +55,7 @@ No expected file changed. Pass: `prov-model` (627 tests), `prov-n`, `prov-jsonld
 
 ### DR2. The crate, the model and the factory (§3)
 
-**What**: `modules-rust/prov-model`, in the cargo workspace, with `libc` as its only dependency: qualified names, values, attributes, statements, bundles, documents, namespaces; the 22 methods of the factory;
+**What**: `modules-rust/prov-model`, in the cargo workspace, with `libc` as its only dependency (`serde` and `serde_json` since DR5): qualified names, values, attributes, statements, bundles, documents, namespaces; the 22 methods of the factory;
 the types of values (`getXsdType`); numbers in Java's notation; times (reading Java's accepted forms, writing milliseconds, in the zone of the machine); the context (source of identifiers, variables); typed errors.
 
 **Touches**: `modules-rust/Cargo.toml`, the new crate.
@@ -109,6 +109,15 @@ The sets that name few things found two rules that the prototype had missed: a m
 **Tests**: the crate compiles without a warning; a catalogue without the setting gives the crate of today, byte for byte. Four records of `plead_transforming` give the same bytes as Java. What is generated today is unchanged.
 
 **Done when**: that is so, and this board says which way is kept: **the emitter**, if its changes are switched on by annotations of the Rust class alone; **the dedicated writer** otherwise. The changes needed are listed here either way.
+
+**Built 2026-12-25.** **The way kept is the dedicated writer** (`compiler/expansion/RustDocumentWriter.java`), over the same PAST statements: the trial of the general emitter (design, §4.2) asked for more than annotations could switch on:
+absent values, ownership of the attributes, names of the template, errors, and a bundle that Java adds to its document before filling it. `Rust.java` keeps its output; four of its naming functions are now shared. A form of statement that the writer does not know stops the compilation.
+New setting `rust_prov_model`, beside `rust_store_api`: where cargo finds `prov-model`. With it, the crate has `<Template>Document` beside each bean (`make`, `from_bean`, `from_values`), and `documents::CatalogueDocuments`; the four catalogues of the library have it. The trait `Documents` and its errors are in `prov-model`, which now depends on `serde` and `serde_json` too.
+Since the writer does every template, the comparison was made for the library's 14 at once, and not for four records: `catalogue-tests/java/Builders.java` writes random records (full, empty, special characters, bad times, unknown prefixes) and Java's documents, alone and merged; Rust gives the same bytes for 24,732 documents of three seeds
+(UTC, London, New York; JDK 21 and 25), and refuses the same 2,323 records. It is in the Maven profile `rust`, with new records each time.
+Without the setting, the 1,604 files generated for the library are those of before, apart from times of generation and line numbers in comments; with it, only the new files, `Cargo.toml` and the `mod.rs` that lists them differ. The crates compile without a warning. Pass: `prov-model`, `prov-template-compiler` (334 tests), `prov-template-library`.
+**Found on the way**: `serde_json` reads some doubles from JSON with another last digit, unless it is told to be exact. The store read recorded beans so; it is now exact, in the whole workspace.
+**Not tested**: `from_bean`; the profile `rust` as a whole, which DR6 runs.
 
 ### DR6. The generated builders of every template (§4)
 
@@ -174,6 +183,7 @@ more requests than the limit wait. A refused text (a control character): 500, an
 
 | Date | |
 |---|---|
+| 2026-12-25 | DR5 built: the builders are written by a dedicated writer over the same PAST; 14 templates give Java's bytes. Doubles read from JSON are now exact, in the store too. |
 | 2026-12-25 | DR4 built: merging. Sets of documents made to collide found two rules of Java that the prototype did not follow. |
 | 2026-12-25 | DR3 built: PROV-JSONLD and PROV-N, the same bytes as Java for 12,000 files; the comparison is part of the Maven profile `rust`. |
 | 2026-12-25 | DR2 built: the crate `prov-model`, with the model, the factory, numbers and times. Times before 1900, and before 1582, are now Java's too. |

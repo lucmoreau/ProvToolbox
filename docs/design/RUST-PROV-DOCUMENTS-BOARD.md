@@ -1,6 +1,6 @@
 # PROV documents in Rust: implementation board
 
-Status: **proposed 2026-12-25; nothing is started.** P3, P5 and P7 are ruled (2026-12-25). It starts when Luc has ruled on the design's P1, P4 and P6.
+Status: **proposed 2026-12-25; nothing is started.** P2, P3, P5 and P7 are ruled (2026-12-25). It starts when Luc has ruled on the design's P1, P4 and P6.
 Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections are cited as §, questions as P).
 
 ## Rules
@@ -44,7 +44,7 @@ After DR3 a document made by hand in Rust can be written. After DR6 a record of 
 
 **What**: `ProvFactory.newStatement` copies labels, types, locations, roles, values and other attributes, for every kind of statement.
 
-**Touches**: `prov-model`: `getAllAttributes` (the second `HasRole`), and the copying constructors that leave out labels.
+**Touches**: the Java module `prov-model`: `getAllAttributes` (the second `HasRole`), and the copying constructors that leave out labels.
 
 **Tests**: one test over every kind of statement and attribute: the copy equals the original. It fails today. Expected files of `modules-core` that change are listed here, with the reason.
 
@@ -54,7 +54,7 @@ After DR3 a document made by hand in Rust can be written. After DR6 a record of 
 
 ### DR2. The crate, the model and the factory (§3)
 
-**What**: `modules-rust/prov-documents`, in the cargo workspace, with `libc` as its only dependency: qualified names, values, attributes, statements, bundles, documents, namespaces; the 22 methods of the factory;
+**What**: `modules-rust/prov-model`, in the cargo workspace, with `libc` as its only dependency: qualified names, values, attributes, statements, bundles, documents, namespaces; the 22 methods of the factory;
 the types of values (`getXsdType`); numbers in Java's notation; times (reading Java's accepted forms, writing milliseconds, in the zone of the machine); the context (source of identifiers, variables); typed errors.
 
 **Touches**: `modules-rust/Cargo.toml`, the new crate.
@@ -68,7 +68,7 @@ ones, against a reference file by Java; in UTC, London, New York, Kolkata, Lord 
 
 **What**: the `jsonld` and `provn` modules; the emulation of `HashMap`, `HashSet` and `Hashtable`; `updateNamespaces`. The Java program that makes random documents, and writes them in the neutral form and in both formats.
 
-**Touches**: the crate; `modules-rust/prov-documents/java`; the Maven profile `rust`, to compile and run that program.
+**Touches**: the crate; `modules-rust/prov-model/java`; the Maven profile `rust`, to compile and run that program.
 
 **Tests**: every kind of statement of §3.1, alone, then random documents with bundles, languages, special characters and prefix clashes: the same bytes, for at least 3,000 sets with a printed seed. Reference files
 in the repository, read by `cargo test` without Java. A sample of Rust's files read back by the Java readers.
@@ -87,7 +87,7 @@ in the repository, read by `cargo test` without Java. A sample of Rust's files r
 
 ### DR5. The generated builder: one template, then the way is chosen (§4.2, P6)
 
-**What**: the smaller PAST class for Rust, for `plead_transforming`, through the present emitter, in the generated crate; the setting that names where `prov-documents` is.
+**What**: the smaller PAST class for Rust, for `plead_transforming`, through the present emitter, in the generated crate; the setting that names where `prov-model` is.
 
 **Touches**: `CompilerExpansionBuilder` (a second `SpecificationFile`, for Rust), `RustProjectGenerator`, and `Rust.java` only for what an annotation switches on.
 
@@ -128,9 +128,9 @@ in the repository, read by `cargo test` without Java. A sample of Rust's files r
 
 ### DR9. SVG, through Graphviz (§5.3)
 
-**What**: the module `dot` of `prov-documents`: Java's plain layout, attribute boxes, clusters, and the `dot:*` attributes; in the server, running `dot`: standard input, a limit of time and of number, the settings, the look for the program at the start; `.svg` on every endpoint of DR7 and DR8.
+**What**: the module `dot` of `prov-model`: Java's plain layout, attribute boxes, clusters, and the `dot:*` attributes; in the server, running `dot`: standard input, a limit of time and of number, the settings, the look for the program at the start; `.svg` on every endpoint of DR7 and DR8.
 
-**Touches**: `prov-documents`, `provstore-server`, the Java program of DR3 (it writes `.dot` too).
+**Touches**: `prov-model`, `provstore-server`, the Java program of DR3 (it writes `.dot` too).
 
 **Tests**: the random sets of DR3 and DR4, with `dot:*` attributes added: the same bytes as Java's text. An SVG from the server is that of `dot` on that text. Without the program: 501 for SVG alone, the rest unchanged. A program that never ends is stopped, and answered 504;
 more requests than the limit wait. A refused text (a control character): 500, and no value in the log. A client that leaves: no `dot` stays. Values with quotes, `<`, `&` and line breaks. The time of a composite of 5,000 elements.
@@ -159,5 +159,5 @@ more requests than the limit wait. A refused text (a control character): 500, an
 
 | Date | |
 |---|---|
-| 2026-12-25, later | Luc ruled P3 (builders compiled in the generated crates and linked with the service), P5 (the time zone of the machine) and P7 (SVG with Graphviz). DR9 added, the later stages renumbered. The prototype gives Java's Graphviz text, and Java's times in the machine's zone (§3.5). |
+| 2026-12-25, later | Luc ruled P2 (one new crate, `prov-model`), P3 (builders compiled in the generated crates and linked with the service), P5 (the time zone of the machine) and P7 (SVG with Graphviz). DR9 added, the later stages renumbered. The prototype gives Java's Graphviz text, and Java's times in the machine's zone (§3.5). |
 | 2026-12-25 | Design and board proposed. A throwaway prototype gives Java's bytes for documents, merges and the 15 builders of the library (§11 of the design). T78 filed. |

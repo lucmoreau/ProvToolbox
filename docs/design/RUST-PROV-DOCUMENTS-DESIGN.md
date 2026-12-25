@@ -1,6 +1,6 @@
 # PROV documents in Rust: design
 
-Status: **proposed 2026-12-25; P3, P5 and P7 ruled by Luc on 2026-12-25 and worked in; the others of §12 await a ruling**. Nothing is built. A throwaway prototype was run against Java (§11).
+Status: **proposed 2026-12-25; P2, P3, P5 and P7 ruled by Luc on 2026-12-25 and worked in; the others of §12 await a ruling**. Nothing is built. A throwaway prototype was run against Java (§11).
 The design is written as ruled, and elsewhere as if every recommendation were accepted.
 Companion: [RUST-PROV-DOCUMENTS-BOARD.md](RUST-PROV-DOCUMENTS-BOARD.md), the stages and their tests.
 It takes up question Q8 of [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md), "a separate design if wanted".
@@ -40,7 +40,7 @@ The result is **compatible with Java**: the same record gives the same document,
         └──────► Rust builder        (NEW, part of the catalogue's crate: §4)
                      │ calls
                      ▼
-        ┌─────────────────────────── modules-rust/prov-documents (NEW) ──────────────────────────┐
+        ┌─────────────────────────── modules-rust/prov-model (NEW) ──────────────────────────┐
         │ model, factory, namespace (§3)   merge (§3.4)   jsonld (§5.1)   provn (§5.2)   dot (§5.3) │
         └────────────────────────────────────────────────────────────────────────────────────────┘
                      ▲
@@ -50,7 +50,7 @@ The result is **compatible with Java**: the same record gives the same document,
 
 | | Decision | Section |
 |---|---|---|
-| E1 | One new crate, `prov-documents`, independent of the store. It holds only what builders and serialisers use. | §3 |
+| E1 | One new crate, `prov-model`, independent of the store. It holds only what builders and serialisers use. | §3 |
 | E2 | The builder is **generated code**, from the same PAST statements as the Java one. The compiler's logic for templates is not written twice. | §4 |
 | E3 | Jackson is **not ported**. Each serialiser is a short hand-written writer of one fixed layout. | §5 |
 | E4 | Compatible means **the same bytes** as Java, tested so. This includes Java's order of hashed collections, which is emulated. | §6 |
@@ -122,7 +122,7 @@ which are therefore the same from one call to the next.
 
 ### 4.1 What is generated
 
-For `plead_transforming`, in the catalogue's crate, beside its beans (P3, ruled: an ordinary part of the crate, not an option of cargo). The configuration of the catalogue names where `prov-documents` is,
+For `plead_transforming`, in the catalogue's crate, beside its beans (P3, ruled: an ordinary part of the crate, not an option of cargo). The configuration of the catalogue names where `prov-model` is,
 as `rust_store_api` does for the store; a catalogue that does not name it gets the crate of today.
 
 ```rust
@@ -204,7 +204,7 @@ Java makes an SVG in two steps: `prov-dot` writes the document in Graphviz's not
 ported to a module `dot`; the "qualified" layouts are not. The attributes by which a document asks for a colour or a style (`dot:fillcolor`, …) are ported too. The prototype wrote the same bytes as Java for 1,030 documents, without those attributes.
 The text being the same, so is the SVG, **for the same version of Graphviz and the same fonts**.
 
-**The program.** `dot` is run by the server, not by `prov-documents`, which only writes text. The text goes to its standard input (no temporary file: the output was the same); its messages are read and logged without the values of the record.
+**The program.** `dot` is run by the server, not by `prov-model`, which only writes text. The text goes to its standard input (no temporary file: the output was the same); its messages are read and logged without the values of the record.
 Limits that Java does not have: a time (30 s by default; then the program is stopped, and the answer is 504), and a number at once (as many as processors), so that a few large documents cannot stop the service.
 Its path is a setting, `dot`, by default the one found in `PATH`; the server looks for it when it starts and says so in the log. Without it, SVG alone is answered 501.
 
@@ -297,11 +297,11 @@ It is larger; its size is measured in DR11.
 
 | | |
 |---|---|
-| `modules-rust/prov-documents` | new crate: model, merge, `jsonld`, `provn`, `dot`, Java's orders |
+| `modules-rust/prov-model` | new crate: model, merge, `jsonld`, `provn`, `dot`, Java's orders |
 | `compiler/expansion/` | the Rust class, beside the Java one |
 | the generated catalogue crate | the builders, always; the feature `server`, which adds the program |
 | `modules-rust/provstore-server` | the endpoints, the trait, running `dot`, `main` moved to a function; the image, with Graphviz, fonts and `tzdata` |
-| `modules-rust/prov-documents/java` | the Java program that writes the reference files; built only for these tests |
+| `modules-rust/prov-model/java` | the Java program that writes the reference files; built only for these tests |
 
 ## 10. How it is tested
 
@@ -317,7 +317,7 @@ It is larger; its size is measured in DR11.
 
 ## 11. What was tried, and what was not
 
-A throwaway prototype, not in the repository. Java's files were written by the current classes of `prov-model`, `prov-jsonld`, `prov-n` and `prov-dot`.
+A throwaway prototype, not in the repository. Java's files were written by the current classes of the Java modules `prov-model`, `prov-jsonld`, `prov-n` and `prov-dot`.
 
 | Tried | Result |
 |---|---|
@@ -347,7 +347,7 @@ from a builder (they are covered as documents only); long documents and speed.
 | | Question | Recommendation | Otherwise |
 |---|---|---|---|
 | **P1** | What does compatible mean? | **The same bytes** as Java (§6, A). | The same statements, in any order; or make Java sort. |
-| **P2** | The shape of the Rust model? | **One crate**, `prov-documents`, one implementation, only what the builders call. | Three crates as in Java (model, JSON-LD, PROV-N), or a `ProvFactory` trait: more structure, no user for it yet. |
+| **P2** | The shape of the Rust model? | **Ruled (2026-12-25)**: one new crate, named `prov-model`. It holds the serialisers too, which Java has in modules of their own. | |
 | **P3** | How does the server reach the builders? | **Ruled (2026-12-25)**: the builders are compiled as part of the crates that the template compiler generates, and linked with the service, which is updated and built again accordingly (§8.2). | |
 | **P4** | The attributes that Java loses (T78)? | **Correct Java first**; Rust follows. | Reproduce the loss in Rust. |
 | **P5** | Times? | **Ruled (2026-12-25)**: the time zone of the machine (§3.5). | |

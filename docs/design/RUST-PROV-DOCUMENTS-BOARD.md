@@ -1,6 +1,6 @@
 # PROV documents in Rust: implementation board
 
-Status: **proposed 2026-12-25; nothing is started.** It starts when Luc has ruled on the design's P1, P4 and P6.
+Status: **proposed 2026-12-25; nothing is started.** P3, P5 and P7 are ruled (2026-12-25). It starts when Luc has ruled on the design's P1, P4 and P6.
 Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections are cited as §, questions as P).
 
 ## Rules
@@ -9,7 +9,7 @@ Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections
 - **A stage is complete** when its "Done when" is met, its tests pass, the ordinary Maven build passes for the modules it touches, and this board says so, with what was not verified.
 - **Nothing generated today changes**: the Java, Python, JavaScript and Rust written for the template library are compared before and after each change of the compiler. New files are the only difference.
 - **Java does not change behaviour**, except for DR1.
-- **The reference is Java**, run by the tests in UTC, on the JDK of the build. A difference is corrected in Rust, or ruled by Luc; a test is never loosened to pass.
+- **The reference is Java**, run by the tests in the same time zone as Rust (UTC, then London), on the JDK of the build. A difference is corrected in Rust, or ruled by Luc; a test is never loosened to pass.
 - **A question met on the way** is added to §12 of the design with a recommendation, and noted here. If it does not block, the work goes on with the recommendation.
 
 ## Stages
@@ -22,20 +22,21 @@ Design: [RUST-PROV-DOCUMENTS-DESIGN.md](RUST-PROV-DOCUMENTS-DESIGN.md) (sections
 | DR4 | Merging | DR1, DR3 | M | ⬜ |
 | DR5 | The generated builder: one template, then the way is chosen | DR2, P6 | M | ⬜ |
 | DR6 | The generated builders of every template | DR3, DR5 | L | ⬜ |
-| DR7 | The server: a record as a document | DR4, DR6, P3 | M | ⬜ |
+| DR7 | The service linked with the catalogue's crate: a record as a document | DR4, DR6 | L | ⬜ |
 | DR8 | The server: lists, one variable, live nodes | DR7, P8 | M | ⬜ |
-| DR9 | Comparison with the Java service over HTTP | DR7, DR8 | M | ⬜ |
-| DR10 | Documentation, packaging, final check | all | S | ⬜ |
+| DR9 | SVG, through Graphviz | DR4, DR7 | M | ⬜ |
+| DR10 | Comparison with the Java service over HTTP | DR8, DR9 | M | ⬜ |
+| DR11 | Documentation, packaging, final check | all | S | ⬜ |
 
 Sizes compare the stages with each other (S, M, L); they are not durations.
 
 ```
 DR1 ───────────────┐
-DR2 ──► DR3 ──► DR4 ──► DR7 ──► DR8 ──► DR9 ──► DR10
-  └───► DR5 ──► DR6 ────┘
+DR2 ──► DR3 ──► DR4 ──► DR7 ──► DR8 ──► DR10 ──► DR11
+  └───► DR5 ──► DR6 ────┘ └───► DR9 ────┘
 ```
 
-After DR3 a document made by hand in Rust can be written. After DR6 a record of any compiled template can, as a library: the first aim. After DR8 the store answers all that the Java service does with documents, except SVG.
+After DR3 a document made by hand in Rust can be written. After DR6 a record of any compiled template can, as a library: the first aim. After DR9 the store answers all that the Java service does with the documents of records.
 
 ---
 
@@ -53,15 +54,15 @@ After DR3 a document made by hand in Rust can be written. After DR6 a record of 
 
 ### DR2. The crate, the model and the factory (§3)
 
-**What**: `modules-rust/prov-documents`, in the cargo workspace, without dependency: qualified names, values, attributes, statements, bundles, documents, namespaces; the 22 methods of the factory;
-the types of values (`getXsdType`); numbers in Java's notation; times (reading Java's accepted forms, writing UTC and milliseconds); the context (source of identifiers, variables); typed errors.
+**What**: `modules-rust/prov-documents`, in the cargo workspace, with `libc` as its only dependency: qualified names, values, attributes, statements, bundles, documents, namespaces; the 22 methods of the factory;
+the types of values (`getXsdType`); numbers in Java's notation; times (reading Java's accepted forms, writing milliseconds, in the zone of the machine); the context (source of identifiers, variables); typed errors.
 
 **Touches**: `modules-rust/Cargo.toml`, the new crate.
 
 **Tests**: names: equality without the prefix, escapes, unknown prefix. Prefix clashes. Doubles and floats against a reference file by Java, ties and limits included. Times: the 18 forms of §3.5 and random
-ones, against a reference file by Java. The substitution of variables, one undefined among them.
+ones, against a reference file by Java; in UTC, London, New York, Kolkata, Lord Howe and Dublin, near the changes of the clocks too. The substitution of variables, one undefined among them.
 
-**Done when**: these pass, and the difference on the years before 1582 (§3.5) is stated in the crate's documentation.
+**Done when**: these pass, and the differences of §3.5 (before 1900, the year 0001, other editions of the tables) are stated in the crate's documentation.
 
 ### DR3. The two serialisers, and Java's orders (§5, §6)
 
@@ -86,11 +87,11 @@ in the repository, read by `cargo test` without Java. A sample of Rust's files r
 
 ### DR5. The generated builder: one template, then the way is chosen (§4.2, P6)
 
-**What**: the smaller PAST class for Rust, for `plead_transforming`, through the present emitter; the feature `documents` of the generated crate.
+**What**: the smaller PAST class for Rust, for `plead_transforming`, through the present emitter, in the generated crate; the setting that names where `prov-documents` is.
 
 **Touches**: `CompilerExpansionBuilder` (a second `SpecificationFile`, for Rust), `RustProjectGenerator`, and `Rust.java` only for what an annotation switches on.
 
-**Tests**: the crate compiles without a warning, with and without the feature. Four records of `plead_transforming` give the same bytes as Java. What is generated today is unchanged.
+**Tests**: the crate compiles without a warning; a catalogue without the setting gives the crate of today, byte for byte. Four records of `plead_transforming` give the same bytes as Java. What is generated today is unchanged.
 
 **Done when**: that is so, and this board says which way is kept: **the emitter**, if its changes are switched on by annotations of the Rust class alone; **the dedicated writer** otherwise. The changes needed are listed here either way.
 
@@ -105,39 +106,50 @@ in the repository, read by `cargo test` without Java. A sample of Rust's files r
 
 **Done when**: no file differs, and every statement written by the compiler is in at least one test; those it omits silently are named in the guide.
 
-### DR7. The server: a record as a document (§8)
+### DR7. The service linked with the catalogue's crate: a record as a document (§8)
 
-**What**: the trait `Documents`; `main` of `provstore-server` moved to a function that takes it; the generated program (feature `server`); `prov_api`; `GET /template/{template}/{id}.jsonld` and `.provn`.
+**What**: the trait `Documents`; `main` of `provstore-server` moved to a function `run`; the generated program (feature `server`), with the descriptor and the SQL of its crate; the zone in the log; `prov_api`; `GET /template/{template}/{id}.jsonld` and `.provn`.
 
 **Touches**: `provstore-server`, `RustProjectGenerator`.
 
-**Tests**: a simple record and a composite, by who may read them, by who may not, and by who may read a part. The generic program still answers 501. A value that is not a time: a refusal that names the variable and not the value. The log holds no value.
+**Tests**: a simple record and a composite, by who may read them, by who may not, and by who may read a part. The generic program still answers 501. The present tests of the server, run on the linked program of *plead* too. A `descriptor` that names another catalogue: refused at the start. `install` without a file. A value that is not a time: a refusal that names the variable and not the value. The log holds no value.
 
 **Done when**: these pass, and the present tests of the server pass unchanged but for the 501 of a program that has builders.
 
 ### DR8. The server: lists, one variable, live nodes (§8.1, P8)
 
-**What**: `POST /templates.jsonld|provn`; `GET /template/{template}/{id}/{variable}[.ext]`; `GET /live/{relation}/{id}[.ext]`; the choice by `Accept`.
+**What**: `POST /templates.{ext}`; `GET /template/{template}/{id}/{variable}[.ext]`; `GET /live/{relation}/{id}[.ext]`; the choice by `Accept`.
 
 **Touches**: `provstore-server`; the reading of several records in `provstore`, if one by one is too slow.
 
-**Tests**: lists with an unknown template, a record twice, a record not readable, an empty list. A variable that is a node, that is not one, that does not exist. A live node with several records, none, and more than 30. An `Accept` of each type, of several, and of SVG (501).
+**Tests**: lists with an unknown template, a record twice, a record not readable, an empty list. A variable that is a node, that is not one, that does not exist. A live node with several records, none, and more than 30. An `Accept` of each type, of several, and of none that fits.
 
 **Done when**: these pass.
 
-### DR9. Comparison with the Java service over HTTP (§10)
+### DR9. SVG, through Graphviz (§5.3)
+
+**What**: the module `dot` of `prov-documents`: Java's plain layout, attribute boxes, clusters, and the `dot:*` attributes; in the server, running `dot`: standard input, a limit of time and of number, the settings, the look for the program at the start; `.svg` on every endpoint of DR7 and DR8.
+
+**Touches**: `prov-documents`, `provstore-server`, the Java program of DR3 (it writes `.dot` too).
+
+**Tests**: the random sets of DR3 and DR4, with `dot:*` attributes added: the same bytes as Java's text. An SVG from the server is that of `dot` on that text. Without the program: 501 for SVG alone, the rest unchanged. A program that never ends is stopped, and answered 504;
+more requests than the limit wait. A refused text (a control character): 500, and no value in the log. A client that leaves: no `dot` stays. Values with quotes, `<`, `&` and line breaks. The time of a composite of 5,000 elements.
+
+**Done when**: no text differs, and no process is left behind by any test.
+
+### DR10. Comparison with the Java service over HTTP (§10)
 
 **What**: the Java service and the Rust server on one throwaway database, asked the same questions.
 
-**Tests**: for the catalogues *plead*, *ptm* and *datatypes*: records of every template, composites, the four endpoints, both formats, several principals. Status, type and body are compared. The time of a composite of 5,000 elements in each.
+**Tests**: for the catalogues *plead*, *ptm* and *datatypes*: records of every template, composites, the four endpoints, the three formats, several principals. Status, type and body are compared. The time of a composite of 5,000 elements in each.
 
-**Done when**: no body differs, or each difference is ruled and stated in the design. The Java service runs in UTC. (*pg*'s SQL does not install, as the store's board says: its builders are compared in DR6 only.)
+**Done when**: no body differs, or each difference is ruled and stated in the design. Both servers use one Graphviz, and are run in UTC, then in London. (*pg*'s SQL does not install, as the store's board says: its builders are compared in DR6 only.)
 
-### DR10. Documentation, packaging, final check
+### DR11. Documentation, packaging, final check
 
-**What**: the guide (`modules-rust/README.md`): the feature, the program of a catalogue, `prov_api`, UTC, what is not covered. A `Dockerfile` for a catalogue's own server. The store's design (Q8, §8.1) and T72 brought up to date.
+**What**: the guide (`modules-rust/README.md`): the builders, the program of a catalogue and when to build it again, `prov_api`, the time zone, Graphviz, what is not covered. A `Dockerfile` for a catalogue's service, with Graphviz, fonts and `tzdata`. The store's design (Q8, §8.1) and T72 brought up to date.
 
-**Tests**: the guide followed from an empty directory: from a catalogue to a server that answers a document. The image built. The full tests of `modules-rust`, and the Maven build with and without the profile `rust`.
+**Tests**: the guide followed from an empty directory: from a catalogue to a server that answers a document. The image built, its size noted; in it, an SVG with text, and a time in another zone than UTC. The full tests of `modules-rust`, and the Maven build with and without the profile `rust`.
 
 **Done when**: the guide works as written, and this board lists what was not verified.
 
@@ -147,4 +159,5 @@ in the repository, read by `cargo test` without Java. A sample of Rust's files r
 
 | Date | |
 |---|---|
+| 2026-12-25, later | Luc ruled P3 (builders compiled in the generated crates and linked with the service), P5 (the time zone of the machine) and P7 (SVG with Graphviz). DR9 added, the later stages renumbered. The prototype gives Java's Graphviz text, and Java's times in the machine's zone (§3.5). |
 | 2026-12-25 | Design and board proposed. A throwaway prototype gives Java's bytes for documents, merges and the 15 builders of the library (§11 of the design). T78 filed. |

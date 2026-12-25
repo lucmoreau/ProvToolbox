@@ -1,7 +1,7 @@
 # PROV documents in Rust: design
 
-Status: **proposed 2026-12-25, awaiting Luc's rulings on P1–P9 (§12)**. Nothing is built. A throwaway prototype was run against Java (§11).
-The design is written as if every recommendation were accepted.
+Status: **proposed 2026-12-25; P3, P5 and P7 ruled by Luc on 2026-12-25 and worked in; the others of §12 await a ruling**. Nothing is built. A throwaway prototype was run against Java (§11).
+The design is written as ruled, and elsewhere as if every recommendation were accepted.
 Companion: [RUST-PROV-DOCUMENTS-BOARD.md](RUST-PROV-DOCUMENTS-BOARD.md), the stages and their tests.
 It takes up question Q8 of [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md), "a separate design if wanted".
 Grounded in `development2_0` at d051464b4.
@@ -14,11 +14,11 @@ Abbreviated paths:
 ## 1. Goal and scope
 
 In Java, the compiler generates for each template a builder, such as `Plead_transformingBuilder`. It takes the values of a record and
-makes a PROV document with a `ProvFactory`, which is then written as PROV-JSONLD or PROV-N. This design gives the same to Rust:
+makes a PROV document with a `ProvFactory`, which is then written as PROV-JSONLD or PROV-N, or drawn as SVG. This design gives the same to Rust:
 
 1. **a generated builder** per template, from the values of a record to a PROV document;
 2. **the PROV model** it needs: statements, attributes, qualified names, namespaces, and a factory;
-3. **two serialisers**, PROV-JSONLD and PROV-N;
+3. **the serialisers**: PROV-JSONLD, PROV-N, and SVG through Graphviz;
 4. **the document endpoints** of the Rust server, which today answer 501.
 
 The result is **compatible with Java**: the same record gives the same document, byte for byte (§6).
@@ -26,7 +26,7 @@ The result is **compatible with Java**: the same record gives the same document,
 **Out of scope**
 
 - Reading PROV-JSONLD or PROV-N in Rust.
-- SVG: Java makes it with Graphviz, a separate program. It stays 501.
+- The other drawings of Java: PNG, PDF, Mermaid, the "qualified" layouts, the visualisations of templates.
 - The expansion of a template at run time from bindings; only compiled templates are expanded.
 - The other members of the Java builder: the variants of `make` with a continuation, typed records, type propagation, `main`.
 - PROV statements that the Java builder does not write today (§4.4), dictionaries, `mentionOf`.
@@ -37,14 +37,15 @@ The result is **compatible with Java**: the same record gives the same document,
    template + bindings
         │  prov-template-compiler
         ├──────► Java builder        (as today)
-        └──────► Rust builder        (NEW, in the catalogue's crate, feature "documents": §4)
+        └──────► Rust builder        (NEW, part of the catalogue's crate: §4)
                      │ calls
                      ▼
         ┌─────────────────────────── modules-rust/prov-documents (NEW) ──────────────────────────┐
-        │  model + factory + namespace (§3)      merge (§3.4)      jsonld (§5.1)    provn (§5.2) │
+        │ model, factory, namespace (§3)   merge (§3.4)   jsonld (§5.1)   provn (§5.2)   dot (§5.3) │
         └────────────────────────────────────────────────────────────────────────────────────────┘
                      ▲
-   record ──► provstore-server ──► GET /template/{template}/{id}.jsonld | .provn   (§8)
+   the catalogue's crate + provstore-server, linked in one program (§8.2)
+   record ──► GET /template/{template}/{id}.jsonld | .provn | .svg ──(svg: the program dot)──► document
 ```
 
 | | Decision | Section |
@@ -53,8 +54,9 @@ The result is **compatible with Java**: the same record gives the same document,
 | E2 | The builder is **generated code**, from the same PAST statements as the Java one. The compiler's logic for templates is not written twice. | §4 |
 | E3 | Jackson is **not ported**. Each serialiser is a short hand-written writer of one fixed layout. | §5 |
 | E4 | Compatible means **the same bytes** as Java, tested so. This includes Java's order of hashed collections, which is emulated. | §6 |
-| E5 | Whatever depends on the machine (time zone, random identifiers, `PROV_API`) is **given by the caller**. | §3.5 |
-| E6 | The server receives the builders through a **trait**. A catalogue that wants documents has its own server program, generated. | §8.2 |
+| E5 | Times are written in the **time zone of the machine**, as in Java. Random identifiers and `PROV_API` are given by the caller. | §3.5 |
+| E6 | The builders are an ordinary part of the catalogue's generated crate, **linked with the service**: the service is built again for each catalogue. | §8.2 |
+| E7 | SVG is drawn by the program `dot`, from the same Graphviz text as Java's. | §5.3 |
 
 ## 3. The model
 
@@ -101,10 +103,17 @@ which are therefore the same from one call to the next.
 ### 3.5 What depends on the machine
 
 - **Time zone.** Java's `newISOTime` converts a time to the *default zone of the JVM*, and cuts it to milliseconds: `2026-07-01T10:00:00Z` is written
-  `2026-07-01T10:00:00.000Z` by a server in UTC and `2026-07-01T11:00:00.000+01:00` by one in London. Rust writes **UTC**, always (P5).
-  The two agree when the Java service runs in UTC, which is the default of its container image.
+  `2026-07-01T10:00:00.000Z` by a server in UTC and `2026-07-01T11:00:00.000+01:00` by one in London. Rust does the same (P5, ruled): the **zone of the machine**, as the environment
+  variable `TZ` or the system gives it. It is read with the C library's `localtime_r` (crate `libc`, already among the server's dependencies), so no table of time zones is added.
+  Compared with Java in seven zones, 40,000 times in each, many of them close to a change of the clocks, with and without a zone in the text: no difference at all in UTC, none from 1970 on
+  in London, New York, Kolkata, Lord Howe and Dublin, and none in the decades of the 1900s, 1920s, 1940s and 1960s in the three of them where these were looked at (London, New York, Kolkata). Two differences are stated:
+  - before 1900, for a zone other than UTC, where the offsets were local solar times (not looked into further);
+  - where the two machines have other editions of the time-zone tables: Casablanca differed (2,236 of 20,000 between 1970 and 2037, and all later ones). Java carries its own tables, Rust uses the system's.
+
+  Two servers give the same document only if they run in the same zone. In a container, the image must have the system's tables (`tzdata`), or every zone is taken as UTC without a word:
+  the server writes its zone in the log when it starts.
 - **Which texts are times.** Java accepts more than date-times: `2026-07-01`, `2026`, `10:00:00`, `T24:00:00`, and refuses `2026-07-01 10:00:00` and
-  `2026-07-01T10:00Z`. A text without zone is taken in the JVM's zone (here UTC). A refused text is an exception in Java, a typed error in Rust.
+  `2026-07-01T10:00Z`. A text without zone is taken in the machine's zone; when the clocks go back and it names two instants, the later one, as Java does. A refused text is an exception in Java, a typed error in Rust.
   For the year 0001 Java answers two days later (`0001-01-03`), an effect of its calendar; Rust writes the day given, a stated difference.
 - **Random identifiers.** A bundle without a value gets a random `uuid`. The caller passes the source of identifiers, so that tests can fix it.
 - **`PROV_API`** and the other variables substituted in prefixes (`${PROV_API}/live/file/`) are passed by the caller; one that is undefined is left as written, as in Java.
@@ -113,7 +122,8 @@ which are therefore the same from one call to the next.
 
 ### 4.1 What is generated
 
-For `plead_transforming`, in the catalogue's crate, under the optional feature `documents`:
+For `plead_transforming`, in the catalogue's crate, beside its beans (P3, ruled: an ordinary part of the crate, not an option of cargo). The configuration of the catalogue names where `prov-documents` is,
+as `rust_store_api` does for the store; a catalogue that does not name it gets the crate of today.
 
 ```rust
 impl PleadTransformingDocument {
@@ -186,9 +196,25 @@ What it must reproduce, all of it checked by the prototype:
 Java's writer (`modules-core/prov-n`) is direct code, and is ported as such: the prefixes, the statements of the document, then the bundles; attributes in the order type, label, location, value or role, others;
 `-` for an absent argument; and the `provext` prefix, declared only when a statement needs it.
 
-### 5.3 Size
+### 5.3 SVG, through Graphviz
 
-The model, merging, both serialisers and the emulation of §6 take about 150 dense lines in the prototype. A readable and documented version will be several times longer, but remains a small crate. It needs no dependency.
+Java makes an SVG in two steps: `prov-dot` writes the document in Graphviz's notation, then runs `dot -Tsvg`. Rust does the same (P7, ruled: the service may count on `dot`).
+
+**The text.** `ProvViz` and `ProvToDot` turn a document into nodes, edges and attribute boxes, then into text. What the service uses, the plain layout with values cut at 100 characters, is
+ported to a module `dot`; the "qualified" layouts are not. The attributes by which a document asks for a colour or a style (`dot:fillcolor`, …) are ported too. The prototype wrote the same bytes as Java for 1,030 documents, without those attributes.
+The text being the same, so is the SVG, **for the same version of Graphviz and the same fonts**.
+
+**The program.** `dot` is run by the server, not by `prov-documents`, which only writes text. The text goes to its standard input (no temporary file: the output was the same); its messages are read and logged without the values of the record.
+Limits that Java does not have: a time (30 s by default; then the program is stopped, and the answer is 504), and a number at once (as many as processors), so that a few large documents cannot stop the service.
+Its path is a setting, `dot`, by default the one found in `PATH`; the server looks for it when it starts and says so in the log. Without it, SVG alone is answered 501.
+
+**A case that fails in both.** A control character in a value (U+0001) makes `dot` refuse the text. Java's service fails. Rust answers 500 and says that Graphviz refused the document.
+
+One small run of `dot` took 0.1 s, and one of 250 KB of text, which `dot` refused in the end for that reason, 0.3 s. No large valid document was timed.
+
+### 5.4 Size
+
+The model, merging, PROV-JSONLD, PROV-N and the emulation of §6 take about 150 dense lines in the prototype. A readable and documented version will be several times longer, but remains a small crate. Graphviz's text adds some 35. The only dependency is `libc`, for the time zone.
 
 ## 6. Compatible with Java: what it means
 
@@ -223,51 +249,58 @@ Recommendation (P4): **correct Java first**, and have Rust follow the corrected 
 
 ### 8.1 Endpoints
 
-With the Java service's paths, and its media types `application/ld+json` and `text/provenance-notation`:
+With the Java service's paths, and its media types `application/ld+json`, `text/provenance-notation` and `image/svg+xml`:
 
 | | |
 |---|---|
-| `GET /template/{template}/{id}.jsonld`, `.provn` | the document of a record; of a composite, the documents of its elements, merged |
-| `POST /templates.jsonld`, `.provn` | a list of records (`{"key": [{"isA": …, "ID": …}]}`), merged |
+| `GET /template/{template}/{id}.jsonld`, `.provn`, `.svg` | the document of a record; of a composite, the documents of its elements, merged |
+| `POST /templates.jsonld`, `.provn`, `.svg` | a list of records (`{"key": [{"isA": …, "ID": …}]}`), merged |
 | `GET /template/{template}/{id}/{variable}[.ext]` | only the entity, agent or activity that is the value of the variable |
 | `GET /live/{relation}/{id}[.ext]` | the same node, from the records that mention it (30 at most, as in Java, which does not say which 30) |
 
 The last one is not offered today (store design, §8.1). It is included because the identifiers in the documents **are** its addresses (`…/live/file/12`): without it, they lead nowhere (P8).
-Without extension, the type is chosen from `Accept` as Java does, except that where Java would choose SVG the answer is 501.
+Without extension, the type is chosen from `Accept` as Java does: PROV-N, PROV-JSONLD, SVG (also for HTML), and PROV-JSONLD when nothing fits.
 
 **Access** is that of `.csv`: the document is made from the records that the principal may read, by the same function of the store. A record the principal may not read gives what it gives in Java, a document without statements.
 The log names the template and the identifier, never a value.
 
-### 8.2 How the server reaches the builders
+### 8.2 The service is linked with the catalogue's crate (P3, ruled)
 
-The server is generic: one program, which reads the catalogue's descriptor at run time (D2 of the store). Builders are compiled code, so they cannot be loaded from a file. Three ways:
+Until now the server is generic: one program, which reads the catalogue's descriptor at run time (D2 of the store). Builders are compiled code, so the service is now **built for a catalogue**:
 
-| | How | For | Against |
-|---|---|---|---|
-| **A. A program per catalogue** (recommended) | `provstore-server` is already a library with a small `main`. The compiler writes, in the catalogue's crate, a `main` of a few lines that gives the catalogue's builders to the server. | Compiled, checked, fast; what was asked for. | A deployment that wants documents builds its own program or image. |
-| B. A plan in the descriptor | The compiler writes the template's statements as data; the server interprets them. | One program for every catalogue. | A second description of the expansion beside the PAST, and an interpreter to keep compatible. |
-| C. Another program | As the explanations: the server asks a program named in the configuration. | Nothing to link. | Another service to run, for what a function does. |
-
-With A, the generic program and image remain, unchanged: without builders they answer 501, as now. The trait is small:
+- `provstore-server` is already a library with a small `main`. That `main` becomes a function, `run(catalogue)`.
+- The compiler writes in the catalogue's crate, beside the beans and the builders, a program of a few lines that calls it. Under the feature `server`, so that a client that only wants the beans does not
+  compile a server: `cargo build --release --features server` gives `plead_catalogue_server`.
+- The crate holds its descriptor and its SQL already (`catalogue.json`, `catalogue.sql`). The program takes them from there: the setting `descriptor` is no longer needed, and `install` no longer needs a file. If `descriptor` is set and
+  names another catalogue, the program refuses to start: builders and descriptor cannot disagree.
+- **When templates change**, the compiler writes the crate again, and the service is built and deployed again, as the Java service is.
 
 ```rust
-pub trait Documents: Send + Sync {
+pub trait Documents: Send + Sync {                       // implemented by the generated CatalogueDocuments
     fn document(&self, template: &str, values: &Map<String, Json>, cx: &Context) -> Result<Document, DocumentError>;
 }
 ```
 
+Recording and questions keep reading the descriptor, now the linked one: nothing in them changes. The generic program remains, for a catalogue without builders and for the tests of the store, and answers 501 to documents, as now.
+
+**The image.** Today's holds one static program and nothing else. The service's image is now built for a catalogue, from the crate named at the build, and has Graphviz, fonts and `tzdata`: Alpine rather than an empty image.
+It is larger; its size is measured in DR11.
+
+*Considered and left*: the template's statements as data in the descriptor, interpreted by one generic program (a second description of the expansion, and an interpreter to keep compatible); and another program asked over HTTP, as for the explanations.
+
 ### 8.3 Configuration
 
 `prov_api` is what `${PROV_API}` stands for, with the default of the Java service (`http://localhost:8080/ems/provapi`). A deployment that replaces the Java service must give it the same value, or the identifiers in its documents change.
+`dot`, `dot_timeout` and `dot_at_once` are described in §5.3. The zone is the machine's, with no setting: `TZ` sets it.
 
 ## 9. Where it goes
 
 | | |
 |---|---|
-| `modules-rust/prov-documents` | new crate: model, merge, `jsonld`, `provn`, Java's orders |
+| `modules-rust/prov-documents` | new crate: model, merge, `jsonld`, `provn`, `dot`, Java's orders |
 | `compiler/expansion/` | the Rust class, beside the Java one |
-| the generated catalogue crate | features `documents` (the builders) and `server` (the program), both off by default |
-| `modules-rust/provstore-server` | the endpoints, the trait, `main` moved to a function |
+| the generated catalogue crate | the builders, always; the feature `server`, which adds the program |
+| `modules-rust/provstore-server` | the endpoints, the trait, running `dot`, `main` moved to a function; the image, with Graphviz, fonts and `tzdata` |
 | `modules-rust/prov-documents/java` | the Java program that writes the reference files; built only for these tests |
 
 ## 10. How it is tested
@@ -277,22 +310,26 @@ pub trait Documents: Send + Sync {
 2. **Builders.** For each template of the library: records with all values, with some absent, with special characters; from record to file in both languages; the same bytes.
 3. **Reference files** in the repository, a small part of the above, so that `cargo test` checks them without Java.
 4. **Over HTTP.** The same record asked of the Java service and of the Rust server, on one database: the same bytes, the same type.
-5. **Read back by Java.** A sample of Rust's files is read by the Java readers and compared as documents. It protects from a mistake shared by a test and its reference.
-6. **The other generated languages** are unchanged, byte for byte (§4.2).
+5. **Time zones.** The comparisons are run in UTC and in London, and times alone in five more zones.
+6. **SVG.** The Graphviz text is compared as the other formats are; the SVG once, over HTTP, with one Graphviz for both servers.
+7. **Read back by Java.** A sample of Rust's files is read by the Java readers and compared as documents. It protects from a mistake shared by a test and its reference.
+8. **The other generated languages** are unchanged, byte for byte (§4.2).
 
 ## 11. What was tried, and what was not
 
-A throwaway prototype, not in the repository. Java's files were written by the current classes of `prov-model`, `prov-jsonld` and `prov-n`.
+A throwaway prototype, not in the repository. Java's files were written by the current classes of `prov-model`, `prov-jsonld`, `prov-n` and `prov-dot`.
 
 | Tried | Result |
 |---|---|
 | Model, merge, JSON-LD and PROV-N, on random sets of documents and on those of the library's 15 builders | the same bytes: 12,060 files of 12,060 (JDK 23, UTC); 1,260 of 1,260 (JDK 21, UTC); 1,260 of 1,260 (JDK 25, London time) |
 | From a record to files, the 15 builders put into Rust by a script from the generated Java | the same bytes: 60 files of 60 (4 records per builder; the first alone, and the four merged) |
+| The Graphviz text, on 500 random sets and the 15 builders, direct and merged | the same bytes: 1,030 of 1,030 (JDK 21, UTC) |
+| The machine's time zone in Rust, seven zones, 40,000 times each | the same from 1970 on, but for Casablanca; before, §3.5 |
 | The text of doubles and floats | 300,000 values of each, no difference (JDK 21) |
 | The present emitter on the builder's class, one template | runs; the result does not compile (§4.2) |
 | Which texts Java takes as times | 18 texts, two zones (§3.5) |
 
-**Not tried**: a Rust builder produced by the compiler itself; parsing times in Rust; the server's endpoints; a comparison through HTTP; statements that no template of the library has
+**Not tried**: a Rust builder produced by the compiler itself; the less usual forms of times in Rust (a date alone, a year alone); the catalogue's crate linked with the server; the server's endpoints, and `dot` run by it; a comparison through HTTP; statements that no template of the library has
 from a builder (they are covered as documents only); long documents and speed.
 
 **Risks**
@@ -302,7 +339,8 @@ from a builder (they are covered as documents only); long documents and speed.
 | The emitter needs deeper changes than annotations | medium | the way back of §4.2; decided at DR5, before any server work |
 | A difference with Java that no test shows | low | random sets, and the comparison over HTTP |
 | Order in a future JDK | low | references are made by the JDK of the build; §6 |
-| A Java service that does not run in UTC | certain where it is so | documented; its times are the same instants, written otherwise |
+| Two servers in other zones, or with other tables of time zones, or another Graphviz | certain where it is so | documented, and said in the log at the start: the same instants, written otherwise |
+| `dot` run on what users recorded | low | the text is quoted as in Java; a limit of time and of number; no shell |
 
 ## 12. Questions for Luc
 
@@ -310,12 +348,12 @@ from a builder (they are covered as documents only); long documents and speed.
 |---|---|---|---|
 | **P1** | What does compatible mean? | **The same bytes** as Java (§6, A). | The same statements, in any order; or make Java sort. |
 | **P2** | The shape of the Rust model? | **One crate**, `prov-documents`, one implementation, only what the builders call. | Three crates as in Java (model, JSON-LD, PROV-N), or a `ProvFactory` trait: more structure, no user for it yet. |
-| **P3** | How does the server reach the builders? | **A program per catalogue**, its `main` generated (§8.2, A). | A plan in the descriptor, interpreted. |
+| **P3** | How does the server reach the builders? | **Ruled (2026-12-25)**: the builders are compiled as part of the crates that the template compiler generates, and linked with the service, which is updated and built again accordingly (§8.2). | |
 | **P4** | The attributes that Java loses (T78)? | **Correct Java first**; Rust follows. | Reproduce the loss in Rust. |
-| **P5** | Times? | **UTC, always.** | A configurable zone: needs a table of time zones, a new dependency. |
+| **P5** | Times? | **Ruled (2026-12-25)**: the time zone of the machine (§3.5). | |
 | **P6** | How is the builder generated? | **From the same PAST**, with a dedicated writer as the way back (§4.2). | The dedicated writer at once. |
-| **P7** | SVG? | **Stays 501.** | Ask a program of the deployment, as for explanations. |
+| **P7** | SVG? | **Ruled (2026-12-25)**: the Rust service may count on Graphviz's `dot`, as Java's does (§5.3). | |
 | **P8** | `GET /live/{relation}/{id}`? | **Include it**: the identifiers in the documents are its addresses. | Leave it out, as today. |
 | **P9** | The statements that the Java builder omits silently (§4.4)? | **Leave them**, the same in both. | Add them to Java, then to Rust: a ticket of its own. |
 
-P1, P4 and P6 are needed before the first stages; P3 and P8 before the server's.
+P1, P4 and P6 are needed before the first stages; P8 before the server's.

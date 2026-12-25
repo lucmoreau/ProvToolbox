@@ -374,3 +374,4 @@ The recommendations of Q1–Q12. A different answer changes:
 | 2026-12-25 | The server fetches the keys of an issuer whose certificate is of a private authority (`bearer_ca`); Q28 added. |
 | 2026-12-25 | A database that a change of templates left with former versions of an insert function is no longer refused at start: one of the versions must be the descriptor's. The message names the first difference only. |
 | 2026-12-25 | The server answers `GET /explanation/template/{template}/{id}` by asking a program that the configuration names (`explainer`); design §8.4. |
+| 2026-12-25 | Found by use with the page `form2.html` and with a role of few rights: no `DELETE` is needed any more for a unique value registered again; the limit of a search is taken as a text too; `GET /openapi.json`. What the page still offers that the server lacks: T83. In the Java service, a failed statement is no longer in the answer (T82). |

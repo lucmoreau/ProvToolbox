@@ -8,6 +8,7 @@
 
 ## Update history
 
+- **2026-12-25** — T82 (the text of a failed statement in the answer) done and recorded here.
 - **2026-12-25** — T81 (a membership without its member) retired here.
 - **2026-12-25** — T78 (copying a relation loses its labels or its types) retired here.
 - **2026-12-24** — T73 (a unique value registered again) and T74 (a reading that makes a temporary table, in the Rust store) retired here; T77 filed for what T73 left, T75 stays open for what T74 costs.
@@ -26,6 +27,7 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T82 | The Java service answered a failed statement with its SQL, values of the request included, and 500 for a relation that cannot be searched. Fixed: the SQL goes to the log only, and such a relation is answered 400. | 2026-12-25 | [T82 section](#-t82-the-text-of-a-failed-statement-in-the-answer-2026-12-25) |
 | T81 | A generated builder of documents failed on a qualified membership whose member has no value, and the Rust one wrote `hadMember(c,-)`. Fixed: the statement is left out, in both languages. | 2026-12-25 | [T81 section](#-t81-a-membership-without-its-member-2026-12-25) |
 | T78 | Copying a relation lost its labels, or its types, so the merged documents of the template service lost them. Fixed: a copy keeps every attribute. | 2026-12-25 | [T78 section](#-t78-copying-a-relation-loses-its-labels-or-its-types-2026-12-25) |
 | T74 | The Rust server refused a named reading that makes a temporary table, with a 500. Fixed: a reading that declares `-- @temporary-tables` is run in a transaction that may write, rolled back at its end; one that writes without declaring it is refused with a 501 that says so. | 2026-12-24 | [T74 section](#-t74-a-reading-that-makes-a-temporary-table-is-refused-by-the-rust-server-2026-12-24) |
@@ -53,6 +55,21 @@
 | T20 | Streaming progress for `/templates/viz` (SSE endpoint, per-stage panel in the navigator) | 2026-05-19 | [T20 section](#-t20-streaming-progress-for-templatesviz-2026-05-19) |
 | T1 | template-compiler: CompilerCommon uses the new code generation pattern for the Common Bean | by 2026-05-24 | [T1 section](#-t1-template-compiler-the-common-bean-code-generation-by-2026-05-24) |
 | T14 | Template expansion keeps an association without agent but with a plan | by 2026-05-24 | [T14 section](#-t14-an-association-without-agent-but-with-a-plan-by-2026-05-24) |
+
+---
+
+## ✅ T82: The text of a failed statement in the answer (2026-12-25)
+
+**Found** by asking `GET /live/{relation}/{id}` for a relation that the catalogue does not name for searching: 500, and the whole SQL statement
+in the body. `Querier` put the statement in the message of the exception, and `ExceptionHandlerServlet` writes that message. The same held for every failed statement:
+an insertion that a constraint refuses gave back the values sent with it, which the servlet otherwise takes care to leave out (`Detail:`).
+
+**Fixed** in `service-templates-core`. `Querier`: the statement is written in the log, at the level of errors, and the message is "Issue in enactment"; the cause, PostgreSQL's
+own message with the name of a violated constraint, is still answered. `TemplateQuery.searching`: a search function that does not exist (SQLSTATE 42883)
+is the caller's error; `/live` and `/templates/records` answer 400, "not a relation that this catalogue can search: …".
+
+**Tested**: `StatementsStayInTheLogTest`, without a database. *Not tested*: the two addresses on a running service. *Left*: `service-metrics` has a
+`Querier` of its own that still puts the statement in its message.
 
 ---
 

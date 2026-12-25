@@ -554,7 +554,12 @@ its items separated by `:`); a name that is not one of these is refused, so that
 `GET /mentioning/{relation}/{id}?limit=` (the records that mention a node); `POST /traversal/backward`, `/forward` (`from`: a node,
 `template`, `id`, `property`) and `/slice` (`from`, `to`), with `relations` (kinds by name; `null` for all), `max_depth`,
 `max_nodes` (`null` for none; unsaid, the defaults of §7.3), answered `{"edges": […], "truncated": …}`; `GET /health`, 200, or 503
-when the database does not answer.
+when the database does not answer; `GET /openapi.json` (2026-12-25), the addresses described in OpenAPI 3.0, made from the catalogue and
+the configuration, where the Java service has its own.
+
+*The rights of the server's role* (2026-12-25): `SELECT` and `INSERT` on the tables, `UPDATE` on `record_index`, `USAGE` on the
+sequences. A unique value registered again used to need `DELETE` too, its row of `record_index` being added and then removed; the row is now added only
+when the principal has none. The numbers of the rows of `record_index` therefore have no gap there, where the Java store's have.
 
 *Where it differs from the Java service*, by decision or by what it is:
 

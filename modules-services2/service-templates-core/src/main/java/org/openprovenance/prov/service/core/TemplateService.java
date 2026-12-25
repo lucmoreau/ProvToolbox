@@ -944,7 +944,12 @@ public class TemplateService {
         String principalAsPreferredUsername = getPrincipalAsPreferredUsername(principal);
 
 
-        List<TemplateQuery.RecordEntry2> records = queryTemplate.queryTemplatesRecords(searchConfig, principalAsPreferredUsername, true);
+        List<TemplateQuery.RecordEntry2> records;
+        try {
+            records = queryTemplate.queryTemplatesRecords(searchConfig, principalAsPreferredUsername, true);
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).type(MediaType.TEXT_PLAIN).build();
+        }
 
         CSVFormat csvFileFormat = CSVFormat.DEFAULT.withHeader();
         StreamingOutput promise= out -> {
@@ -1123,7 +1128,12 @@ public class TemplateService {
 
         //logger.info("accept header " + headers.getAcceptableMediaTypes());
 
-        List<TemplateQuery.RecordEntry2> ll=templateLogic.generateLiveNode(relation, id, principalAsPreferredUsername);
+        List<TemplateQuery.RecordEntry2> ll;
+        try {
+            ll=templateLogic.generateLiveNode(relation, id, principalAsPreferredUsername);
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).type(MediaType.TEXT_PLAIN).build();
+        }
         TableKeyList tableKeyList=new TableKeyList();
         ll.forEach(e -> tableKeyList.key.add(new TableKey() {{
             isA=queryTemplate.getLongNames().getOrDefault(e.table_name, e.table_name); // T61: queries take the template's full name

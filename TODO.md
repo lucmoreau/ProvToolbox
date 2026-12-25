@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T81** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T82) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T83** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T84) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T83 | The page `form2.html` offers what the Rust server does not have: CSV, and the tabs Navigator, Slicer, Activity and Instantiater. | ⬜ BACKLOG | Store / Rust, JavaScript | [T83 section](#-t83-the-page-form2html-on-the-rust-server) |
 | T80 | The drawing of a summary shows "(null)" beside the name of an element instead of its size. | ⬜ BACKLOG | Drawing | [T80 section](#-t80-the-size-of-an-element-of-a-summary) |
 | T79 | A generated builder of documents fails with a NullPointerException when the variable of a condition (`tmpl:if`) has no value. | ⬜ BACKLOG | Template compiler | [T79 section](#-t79-a-condition-without-a-value) |
 | T77 | What T73 left for a `@unique` value registered again: the row of `record_index` is added then removed (two statements), two registrations at the same moment without a transaction can each keep a row, and no migration removes the rows of earlier registrations. | ⬜ BACKLOG | Service / Store | [T77 section](#-t77-what-t73-left-a-unique-value-registered-again) |
@@ -146,6 +147,23 @@ two stores refuse the same files.
 
 ---
 
+### ⬜ T83: The page form2.html on the Rust server
+
+**Priority**: ⬜ BACKLOG (not ruled).  **Category**: Store / Rust, JavaScript.  **Filed 2026-12-25**, from a trial of the page with the Rust
+server. The search of its Browser and its API tab were corrected then (the limit as a text, `openapi.json`). Left:
+
+- "Submit (csv)" is answered 415, and "Receive: CSV" 400: the server records JSON only (Q9 of the store's design, "CSV later").
+- Navigator, Slicer, Activity and Instantiater ask for addresses that the server does not have (404). The server's own
+  traversals (`/traversal/…`) answer JSON, not the drawings that Navigator and Slicer show.
+- `past-bundle.js` asks for `org/openprovenance/prov/utils/Pseudonyms.js` as soon as a template has a `@pseudonym` variable, and the JavaScript runtime has
+  no such module: the page then fails. That is step 1 of T71 (Runtime), on any server.
+
+To rule: whether the page hides what its server lacks (the server's `openapi.json` says what it has), or the server gains it.
+
+**DoD.** On the Rust server, the page offers nothing that is refused.
+
+---
+
 ### ⬜ T80: The size of an element of a summary
 
 **Priority**: ⬜ BACKLOG.  **Category**: Drawing.  **Filed 2026-12-25** (found by the comparison of the Rust and Java drawings, DR9).
@@ -172,7 +190,8 @@ since T73, a `@unique` value registered again keeps one row of `record_index` fo
 - The row is added by the generated insert statement and removed after: two statements. To do it in one, the generated
   statement (`CompilerQueryInvokerWithPrincipal.insertAccessControlSimple`) would insert the row only when the principal has
   none; it then has to answer the identifier without the row, and it changes the generated code of every catalogue. Not done
-  for that reason.
+  for that reason. *In the Rust store, done 2026-12-25*: the row is added only when the principal has none, so that the
+  server's role needs no `DELETE`. The Java service is as it was, and its role needs it.
 - Two registrations of a new value by one principal at the same moment, on a service without transactions around a
   submission, could each keep its row. With a transaction for each submission the second waits for the first.
 - Rows left by earlier registrations in a store in use are removed, for a principal, at that principal's next registration of

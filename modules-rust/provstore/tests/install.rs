@@ -255,4 +255,45 @@ async fn a_unique_value_is_registered_once() {
     assert_eq!(common::count(&client, "__prov_usage").await, 3);
     let copies: i64 = client.query_one("SELECT count(*) FROM __prov_usage WHERE template_id = $1", &[&first.id]).await.unwrap().get(0);
     assert_eq!(copies, 1);
+
+    // a key that another record has is that record's, and nothing is added for this one
+    store.record_json(&approval("20", "1"), &Submission::by("joe").key("twenty")).await.unwrap();
+    let before = common::count(&client, "record_index").await;
+    let by_key = store.record_json(&approval("17", "1"), &Submission::by("joe").key("twenty")).await.unwrap();
+    assert!(by_key.replayed && by_key.differs && by_key.id != first.id);
+    assert_eq!(common::count(&client, "record_index").await, before);
+}
+
+/// The rights that the README says the server's role needs: it reads and adds, changes `record_index` only, and deletes nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_that_may_not_delete_records() {
+    const RIGHTS: &str = "CREATE ROLE recorder LOGIN; GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA public TO recorder; \
+                          GRANT UPDATE ON record_index TO recorder; GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO recorder";
+    let (Some(generated), Some(cluster)) = (common::privacy_case("U1"), common::cluster()) else { return };
+    cluster.create("rights_unique");
+    cluster.sql("rights_unique", "CREATE TABLE approving (ID SERIAL PRIMARY KEY)");
+    cluster.script_as_far_as_it_goes("rights_unique", &generated.sql);
+    let mut catalogue = Catalogue::from_json(&generated.descriptor).unwrap();
+    catalogue.templates.remove("t31.ApprovalComposite").unwrap();
+    Store::install(&StoreConfig::new(&cluster.connection("rights_unique")).unwrap(), &catalogue, "").await.unwrap();
+    cluster.sql("rights_unique", RIGHTS);
+    let as_recorder = |database: &str| StoreConfig::new(&cluster.connection(database).replace(&format!("user={}", common::USER), "user=recorder")).unwrap();
+    let store = Store::connect(as_recorder("rights_unique"), catalogue).await.unwrap();
+    let approval = json!({"isA": "t31.Approval", "approver": "1", "approver_name": "Ada", "approver_ref": "hr:e/1", "order": "17"});
+    let first = store.record_json(&approval, &Submission::by("joe")).await.unwrap();
+    for principal in ["joe", "amy", "amy"] {
+        assert_eq!(store.record_json(&approval, &Submission::by(principal)).await.unwrap().id, first.id);
+    }
+    assert_eq!(common::count(&common::client("rights_unique").await, "record_index").await, 2);
+
+    // a whole catalogue, composites included
+    let Some((_, catalogue)) = common::installed("rights_plead", common::library("plead")) else { return };
+    cluster.sql("rights_plead", &RIGHTS.replace("CREATE ROLE recorder LOGIN; ", ""));
+    let store = Store::connect(as_recorder("rights_plead"), catalogue).await.unwrap();
+    let t = format!("{PLEAD}PleadTransforming");
+    let made = store.record_json(&json!({"isA": t, "filename": "a", "file": 1}), &Submission::by("joe").key("k")).await.unwrap();
+    assert!(store.record_json(&json!({"isA": t, "filename": "a", "file": 1}), &Submission::by("joe").key("k")).await.unwrap().replayed);
+    let composite = json!({"isA": format!("{PLEAD}PleadTransformingComposite"), "__elements": [{"isA": t, "filename": "e", "file": 21, "transformed_file": -1, "transforming": -1}]});
+    store.record_json(&composite, &Submission::by("joe")).await.unwrap();
+    assert!(store.get(&t, made.id, "joe").await.unwrap().is_some());
 }

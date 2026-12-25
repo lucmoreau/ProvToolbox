@@ -50,6 +50,18 @@ nothing is, and installing again changes no data:
 target/release/provstore-server install $R/prov-template-library-plead.sql server.json
 ```
 
+The installation needs a role that owns the database. The server can run with one that has less: it reads and adds, changes
+`record_index` only, and deletes nothing. Grant this again after an installation that added templates:
+
+```sql
+CREATE ROLE recorder LOGIN;
+GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA public TO recorder;
+GRANT UPDATE ON record_index TO recorder;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO recorder;
+```
+
+A named query that makes temporary tables also needs the right `TEMPORARY` on the database, which PostgreSQL gives to all by default.
+
 Start the server:
 
 ```bash
@@ -100,7 +112,11 @@ curl http://127.0.0.1:7071/rehash/template/$N.PleadFiltering/1  # the hash of th
 curl http://127.0.0.1:7071/template/plead_filtering/last/5.json # the latest records of the principal
 curl http://127.0.0.1:7071/mentioning/file/1                    # the records that mention file 1: `table_name` and `key` say which; `id` and `created_at` are the file's
 curl -X POST http://127.0.0.1:7071/templates/records -d '{"base_relation": "file", "limit": 10}'   # a search, as CSV
+curl http://127.0.0.1:7071/openapi.json                         # the addresses of this server, described (OpenAPI 3.0)
 ```
+
+The description has the names of the catalogue's templates and of the named queries, and leaves out what this server would answer
+501. Like every address but `/health`, it asks for a token when the server checks tokens.
 
 The server above answers 501 to a record asked as a PROV document: for that, build the service of the catalogue, which follows.
 

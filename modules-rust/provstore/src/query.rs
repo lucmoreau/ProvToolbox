@@ -51,9 +51,25 @@ pub struct Search {
     pub from_date: Option<String>,
     #[serde(default)]
     pub to_date: Option<String>,
-    /// The latest ones, at most; all if none.
-    #[serde(default)]
+    /// The latest ones, at most; all if none. In JSON, a number, or its text as the field of a page gives it (an empty one: none), as
+    /// the Java service reads it.
+    #[serde(default, deserialize_with = "number_or_text")]
     pub limit: Option<i64>,
+}
+
+fn number_or_text<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Option<i64>, D::Error> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Given {
+        Number(i64),
+        Text(String),
+    }
+    match <Option<Given> as serde::Deserialize>::deserialize(deserializer).map_err(|_| serde::de::Error::custom("limit is a whole number"))? {
+        None => Ok(None),
+        Some(Given::Number(n)) => Ok(Some(n)),
+        Some(Given::Text(text)) if text.trim().is_empty() => Ok(None),
+        Some(Given::Text(text)) => text.trim().parse().map(Some).map_err(|_| serde::de::Error::custom("limit is a whole number")),
+    }
 }
 
 /// A record found by a search, as the Java service describes it (`RecordEntry2`).

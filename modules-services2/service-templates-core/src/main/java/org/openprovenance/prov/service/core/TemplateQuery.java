@@ -25,7 +25,10 @@ import org.postgresql.util.PGobject;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import org.openprovenance.prov.model.exception.UncheckedException;
+
 import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.*;
@@ -3673,7 +3676,7 @@ public class TemplateQuery {
         List<RecordEntry2> linked_records = new LinkedList<>();
         Set<Integer> seen= new HashSet<>();
 
-        querier.do_read_query(linked_records,
+        searching(base_relation, () -> querier.do_read_query(linked_records,
                 null,
                 (sb, data) -> {
                     StringBuffer aggregator= new StringBuffer();
@@ -3763,7 +3766,7 @@ public class TemplateQuery {
 
                         data.add(record);
                     }
-                });
+                }));
 
         return linked_records;
     }
@@ -3779,11 +3782,29 @@ public class TemplateQuery {
         return relation;
     }
 
+    /** PostgreSQL's code for a function that does not exist. */
+    private static final String UNDEFINED_FUNCTION = "42883";
+
+    /**
+     * Runs a search of the records of a base relation. Only the relations that the catalogue's configuration names for
+     * searching have the functions that a search calls: another one is the caller's error, not a failure (T82).
+     */
+    static void searching(String base_relation, Runnable search) {
+        try {
+            search.run();
+        } catch (UncheckedException e) {
+            if (e.getCause() instanceof SQLException && UNDEFINED_FUNCTION.equals(((SQLException) e.getCause()).getSQLState())) {
+                throw new IllegalArgumentException("not a relation that this catalogue can search: " + base_relation);
+            }
+            throw e;
+        }
+    }
+
     public List<RecordEntry2> queryTemplatesRecordsById(String base_relation, Integer id, Integer limit, String principal) {
         relationName(base_relation);
         List<RecordEntry2> linked_records = new LinkedList<>();
 
-        querier.do_read_query(linked_records,
+        searching(base_relation, () -> querier.do_read_query(linked_records,
                 null,
                 (sb, data) -> {
                     sb.append("SELECT * FROM ");
@@ -3805,7 +3826,7 @@ public class TemplateQuery {
 
                         data.add(record);
                     }
-                });
+                }));
 
         return linked_records;
     }

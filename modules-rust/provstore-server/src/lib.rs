@@ -18,6 +18,7 @@ pub mod documents;
 pub mod drawing;
 pub mod explain;
 pub mod http;
+mod openapi;
 mod program;
 
 pub use program::{run, Linked};
@@ -432,6 +433,7 @@ impl Server {
                 },
                 "/health".into(),
             ),
+            ["openapi.json"] if get => (Response::json(200, &openapi::description(self)), "/openapi.json".into()),
             ["statements"] if post => (self.statements(request, &principal).await, "/statements".into()),
             ["template", relation, "last", count] | ["template", relation, "records", count] if get => {
                 let what = format!("/template/{relation}/{}/{count}", segments[2]);
@@ -511,7 +513,7 @@ impl Server {
                 (done(self.store.mentioning(relation, id, limit, &principal).await.map(|entries| Response::json(200, &json!(entries)))), what)
             }
             ["traversal", direction @ ("backward" | "forward" | "slice")] if post => (done(self.traversal(request, direction, &principal).await), format!("/traversal/{direction}")),
-            ["health"] | ["statements"] | ["templates", "records"] | ["query", ..] | ["template", ..] | ["live", ..] | ["hash", ..] | ["rehash", ..] | ["record", ..] | ["explanation", "template", _, _] | ["mentioning", ..] | ["traversal", ..] => {
+            ["health"] | ["openapi.json"] | ["statements"] | ["templates", "records"] | ["query", ..] | ["template", ..] | ["live", ..] | ["hash", ..] | ["rehash", ..] | ["record", ..] | ["explanation", "template", _, _] | ["mentioning", ..] | ["traversal", ..] => {
                 (Response::text(405, "this method is not one of this address"), "(another method)".into())
             }
             [file] if file.starts_with("templates.") => (Response::text(405, "this method is not one of this address"), "(another method)".into()),

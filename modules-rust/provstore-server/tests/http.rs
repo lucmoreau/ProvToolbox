@@ -298,6 +298,16 @@ async fn a_request_that_is_not_as_it_should_be_is_refused_and_nothing_is_recorde
     let search = call(&address, "POST", "/templates/records", &[], "{\"base_relation\": \"x; drop table y\"}").await;
     assert_eq!((search.status, search.header("Content-Type")), (400, Some("text/plain")), "{}", search.body);
 
+    // the limit of a search as a number, or as the text of a page's field
+    for limit in [json!(10), json!("10"), json!(" 10 "), json!(""), json!(null)] {
+        let found = call(&address, "POST", "/templates/records", &[], &json!({"base_relation": "file", "limit": limit}).to_string()).await;
+        assert_eq!(found.status, 200, "{limit}: {}", found.body);
+    }
+    for limit in [json!("ten"), json!("10; drop"), json!(1.5), json!([1])] {
+        let refused = call(&address, "POST", "/templates/records", &[], &json!({"base_relation": "file", "limit": limit}).to_string()).await;
+        assert_eq!((refused.status, refused.json()["message"].as_str()), (400, Some("limit is a whole number")), "{limit}");
+    }
+
     assert_eq!(common::count(&client, "record_index").await, 0, "nothing was recorded by a request that was refused");
 
     // and the server still answers: two requests on one connection, the second recorded
@@ -493,4 +503,54 @@ async fn the_program_starts_from_its_configuration_and_stops_at_a_signal_() {
     assert!(status.status.success(), "{:?}", status.status);
     let said = String::from_utf8_lossy(&status.stderr).into_owned();
     assert!(said.contains("GET /health -> 200") && said.contains("stopped"), "{said}");
+}
+
+#[test]
+fn every_address_described_is_answered() {
+    support::run(every_address_described_is_answered_);
+}
+
+async fn every_address_described_is_answered_() {
+    let Some((config, catalogue)) = common::installed("described", common::library("plead")) else { return };
+    let queries = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("queries-described");
+    std::fs::create_dir_all(&queries).unwrap();
+    std::fs::write(queries.join("counted.sql"), "SELECT count(*) AS n FROM record_index").unwrap();
+    let mut running = support::start(config.queries([queries]), &catalogue, Config { path_prefix: "/x/provapi".into(), ..support::config() }).await;
+    let address = running.address.clone();
+    let said = call(&address, "GET", "/x/provapi/openapi.json", &[], "").await;
+    assert_eq!((said.status, said.header("Content-Type")), (200, Some("application/json")));
+    let description = said.json();
+    assert_eq!((description["openapi"].as_str(), description["servers"][0]["url"].as_str()), (Some("3.0.3"), Some("/x/provapi")));
+    assert!(description.get("security").is_none(), "no token is asked by this server");
+    assert!(description["paths"].get("/explanation/template/{template}/{id}").is_none(), "nothing is explained by this server");
+    assert_eq!(description["paths"].get("/template/{template}/{id}.provn").is_some(), cfg!(feature = "linked"));
+    // what is referred to is there
+    for reference in said.body.split("\"$ref\":\"#").skip(1).map(|rest| rest.split('"').next().unwrap()) {
+        assert!(description.pointer(reference).is_some(), "{reference}");
+    }
+    let (template, simple) = catalogue.templates.iter().find_map(|(fqn, t)| if let Template::Simple(s) = t { Some((fqn.clone(), s)) } else { None }).unwrap();
+    let node = json!({"template": template, "id": 1, "property": simple.variables[simple.nodes[0] - 1].name});
+    let mut asked = 0;
+    for (path, operations) in description["paths"].as_object().unwrap() {
+        for (method, _) in operations.as_object().unwrap() {
+            let relation = if path.starts_with("/template/") { &simple.name } else { &catalogue.search[0] };
+            let target = path.replace("{template}", &template).replace("{relation}", relation).replace("{name}", "counted").replace("{variable}", node["property"].as_str().unwrap()).replace("{id}", "1").replace("{count}", "1");
+            assert!(!target.contains('{'), "{target}");
+            let body = match path.as_str() {
+                "/statements" => bean(&template, simple, 1, false),
+                "/templates/records" => json!({"base_relation": relation}),
+                p if p.starts_with("/templates.") => json!({"key": [{"isA": template, "ID": 1}]}),
+                "/traversal/slice" => json!({"from": node, "to": node}),
+                p if p.starts_with("/traversal/") => json!({"from": node}),
+                _ => json!({}),
+            };
+            let headers = if path == "/statements" { vec![("Content-Type", TEMPLATE_JSON), ("Accept", TEMPLATE_JSON)] } else { vec![] };
+            let answer = call(&address, &method.to_uppercase(), &format!("/x/provapi{target}"), &headers, if method == "post" { body.to_string() } else { String::new() }.as_str()).await;
+            // (a record that is not there yet is 404 at /record and 400 at /rehash, each with its reason)
+            assert!(answer.status == 200 || (["/record/{template}/{id}", "/rehash/template/{template}/{id}"].contains(&path.as_str()) && answer.body.contains("not found") && answer.body.starts_with('{')), "{method} {target}: {} {}", answer.status, answer.body);
+            asked += 1;
+        }
+    }
+    assert!(asked >= 14, "{asked}");
+    running.stop().await;
 }

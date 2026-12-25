@@ -164,8 +164,17 @@ async fn a_unique_value_registered_again_makes_the_same_rows_in_both_stores() {
         }
         assert_eq!(answers[6]["lines"].as_array().unwrap().len(), 0, "not read by a principal who did not register it");
     }
+    // The Java store adds a row of record_index and removes it when it is one too many, which uses its number; the Rust store does not
+    // add it (T77). So the rows are the same, in the same order, and their own numbers are not.
+    let without_number = |rows: &[String]| -> Vec<Json> {
+        rows.iter().map(|row| { let mut row: Json = serde_json::from_str(row).unwrap(); row.as_object_mut().unwrap().remove("id").unwrap(); row }).collect()
+    };
     let (java_tables, rust_tables) = (tables("java_registry", &own).await, tables("rust_registry", &own).await);
     for ((table, j), (_, r)) in java_tables.iter().zip(&rust_tables) {
+        if table == "record_index" {
+            assert_eq!(without_number(j), without_number(r), "the table {table}");
+            continue;
+        }
         assert_eq!(j, r, "the table {table}");
     }
 }

@@ -422,6 +422,9 @@ impl Inner {
                 let arguments: Vec<String> =
                     bean::parameters(simple).enumerate().map(|(i, v)| format!("input_{} => ${}::text::{}", v.sql.to_lowercase(), i + 1, v.sql_type)).collect();
                 let n = parameters.len();
+                if simple.variables.iter().any(|v| v.unique && v.stored) {
+                    return self.insert_unique(connection, template, simple, parameters, &arguments.join(", "), submission).await;
+                }
                 let sql = format!(
                     "WITH r AS (SELECT * FROM insert_{name}({arguments})), \
                      i AS (INSERT INTO record_index(key, table_name, principal, submission_key) SELECT id, '{name}', ${p}::text, ${k}::text FROM r RETURNING id) \
@@ -439,28 +442,8 @@ impl Inner {
                 let (id, index): (i32, i32) = (row.get(0), row.get(1));
                 let values = self.read_simple(connection, simple, id).await?.ok_or_else(|| Error::Catalogue(format!("{template}: the record {id} just inserted is not in its table")))?;
                 let hashed = line::hash_simple(id, &line::line(template, simple, &values).map_err(unsupported)?);
-                // A unique value that is registered again is answered with the record of its first registration: its relations are
-                // there already, and are not written again; and it has one row of record_index for each principal who registered
-                // it, so the row just made is removed if this principal had one. The record's other rows tell: this statement sees
-                // those of the registrations that ended before it, and a registration made at the same time ended before the
-                // insert function answered this one.
-                let (registered, has_row) = if simple.variables.iter().any(|v| v.unique && v.stored) {
-                    let earlier = connection
-                        .query("SELECT count(*), count(*) FILTER (WHERE principal = $4::text) FROM record_index WHERE key = $1 AND table_name = $2 AND id <> $3", &[&id, &simple.name, &index, principal])
-                        .await?;
-                    let (all, own): (i64, i64) = (earlier[0].get(0), earlier[0].get(1));
-                    (all > 0, own > 0)
-                } else {
-                    (false, false)
-                };
-                if !registered {
-                    relations::write(connection, template, simple, &[(id, &values)]).await?;
-                }
-                if has_row {
-                    connection.execute("DELETE FROM record_index WHERE id = $1", &[&index]).await?;
-                } else {
-                    self.keep_hash(connection, index, &hashed).await?;
-                }
+                relations::write(connection, template, simple, &[(id, &values)]).await?;
+                self.keep_hash(connection, index, &hashed).await?;
                 Ok(Recorded { outputs: answer(template, simple, id, &values)?, id, hash: Some(hashed.hash), replayed: false, differs: false })
             }
             Prepared::Composite { template, composite, element, elements } => {
@@ -503,6 +486,53 @@ impl Inner {
                 Ok(Recorded { outputs: self.composite_answer(template, composite, element, id, &read, true)?, id, hash: Some(hashed.hash), replayed: false, differs: false })
             }
         }
+    }
+
+    /// As [`Self::insert`], for a record that has a unique value. A value that is registered again is answered with the record of its
+    /// first registration: its relations are there already, and are not written again; and it has one row of `record_index` for each
+    /// principal who registered it. The row is added only when it is known to be wanted, so that a role that may delete nothing can
+    /// record. The record's other rows tell: they are read by a statement of its own, after the insert function, which waited
+    /// for a registration of the same value under way, so that the rows of that one are seen.
+    async fn insert_unique(
+        &self,
+        connection: &mut Pooled,
+        template: &str,
+        simple: &Simple,
+        parameters: &[Option<String>],
+        arguments: &str,
+        submission: &Submission,
+    ) -> std::result::Result<Recorded<Json>, Failure> {
+        let (principal, key) = (&submission.principal, &submission.key);
+        let params: Vec<&(dyn ToSql + Sync)> = parameters.iter().map(|p| p as &(dyn ToSql + Sync)).collect();
+        let rows = connection.query(&format!("SELECT id FROM insert_{}({arguments})", simple.name), &params).await?;
+        let id: i32 = one(&rows, template)?.get(0);
+        let values = self.read_simple(connection, simple, id).await?.ok_or_else(|| Error::Catalogue(format!("{template}: the record {id} just inserted is not in its table")))?;
+        let hashed = line::hash_simple(id, &line::line(template, simple, &values).map_err(unsupported)?);
+        let earlier = connection
+            .query(
+                "SELECT count(*), count(*) FILTER (WHERE principal = $3::text), EXISTS (SELECT 1 FROM record_index WHERE submission_key = $4::text) \
+                 FROM record_index WHERE key = $1 AND table_name = $2",
+                &[&id, &simple.name, principal, key],
+            )
+            .await?;
+        let (all, own, used): (i64, i64, bool) = (earlier[0].get(0), earlier[0].get(1), earlier[0].get(2));
+        if used {
+            return Err(Failure::KeyUsed);
+        }
+        if all == 0 {
+            relations::write(connection, template, simple, &[(id, &values)]).await?;
+        }
+        if own == 0 {
+            let added = connection
+                .try_query("INSERT INTO record_index(key, table_name, principal, submission_key) VALUES ($1, $2, $3::text, $4::text) RETURNING id", &[&id, &simple.name, principal, key])
+                .await
+                .map_err(|e| match Error::violated(&e) {
+                    Some(("23505", Some(SUBMISSION_KEY_INDEX))) if key.is_some() => Failure::KeyUsed,
+                    _ => Failure::Other(e.into()),
+                })?;
+            self.keep_hash(connection, one(&added, template)?.get(0), &hashed).await?;
+        }
+        Ok(Recorded { outputs: answer(template, simple, id, &values)?, id, hash: Some(hashed.hash), replayed: false, differs: false })
     }
 
     /// The answer to a submission whose key had been used: that of the record that has the key.

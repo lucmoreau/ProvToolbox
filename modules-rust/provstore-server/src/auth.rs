@@ -16,11 +16,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// The algorithms of signature that are accepted.
 const ALGORITHMS: [&str; 9] = ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "EdDSA"];
 /// How long the issuer is given to answer.
-const FETCH_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const FETCH_TIMEOUT: Duration = Duration::from_secs(5);
 /// The largest answer read from the issuer.
-const MAX_FETCHED: u64 = 1024 * 1024;
+pub(crate) const MAX_FETCHED: u64 = 1024 * 1024;
 
-type Key = Map<String, Json>;
+pub(crate) type Key = Map<String, Json>;
 
 /// Why a request is not answered.
 #[derive(Debug, Clone, PartialEq)]
@@ -39,8 +39,8 @@ enum Source {
     File,
     /// The address of the keys (a JWKS).
     Url(String),
-    /// The issuer, which says where its keys are (`/.well-known/openid-configuration`).
-    Issuer(String),
+    /// The issuer, which says where its keys are (`/.well-known/openid-configuration`): its name, and where this server reaches it.
+    Issuer(String, String),
 }
 
 #[derive(Default)]
@@ -74,8 +74,13 @@ pub struct Bearer {
     fetching: tokio::sync::Mutex<()>,
 }
 
+/// Bytes in base 64 for URLs, without padding.
+pub(crate) fn to_base64url(bytes: &[u8]) -> String {
+    crate::base64(bytes).trim_end_matches('=').replace('+', "-").replace('/', "_")
+}
+
 /// The bytes of a text in base 64 for URLs, without padding (padding is tolerated).
-fn base64url(text: &str) -> Option<Vec<u8>> {
+pub(crate) fn base64url(text: &str) -> Option<Vec<u8>> {
     let text = text.trim_end_matches('=');
     let mut out = Vec::with_capacity(text.len() * 3 / 4);
     let (mut bits, mut count) = (0u32, 0u32);
@@ -99,7 +104,7 @@ fn base64url(text: &str) -> Option<Vec<u8>> {
     (count < 6 && bits == 0).then_some(out)
 }
 
-fn object(part: &str) -> Option<Key> {
+pub(crate) fn object(part: &str) -> Option<Key> {
     match serde_json::from_slice(&base64url(part)?) {
         Ok(Json::Object(object)) => Some(object),
         _ => None,
@@ -119,7 +124,7 @@ fn claim<'a>(claims: &'a Key, name: &str) -> Option<&'a Json> {
 }
 
 /// The values of a claim that is a text, a text of several words, or an array of texts.
-fn values(value: Option<&Json>) -> Vec<&str> {
+pub(crate) fn values(value: Option<&Json>) -> Vec<&str> {
     match value {
         Some(Json::String(text)) => text.split_whitespace().collect(),
         Some(Json::Array(items)) => items.iter().filter_map(Json::as_str).collect(),
@@ -154,9 +159,10 @@ fn authorities(file: &str) -> Result<rustls::RootCertStore, String> {
 }
 
 /// What asks the issuer: trusting the public certificate authorities, and those of this file if there is one.
-fn agent(file: Option<&str>) -> Result<ureq::Agent, String> {
+pub(crate) fn agent(file: Option<&str>) -> Result<ureq::Agent, String> {
     // (a redirection is not followed: the keys are where the configuration, or the issuer, says)
-    let builder = ureq::AgentBuilder::new().timeout(FETCH_TIMEOUT).redirects(0);
+    // (nor is a connection kept: one that the issuer had closed would fail a request for tokens, which is not made again)
+    let builder = ureq::AgentBuilder::new().timeout(FETCH_TIMEOUT).redirects(0).max_idle_connections(0);
     let Some(file) = file else { return Ok(builder.build()) };
     let roots = authorities(file)?;
     // (ring's algorithms, those that ureq uses without this file: deprecated for having no post-quantum key exchange)
@@ -176,15 +182,30 @@ fn fetch(agent: &ureq::Agent, url: &str) -> Result<Json, String> {
     serde_json::from_str(&text).map_err(|e| format!("{url}: not JSON: {e}"))
 }
 
+/// An address of the issuer, as it is reached by its other address: `from` replaced by `to` where the address starts with it.
+pub(crate) fn moved(url: &str, from: &str, to: &str) -> String {
+    let (from, to) = (from.trim_end_matches('/'), to.trim_end_matches('/'));
+    match url.strip_prefix(from) {
+        Some(rest) if rest.is_empty() || rest.starts_with(['/', '?']) => format!("{to}{rest}"),
+        _ => url.to_string(),
+    }
+}
+
+/// What the issuer of this name says of itself, asked at this address.
+pub(crate) fn discover(agent: &ureq::Agent, issuer: &str, address: &str) -> Result<Json, String> {
+    let said = fetch(agent, &format!("{}/.well-known/openid-configuration", address.trim_end_matches('/')))?;
+    if said.get("issuer").and_then(Json::as_str) != Some(issuer) {
+        return Err(format!("{address}: its configuration is of another issuer than {issuer}"));
+    }
+    Ok(said)
+}
+
 fn fetch_keys(agent: &ureq::Agent, source: &Source) -> Result<Vec<Key>, String> {
     let url = match source {
         Source::Url(url) => url.clone(),
-        Source::Issuer(issuer) => {
-            let said = fetch(agent, &format!("{}/.well-known/openid-configuration", issuer.trim_end_matches('/')))?;
-            if said.get("issuer").and_then(Json::as_str) != Some(issuer.as_str()) {
-                return Err(format!("{issuer}: its configuration is of another issuer"));
-            }
-            said.get("jwks_uri").and_then(Json::as_str).ok_or_else(|| format!("{issuer}: its configuration has no jwks_uri"))?.to_string()
+        Source::Issuer(issuer, address) => {
+            let said = discover(agent, issuer, address)?;
+            moved(said.get("jwks_uri").and_then(Json::as_str).ok_or_else(|| format!("{issuer}: its configuration has no jwks_uri"))?, issuer, address)
         }
         Source::File => return Err("the keys are of a file".into()),
     };
@@ -225,13 +246,18 @@ fn signed(algorithm: &str, key: &Key, message: &[u8], signed: &[u8]) -> bool {
     }
 }
 
+/// The seconds since 1970.
+pub(crate) fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
 impl Bearer {
     /// The check that the configuration asks for; none if it names neither an issuer nor keys.
     pub fn new(config: &Config) -> Result<Option<Bearer>, String> {
         let source = match (&config.bearer_keys, &config.bearer_issuer) {
             (Some(keys), _) if keys.starts_with("http://") || keys.starts_with("https://") => Source::Url(keys.clone()),
             (Some(_), _) => Source::File,
-            (None, Some(issuer)) => Source::Issuer(issuer.clone()),
+            (None, Some(issuer)) => Source::Issuer(issuer.clone(), config.issuer_address.clone().unwrap_or_else(|| issuer.clone())),
             (None, None) => return Ok(None),
         };
         let mut keys = Keys::default();
@@ -263,7 +289,7 @@ impl Bearer {
         let keys = match &self.source {
             Source::File => "keys of a file".to_string(),
             Source::Url(url) => format!("the keys at {url}"),
-            Source::Issuer(issuer) => format!("the keys that {issuer} publishes"),
+            Source::Issuer(issuer, _) => format!("the keys that {issuer} publishes"),
         };
         format!("the claim {} of a bearer token checked with {keys}", self.principal_claim)
     }
@@ -309,11 +335,22 @@ impl Bearer {
 
     /// The principal of a request, from its `Authorization` header.
     pub async fn check(&self, authorization: Option<&str>) -> Result<String, Refusal> {
-        let invalid = |message: &str| Refusal::Unauthorized { message: message.into(), given: true };
         let token = authorization.and_then(|value| value.trim().split_once(' ')).filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer")).map(|(_, token)| token.trim());
         let Some(token) = token.filter(|token| !token.is_empty()) else {
             return Err(Refusal::Unauthorized { message: "a request carries a bearer token: Authorization: Bearer <token>".into(), given: false });
         };
+        self.check_token(token).await
+    }
+
+    /// The principal that a token gives.
+    pub async fn check_token(&self, token: &str) -> Result<String, Refusal> {
+        let claims = self.signed_claims(token).await?;
+        self.claims(&claims, now())
+    }
+
+    /// What a token claims, if a key of the issuer signed it; nothing else of it is checked.
+    pub(crate) async fn signed_claims(&self, token: &str) -> Result<Key, Refusal> {
+        let invalid = |message: &str| Refusal::Unauthorized { message: message.into(), given: true };
         let parts: Vec<&str> = token.split('.').collect();
         let (Some(header), Some(claims), Some(signature)) = (parts.first().and_then(|p| object(p)), parts.get(1).and_then(|p| object(p)), parts.get(2).and_then(|p| base64url(p))) else {
             return Err(invalid("the token is not a signed JWT"));
@@ -332,8 +369,7 @@ impl Bearer {
         if !by_a_key {
             return Err(invalid("the token is not signed by a key of the issuer"));
         }
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        self.claims(&claims, now)
+        Ok(claims)
     }
 
     /// The principal that the claims of a token give, its signature having been checked; `now` in seconds since 1970.
@@ -405,6 +441,16 @@ mod tests {
         assert_eq!(base64url("").unwrap(), b"");
         // not of the alphabet; a length that no bytes make; bits left over
         assert!(base64url("a+b").is_none() && base64url("a").is_none() && base64url("-_9").is_none());
+    }
+
+    #[test]
+    fn an_issuer_with_two_addresses() {
+        let to = |url: &str| moved(url, "https://login.example/realms/main/", "http://issuer:8080/realms/main");
+        assert_eq!(to("https://login.example/realms/main/certs"), "http://issuer:8080/realms/main/certs");
+        assert_eq!(to("https://login.example/realms/main?a=b"), "http://issuer:8080/realms/main?a=b");
+        // another realm, another host: as they are
+        assert_eq!(to("https://login.example/realms/mainly/certs"), "https://login.example/realms/mainly/certs");
+        assert_eq!(to("https://keys.example/certs"), "https://keys.example/certs");
     }
 
     #[test]

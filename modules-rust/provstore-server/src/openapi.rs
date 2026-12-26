@@ -99,6 +99,10 @@ pub(crate) fn description(server: &Server) -> Json {
     if server.bearer.is_some() {
         description["components"]["securitySchemes"] = json!({"bearer": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}});
         description["security"] = json!([{"bearer": []}]);
+        if let Some(signin) = &server.signin {
+            description["components"]["securitySchemes"]["session"] = json!({"type": "apiKey", "in": "cookie", "name": signin.cookie_name()});
+            description["security"] = json!([{"bearer": []}, {"session": []}]);
+        }
     }
     description
 }

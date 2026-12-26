@@ -6,7 +6,7 @@
 //! configuration names ([`explain`]).
 //!
 //! Who asks is known in one of four ways, that the configuration names ([`Access`]): people sign in with a browser and programs send a
-//! bearer token, which is the default; a bearer token only ([`auth`]); a header that a proxy sets; or nobody is asked, and every request
+//! bearer token, which is the default ([`signin`]); a bearer token only ([`auth`]); a header that a proxy sets; or nobody is asked, and every request
 //! is by the principal `nil`, as in the Java service without authentication.
 
 //!
@@ -18,8 +18,12 @@ pub mod documents;
 pub mod drawing;
 pub mod explain;
 pub mod http;
+pub mod issuer;
 mod openapi;
+pub mod pages;
 mod program;
+pub mod session;
+pub mod signin;
 
 pub use program::{run, Linked};
 
@@ -426,6 +430,10 @@ pub struct Server {
     pub config: Config,
     /// The check of the bearer token of a request, if the configuration asks for one.
     pub bearer: Option<auth::Bearer>,
+    /// The sign-in of people, and their sessions, if the configuration asks for it.
+    pub signin: Option<signin::SignIn>,
+    /// The files that are delivered, if the configuration names a folder.
+    pub pages: Option<pages::Pages>,
     /// The program that explains records, if the configuration names one.
     pub explainer: Option<explain::Explainer>,
     /// What makes the documents of records, in a program built for a catalogue.
@@ -494,12 +502,11 @@ impl Server {
     /// records are explained and the descriptor cannot be.
     pub fn new(store: Store, config: Config) -> Result<Server, String> {
         config.check_access()?;
-        if config.access == Access::SignIn {
-            return Err("the sign-in is not built yet".into());
-        }
         let bearer = auth::Bearer::new(&config)?;
+        let signin = if config.access == Access::SignIn { Some(signin::SignIn::new(&config)?) } else { None };
+        let pages = config.pages.as_deref().map(pages::Pages::new).transpose()?;
         let explainer = explain::Explainer::new(&config)?;
-        Ok(Server { store, config, bearer, explainer, documents: None, dot: None })
+        Ok(Server { store, config, bearer, signin, pages, explainer, documents: None, dot: None })
     }
 
     /// The server, with the builders of its catalogue: it then answers records as documents, and draws them if Graphviz is there. An
@@ -510,48 +517,97 @@ impl Server {
         Ok(self)
     }
 
-    /// Who asks: from the bearer token if tokens are checked, else from the proxy's header if one is named, else `nil`.
-    async fn principal(&self, request: &Request) -> Result<String, Response> {
-        match &self.bearer {
-            Some(bearer) => bearer.check(request.header("authorization")).await.map_err(|refused| {
-                if let auth::Refusal::Unauthorized { message, .. } | auth::Refusal::Forbidden(message) = &refused {
-                    log::info!("a request refused: {message}");
+    /// Who asks: by a bearer token or a session, by the proxy's header, or `nil`; and whether by a session. Else the answer.
+    async fn principal(&self, request: &Request) -> Result<(String, bool), Response> {
+        let Some(bearer) = &self.bearer else {
+            return Ok((self.config.principal_header.as_deref().and_then(|header| request.header(header)).map(str::trim).filter(|p| !p.is_empty()).unwrap_or(UNKNOWN_PRINCIPAL).to_string(), false));
+        };
+        let refused = |refused: auth::Refusal| {
+            if let auth::Refusal::Unauthorized { message, .. } | auth::Refusal::Forbidden(message) = &refused {
+                log::info!("a request refused: {message}");
+            }
+            refusal(refused)
+        };
+        // (what a request says of itself comes before what the browser adds to it)
+        match &self.signin {
+            Some(signin) if request.header("authorization").is_none() => match signin.asked(request, bearer).await {
+                signin::Asked::By(_) if request.method != "GET" && request.method != "HEAD" && !signin.is_own(request) => {
+                    log::warn!("a request of a session refused: it does not come from a page of this server");
+                    Err(signin::not_own())
                 }
-                refusal(refused)
-            }),
-            None => Ok(self.config.principal_header.as_deref().and_then(|header| request.header(header)).map(str::trim).filter(|p| !p.is_empty()).unwrap_or(UNKNOWN_PRINCIPAL).to_string()),
+                signin::Asked::By(principal) => Ok((principal, true)),
+                signin::Asked::Nobody => Err(signin.nobody(request).await),
+                signin::Asked::Refused(why) => Err(refused(why)),
+            },
+            _ => bearer.check(request.header("authorization")).await.map(|principal| (principal, false)).map_err(refused),
         }
     }
 
     /// Answers a request; logs its outcome, and nothing of what a record holds.
     pub async fn answer(&self, request: &Request) -> Response {
         let started = Instant::now();
+        let (response, what) = self.answered(request).await;
+        log::info!("{} {} -> {} in {} ms", request.method, what, response.status, started.elapsed().as_millis());
+        response
+    }
+
+    /// The response, and what the request was, as it may be logged.
+    async fn answered(&self, request: &Request) -> (Response, String) {
         let (path, _) = request.target.split_once('?').unwrap_or((&request.target, ""));
         let segments: Vec<String> = path.split('/').filter(|s| !s.is_empty()).map(http::percent_decoded).collect();
         let segments: Vec<&str> = segments.iter().map(String::as_str).collect();
-        // under the prefix, if there is one; the health of the server at the root too, for what watches it without knowing the prefix
-        let prefix: Vec<&str> = self.config.path_prefix.split('/').filter(|s| !s.is_empty()).collect();
-        let (response, what) = match segments.strip_prefix(prefix.as_slice()) {
-            Some(segments) => self.route(request, segments).await,
-            None if segments == ["health"] => self.route(request, &segments).await,
-            None => (Response::text(404, "not found"), "(outside the prefix)".into()),
+        let under = |path: &str| {
+            let above = path.split('/').filter(|s| !s.is_empty()).count();
+            (segments.len() >= above && path.split('/').filter(|s| !s.is_empty()).eq(segments[..above].iter().copied())).then(|| segments[above..].to_vec())
         };
-        log::info!("{} {} -> {} in {} ms", request.method, what, response.status, started.elapsed().as_millis());
-        response.header("Access-Control-Allow-Origin", "*")
+        // a page of another site may read what is answered without a cookie
+        let public = |response: Response| response.header("Access-Control-Allow-Origin", "*");
+        // under the prefix, if there is one; the health of the server at the root too, for what watches it without knowing the prefix
+        let (prefixed, paged) = (under(&self.config.path_prefix), under(self.config.context()));
+        if prefixed.as_deref() == Some(&["health"]) || segments == ["health"] {
+            let (response, what) = self.route(request, &["health"], "").await;
+            return (public(response), what);
+        }
+        if let (Some(signin), Some(bearer), Some([name])) = (&self.signin, &self.bearer, paged.as_deref()) {
+            if let Some(response) = signin.answer(request, name, bearer).await {
+                return (response, format!("/{name}"));
+            }
+        }
+        let pages = self.pages.as_ref().zip(paged);
+        if prefixed.is_none() && pages.is_none() {
+            return (public(Response::text(404, "not found")), "(outside the prefix)".into());
+        }
+        let (principal, session) = match self.principal(request).await {
+            Ok(asked) => asked,
+            Err(refused) if self.signin.is_some() && request.header("authorization").is_none() => return (refused.header("Cache-Control", "no-store"), "(refused)".into()),
+            Err(refused) => return (public(refused), "(refused)".into()),
+        };
+        let unknown = "(unknown)";
+        let (mut response, mut what) = match &prefixed {
+            Some(segments) => self.route(request, segments, &principal).await,
+            None => (Response::text(404, "not found"), unknown.into()),
+        };
+        match pages {
+            // what is not an address of the server may be a file
+            Some((pages, names)) if what == unknown => {
+                response = pages.answer(request, self.config.context(), &names).await;
+                what = "(a page)".into();
+            }
+            // an address of the server answers what records hold: no script in it runs, whatever a browser makes of it
+            _ => response = response.header("Content-Security-Policy", "script-src 'none'; object-src 'none'; base-uri 'none'"),
+        }
+        response = response.header("X-Content-Type-Options", "nosniff");
+        if session {
+            (response.header("Cache-Control", "private, no-cache").header("X-Frame-Options", "SAMEORIGIN"), what)
+        } else {
+            (public(response), what)
+        }
     }
 
     /// The response, and what the request was, as it may be logged: its endpoint, with the template and identifier it names.
-    async fn route(&self, request: &Request, segments: &[&str]) -> (Response, String) {
+    async fn route(&self, request: &Request, segments: &[&str], principal: &str) -> (Response, String) {
         let get = request.method == "GET";
         let post = request.method == "POST";
-        // the health of the server is said to anyone; everything else to who may ask
-        let principal = match segments {
-            ["health"] => String::new(),
-            _ => match self.principal(request).await {
-                Ok(principal) => principal,
-                Err(refused) => return (refused, "(refused)".into()),
-            },
-        };
         let number = |text: &str| text.parse::<i32>().ok();
         let done = |r: provstore::Result<Response>| r.unwrap_or_else(|e| failure(&e));
         match segments {
@@ -570,14 +626,14 @@ impl Server {
                 "/health".into(),
             ),
             ["openapi.json"] if get => (Response::json(200, &openapi::description(self)), "/openapi.json".into()),
-            ["statements"] if post => (self.statements(request, &principal).await, "/statements".into()),
+            ["statements"] if post => (self.statements(request, principal).await, "/statements".into()),
             ["template", relation, "last", count] | ["template", relation, "records", count] if get => {
                 let what = format!("/template/{relation}/{}/{count}", segments[2]);
                 let Some(count) = count.strip_suffix(".json").and_then(|c| c.parse::<i64>().ok()) else { return (Response::text(404, "not found"), what) };
                 let answer = if segments[2] == "last" {
-                    self.store.recent(relation, count, &principal).await.map(|ids| Response::json(200, &json!(ids)))
+                    self.store.recent(relation, count, principal).await.map(|ids| Response::json(200, &json!(ids)))
                 } else {
-                    self.store.recent_records(relation, count, &principal).await.map(|rows| Response::json(200, &Json::Array(rows.iter().map(|r| r.row()).collect())))
+                    self.store.recent_records(relation, count, principal).await.map(|rows| Response::json(200, &Json::Array(rows.iter().map(|r| r.row()).collect())))
                 };
                 (done(answer), what)
             }
@@ -585,30 +641,30 @@ impl Server {
                 let what = format!("/template/{template}/{file}");
                 let Some((id, extension)) = file.split_once('.').and_then(|(id, extension)| Some((number(id)?, extension))) else { return (Response::text(404, "not found"), what) };
                 if extension != "csv" {
-                    return (done(self.document(template, id, extension, &principal).await), what);
+                    return (done(self.document(template, id, extension, principal).await), what);
                 }
-                let answer = self.store.get(template, id, &principal).await.map(|found| Response::new(200, "text/csv", found.map(|r| r.csv()).unwrap_or_default().into_bytes()));
+                let answer = self.store.get(template, id, principal).await.map(|found| Response::new(200, "text/csv", found.map(|r| r.csv()).unwrap_or_default().into_bytes()));
                 (done(answer), what)
             }
             ["template", template, id, variable] if get => {
                 let what = format!("/template/{template}/{id}/{variable}");
                 let Some(id) = number(id) else { return (Response::text(404, "not found"), what) };
-                (done(self.node_of_variable(request, template, id, variable, &principal).await), what)
+                (done(self.node_of_variable(request, template, id, variable, principal).await), what)
             }
-            ["live", relation, id] if get => (done(self.live(request, relation, id, &principal).await), format!("/live/{relation}/{id}")),
-            [file] if post && file.starts_with("templates.") => (done(self.documents_of(request, &file["templates.".len()..], &principal).await), format!("/{file}")),
+            ["live", relation, id] if get => (done(self.live(request, relation, id, principal).await), format!("/live/{relation}/{id}")),
+            [file] if post && file.starts_with("templates.") => (done(self.documents_of(request, &file["templates.".len()..], principal).await), format!("/{file}")),
             ["hash", "template", template, id] if get => {
                 let what = format!("/hash/template/{template}/{id}");
                 let Some(id) = number(id) else { return (Response::text(404, "not found"), what) };
-                let answer = self.store.hash(template, id, &principal).await.map(|hash| Response::json(200, &hash.map_or(json!({}), |h| json!({"SHA3-512": h}))));
+                let answer = self.store.hash(template, id, principal).await.map(|hash| Response::json(200, &hash.map_or(json!({}), |h| json!({"SHA3-512": h}))));
                 (done(answer), what)
             }
             ["rehash", "template", template, id] if get => {
                 let what = format!("/rehash/template/{template}/{id}");
                 let Some(id) = number(id) else { return (Response::text(404, "not found"), what) };
-                (done(self.rehash(template, id, &principal).await), what)
+                (done(self.rehash(template, id, principal).await), what)
             }
-            ["templates", "records"] if post => (done(self.search(request, &principal).await), "/templates/records".into()),
+            ["templates", "records"] if post => (done(self.search(request, principal).await), "/templates/records".into()),
             ["query", "list-of-queries"] if get => (Response::json(200, &json!(self.store.queries())), "/query/list-of-queries".into()),
             ["query", name, "post"] if post => {
                 let what = format!("/query/{name}/post");
@@ -627,7 +683,7 @@ impl Server {
             ["record", template, id] if get => {
                 let what = format!("/record/{template}/{id}");
                 let Some(id) = number(id) else { return (Response::text(404, "not found"), what) };
-                let answer = self.store.get(template, id, &principal).await.map(|found| match found {
+                let answer = self.store.get(template, id, principal).await.map(|found| match found {
                     Some(read) => Response::json(
                         200,
                         &json!({"template": read.template, "id": read.id,
@@ -640,15 +696,15 @@ impl Server {
             ["explanation", "template", template, id] if get => {
                 let what = format!("/explanation/template/{template}/{id}");
                 let Some(id) = number(id) else { return (Response::text(404, "not found"), what) };
-                (done(self.explanation(request, template, id, &principal).await), what)
+                (done(self.explanation(request, template, id, principal).await), what)
             }
             ["mentioning", relation, id] if get => {
                 let what = format!("/mentioning/{relation}/{id}");
                 let Some(id) = number(id) else { return (Response::text(404, "not found"), what) };
                 let limit = request.query("limit").and_then(|l| l.parse::<i64>().ok());
-                (done(self.store.mentioning(relation, id, limit, &principal).await.map(|entries| Response::json(200, &json!(entries)))), what)
+                (done(self.store.mentioning(relation, id, limit, principal).await.map(|entries| Response::json(200, &json!(entries)))), what)
             }
-            ["traversal", direction @ ("backward" | "forward" | "slice")] if post => (done(self.traversal(request, direction, &principal).await), format!("/traversal/{direction}")),
+            ["traversal", direction @ ("backward" | "forward" | "slice")] if post => (done(self.traversal(request, direction, principal).await), format!("/traversal/{direction}")),
             ["health"] | ["openapi.json"] | ["statements"] | ["templates", "records"] | ["query", ..] | ["template", ..] | ["live", ..] | ["hash", ..] | ["rehash", ..] | ["record", ..] | ["explanation", "template", _, _] | ["mentioning", ..] | ["traversal", ..] => {
                 (Response::text(405, "this method is not one of this address"), "(another method)".into())
             }

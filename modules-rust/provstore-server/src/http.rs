@@ -77,6 +77,9 @@ impl Response {
     fn reason(&self) -> &'static str {
         match self.status {
             200 => "OK",
+            302 => "Found",
+            303 => "See Other",
+            304 => "Not Modified",
             400 => "Bad Request",
             401 => "Unauthorized",
             403 => "Forbidden",
@@ -97,14 +100,17 @@ impl Response {
         }
     }
 
-    fn bytes(&self, close: bool) -> Vec<u8> {
+    /// The answer as it is sent; to `HEAD`, without its body.
+    fn bytes(&self, close: bool, head: bool) -> Vec<u8> {
         let mut out = format!("HTTP/1.1 {} {}\r\n", self.status, self.reason());
         for (name, value) in &self.headers {
             out.push_str(&format!("{name}: {value}\r\n"));
         }
         out.push_str(&format!("Content-Length: {}\r\n{}\r\n", self.body.len(), if close { "Connection: close\r\n" } else { "" }));
         let mut bytes = out.into_bytes();
-        bytes.extend_from_slice(&self.body);
+        if !head {
+            bytes.extend_from_slice(&self.body);
+        }
         bytes
     }
 }
@@ -196,14 +202,15 @@ where
         match read_request(&mut stream, &mut buffer, max_body).await {
             Ok(request) => {
                 let close = request.header("connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
+                let head = request.method == "HEAD";
                 let response = answer(request).await;
-                if stream.write_all(&response.bytes(close)).await.is_err() || close {
+                if stream.write_all(&response.bytes(close, head)).await.is_err() || close {
                     break;
                 }
             }
             Err(Refusal::Answer(response)) => {
                 // what follows on the connection cannot be told from the request that was refused: answered, and closed
-                let _ = stream.write_all(&response.bytes(true)).await;
+                let _ = stream.write_all(&response.bytes(true, false)).await;
                 break;
             }
             Err(Refusal::Gone) => break,

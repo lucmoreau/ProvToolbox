@@ -112,6 +112,15 @@ async fn program(linked: Option<Linked>) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Some(signin) = &server.signin {
+        log::info!("people sign in with {}, as the client {}, and come back to {}{}/callback", signin.issuer.name, signin.issuer.client, server.config.public_url.trim_end_matches('/'), server.config.context());
+        if signin.in_clear() {
+            log::warn!("public_url is not https://: the cookies of sessions, and tokens, cross the network in clear");
+        }
+    }
+    if server.pages.is_some() {
+        log::info!("pages are delivered under {}/", server.config.context());
+    }
     log::info!("the catalogue {} on {}; the principal of a request: {}", server.store.catalogue().name.as_deref().unwrap_or("(unnamed)"), server.config.listen, match (&server.bearer, &server.config.principal_header) {
         (Some(bearer), _) => bearer.described(),
         (None, Some(header)) => format!("the header {header}"),

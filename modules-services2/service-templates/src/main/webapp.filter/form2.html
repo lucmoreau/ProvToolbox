@@ -80,6 +80,42 @@
 <div class="row header small">
     <div class="col-lg-12 text-left">
         <h4>${form.dashboard.title}</h4>
+<!-- T84: who is signed in, and what to do when a session has ended. A server whose sign-in says nothing of itself (no address
+     "session") leaves this empty; a request answered 401 is shown on any server. -->
+<div id="session_line" class="small" style="display:none">
+    <form method="post" action="${service.context}/signout">Signed in as <strong id="session_principal"></strong>
+        <button type="submit" class="btn btn-link btn-sm">Sign out</button></form>
+</div>
+<div id="session_over" class="alert alert-warning small" role="alert" style="display:none">
+    Your session has ended: the last request was not answered. What you typed is still here.
+    <a href="${service.context}/form2.html" target="_blank" rel="noopener">Sign in again</a> in another tab, then repeat the request here.
+</div>
+<script>
+    (function () {
+        function element(id) { return document.getElementById(id); }
+        function answered(status) {
+            if (status === 401) element('session_over').style.display = '';
+            else if (status >= 200 && status < 300) element('session_over').style.display = 'none';
+        }
+        const send = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.send = function () {
+            this.addEventListener('load', function () { answered(this.status); });
+            return send.apply(this, arguments);
+        };
+        const ask = window.fetch;
+        window.fetch = function () {
+            return ask.apply(window, arguments).then(function (response) { answered(response.status); return response; });
+        };
+        ask.call(window, '${service.context}/session', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } }).then(function (response) {
+            if (!response.ok) return null;
+            return response.json();
+        }).then(function (session) {
+            if (!session || !session.principal) return;
+            element('session_principal').textContent = session.principal;
+            element('session_line').style.display = '';
+        }).catch(function () { });
+    })();
+</script>
     </div>
     <ul class="nav nav-tabs">
         <li class="nav-item">
@@ -684,6 +720,11 @@
                     {
                         render: (data, type, row) => makeLinkToBaseRelation(data,data,row[2]),
                         targets: 0
+                    },
+                    {
+                        // T84: what the other columns hold is text, whoever wrote it, and not HTML
+                        render: $.fn.dataTable.render.text(),
+                        targets: '_all'
                     }
 
                     //{ visible: false, targets: [3] }

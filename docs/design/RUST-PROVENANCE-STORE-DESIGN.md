@@ -690,10 +690,10 @@ decided in building.
 composite partly visible, a record not visible; the answers passed on; each failure, and what the log says of it; the prefix; no token, no call; the health;
 and, with one connection to the database, records made and read while calls hang. *Not tested*: a real explainer; an address in `https://`.
 
-### 8.5 Sign-in by a browser (proposed 2026-12-26)
+### 8.5 Sign-in by a browser (2026-12-26)
 
-Designed apart, not built: [RUST-SIGNIN-DESIGN.md](RUST-SIGNIN-DESIGN.md), with its questions S1–S8 and its stages. It would make sign-in the
-default, so that a server without any check of who asks has to be asked for (`access`), which changes §8.1 and Q12.
+Designed apart, and built: [RUST-SIGNIN-DESIGN.md](RUST-SIGNIN-DESIGN.md). Sign-in is the default, and a server without any check of who asks has to be asked for
+(`access`): this changes what §8, §8.1, §8.3 and Q12 say of a server that names no issuer.
 
 ## 9. Where it goes
 

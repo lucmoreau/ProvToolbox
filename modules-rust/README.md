@@ -207,17 +207,64 @@ that can only read.
 
 ## Who asks
 
-The server has no login of its own. By default it listens on the loopback address only, and every request is by the principal
-`nil`. A principal reads the records it made and those granted to it (`access_control`); those named in `readers` read every
-record. The principal is told to the server in one of two ways, never both.
+A principal reads the records it made and those granted to it (`access_control`); those named in `readers` read every record. How the
+server knows who asks is said by `access`:
 
-**By a bearer token, which the server checks itself.** Name the issuer of the tokens (`bearer_issuer`), or their keys
-(`bearer_keys`), or both: every request then carries `Authorization: Bearer <token>`, a signed JWT, and the principal is a
-claim of the token (`preferred_username`, as for the Java service, unless `bearer_principal_claim` names another). Nothing
-needs to stand in front of the server for this.
+| `access` | Who asks | Needs |
+|---|---|---|
+| `signin` (default) | a person who signed in with a browser, or a program with a bearer token | `bearer_issuer`, `signin_client`, `public_url` |
+| `token` | a program with a bearer token, and nobody else | `bearer_issuer` or `bearer_keys` |
+| `proxy` | whom the header of a proxy names | `principal_header` |
+| `open` | nobody is asked: every request is by the principal `nil` | |
+
+A server that lacks what its `access` needs does not start, and says what is missing; nor does one that is given a setting of another
+`access`. So no server is open because something was forgotten. **A configuration written before 2026-12-26 needs one more line**: `"access": "open"` if it
+names no issuer and no header, `"token"` if it names an issuer or keys, `"proxy"` if it names a header (`PROVSTORE_ACCESS` in the environment).
+
+**People sign in with a browser**, through an issuer that speaks OpenID Connect (Keycloak, for example), and nothing needs to stand in front of the server for it:
 
 ```json
-{ "bearer_issuer": "https://login.example.org/realms/main", "bearer_audience": ["store"], "bearer_role": "recorder" }
+{
+  "bearer_issuer": "https://login.example.org/realms/main",
+  "bearer_audience": ["store"],
+  "signin_client": "store-web",
+  "public_url": "https://store.example.org",
+  "path_prefix": "/x/provapi",
+  "context": "/x",
+  "pages": "/srv/store/pages"
+}
+```
+
+- *What happens.* Whoever opens a page, or the address of a record, without a session is sent to the issuer, and comes back to what they asked for. The server keeps the tokens in its
+  memory and gives the browser a cookie that names the session. At each request the person's access token passes the check described below for a bearer
+  token, so the principal is the same as for a program that sends that person's token. A program, or the script of a page, without session or token is answered 401 and never sent to a page.
+- *At the issuer*, a client (`signin_client`) with: the flow by authorization code ("Standard flow" in Keycloak); the address of return `https://store.example.org/x/callback`; the address after signing out
+  `https://store.example.org/x/signout`; and, if `bearer_audience` is named, that audience in its access tokens, which Keycloak puts there only if a mapper of the client
+  ("Audience") adds it. The access tokens must be JWTs. If `bearer_clients` is named, this client is among them.
+- *The secret*, if the client has one (it is not public): in `PROVSTORE_SIGNIN_SECRET`, or in a file that `signin_secret_file` names; it is refused in the configuration. PKCE is used with or without.
+- *Addresses*, under `context`: `GET /signin?to=/x/form2.html` signs in and goes there; `POST /signout` ends the session, and the issuer's; `GET /session` says
+  `{"principal": …, "ends_in": seconds}`, or 401.
+- *A session ends* after `signin_idle` seconds without a request, after `signin_max` in all, when the issuer refuses to renew its token, and when the server stops. A role that is taken away
+  counts from the next renewal, which comes when the access token ends.
+- *Other sites.* A request of a session that is not a `GET` is refused (403) unless its `Origin` is `public_url`: that must be what the browser shows, port included.
+- *An issuer with two addresses*: if this server does not reach it where browsers do (containers), `issuer_address` says where, and `bearer_issuer` stays the name in the tokens.
+- *Pages.* `pages` names a folder whose files are delivered under `context`, to who is signed in. For `form2.html`, they are those of a built web application of the Java service, `W`, and of its webjars:
+
+```bash
+mkdir pages && cp $W/*.html $W/*.js $W/favicon.ico pages/
+for jar in $W/WEB-INF/lib/*.jar; do unzip -qo $jar 'META-INF/resources/*' -d jars 2>/dev/null; done; cp -R jars/META-INF/resources/* pages/
+```
+
+  The page has the context of that application written in it: `context` is the same, and `path_prefix` is that and `/provapi`. What it offers that this server does not have is listed in T83 of `TODO.md`.
+
+**The server speaks HTTP, not HTTPS**: cookies and tokens cross the network in clear unless what carries the connection encrypts it. With a `public_url` in `http://` that is not of the machine itself, it starts and warns.
+
+**A bearer token is checked by the server itself**, with `access` `signin` or `token`. Name the issuer of the tokens (`bearer_issuer`), or their keys
+(`bearer_keys`), or both: every request then carries `Authorization: Bearer <token>`, a signed JWT, and the principal is a
+claim of the token (`preferred_username`, as for the Java service, unless `bearer_principal_claim` names another). A request that has both a token and a session is by the token's principal.
+
+```json
+{ "access": "token", "bearer_issuer": "https://login.example.org/realms/main", "bearer_audience": ["store"], "bearer_role": "recorder" }
 ```
 
 - *The keys.* With `bearer_issuer` alone, those the issuer publishes: the server asks
@@ -228,7 +275,7 @@ needs to stand in front of the server for this.
   request with a token is answered 503 until the issuer answers.
 - *A private certificate authority.* Keys are fetched over HTTPS from an issuer whose certificate is of a public authority. If
   it is of an authority of your own, name in `bearer_ca` the file of that authority's certificate, in PEM (several one after
-  the other, if there are several). They are trusted for the fetch beside the public ones. The file is read when the server
+  the other, if there are several). They are trusted beside the public ones, for all that is asked of the issuer. The file is read when the server
   starts. It holds the authority's certificate, not the issuer's own.
 - *What is checked.* The signature (RSA, ECDSA P-256 and P-384, Ed25519; never a shared secret, never an unsigned token); the
   expiry, which a token must have, and `nbf` if it has one, within `bearer_leeway` seconds; `iss`, if `bearer_issuer` is named;
@@ -240,9 +287,7 @@ needs to stand in front of the server for this.
   `{"error": "keys unavailable", "message": …}`.
 - *Open.* `GET /health` is answered without a token. Nothing else is.
 
-The server speaks HTTP, not HTTPS: a token travels in clear unless what carries the connection encrypts it.
-
-**By a header that a proxy sets.** Behind a proxy that authenticates, name in `principal_header` the header in which the proxy
+**By a header that a proxy sets.** Behind a proxy that authenticates, with `"access": "proxy"`, name in `principal_header` the header in which the proxy
 gives the user: the server then takes the principal from it, and from nothing else. **That header is believed: the server must
 then be reachable by the proxy only, and the proxy must remove the header from what it receives.**
 
@@ -306,9 +351,10 @@ A JSON object; each value can be given, or replaced, by a variable of the enviro
 | `connections` | 8 | connections to PostgreSQL |
 | `queries` | none | directories of named queries |
 | `readers` | none | principals who read every record |
+| `access` | `signin` | how the server knows who asks: `signin`, `token`, `proxy` or `open`; see *Who asks* |
 | `principal_header` | none | see *Who asks* |
 | `max_body` | 16777216 | the largest body of a request, in bytes |
-| `public_url` | empty | what the `Location` of an answer starts with |
+| `public_url` | empty | what the `Location` of an answer starts with; for a sign-in, the scheme and host by which browsers reach the server |
 | `all_or_nothing` | false | the records of one request all recorded, or none; by default each is recorded or not on its own, as by the Java service |
 | `path_prefix` | empty | what every path starts with, as `/x/provapi`; see *Where it answers* |
 | `bearer_issuer` | none | the issuer of the bearer tokens (`iss`); see *Who asks* |
@@ -322,6 +368,15 @@ A JSON object; each value can be given, or replaced, by a variable of the enviro
 | `bearer_leeway` | 30 | seconds by which the issuer's clock and the server's may differ |
 | `bearer_keys_refresh` | 3600 | seconds after which fetched keys are fetched again |
 | `bearer_keys_max_age` | 86400 | seconds for which fetched keys are kept when they cannot be fetched again |
+| `issuer_address` | `bearer_issuer` | where this server reaches the issuer, if not where browsers do |
+| `signin_client` | none | the client of the issuer by which people sign in |
+| `signin_secret_file` | none | the file of its secret; or `PROVSTORE_SIGNIN_SECRET`, in the environment only |
+| `signin_scopes` | `openid profile` | what is asked of the issuer |
+| `signin_idle` | 3600 | seconds without a request after which a session ends |
+| `signin_max` | 36000 | seconds after which a session ends in any case |
+| `signin_sessions` | 1000 | sessions open at once (20 for one person) |
+| `context` | `path_prefix` | the path of the pages and of the sign-in; `path_prefix` is equal to it or under it |
+| `pages` | none | a folder of files delivered under `context` |
 | `explainer` | none | the address of the program that explains a record; see *Explanations* |
 | `explainer_timeout` | 10 | seconds that it is given to answer |
 | `explainer_calls` | 8 | calls of it that may be under way at once (256 at most) |
@@ -352,7 +407,7 @@ docker build -f modules-rust/Dockerfile -t provstore-server .
 The image holds the program and nothing else. The catalogue is given in a volume, the rest in the environment:
 
 ```bash
-docker run --rm -v $R:/catalogue:ro -e PROVSTORE_DATABASE='host=db user=me dbname=provenance' -e PROVSTORE_ACCESS=open \
+docker run --rm -v $R:/catalogue:ro -e PROVSTORE_DATABASE='host=db user=me dbname=provenance' \
   -e PROVSTORE_DESCRIPTOR=/catalogue/prov-template-library-plead.catalogue.json \
   provstore-server install /catalogue/prov-template-library-plead.sql
 docker run --rm -v $R:/catalogue:ro -e PROVSTORE_DATABASE='host=db user=me dbname=provenance' -e PROVSTORE_ACCESS=open \
@@ -442,3 +497,5 @@ mvn test -Prust -pl modules-core/prov-model,modules-template/prov-template-compi
 The tests make a PostgreSQL cluster of their own and remove it; none touches another database. Those that compare with the Java
 store, or with the Java service over HTTP, need the Maven build of `service-templates-core` and a `java`; those of drawings need Graphviz. A test that lacks what it needs says so and passes: the
 last command, from the root of the repository, is the one that runs them all.
+
+The page `form2.html`, delivered by the server to a person who signs in, is checked in a headless browser by a program that is run by hand: `catalogue-tests/browser/signin.mjs`, which says what it needs.

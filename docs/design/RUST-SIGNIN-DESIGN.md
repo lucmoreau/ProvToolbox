@@ -1,6 +1,6 @@
 # Browser sign-in for the provenance server in Rust: design
 
-Status: **approved by Luc 2026-12-26, with every recommendation of S1–S8; being built, stage by stage (§9).** Asked for by Luc: the server signs people in itself, through an OpenID Connect issuer
+Status: **approved by Luc 2026-12-26, with every recommendation of S1–S8; built the same day, but for the trial with a real Keycloak (§9.1).** Asked for by Luc: the server signs people in itself, through an OpenID Connect issuer
 (Keycloak, for example), with no proxy to do it, and **sign-in is on by default** ("By default server should have signin on").
 The questions S1–S8 are in §11, ruled as recommended.
 
@@ -82,7 +82,7 @@ If `bearer_clients` is named and `signin_client` is not among them, the server d
 sign-out) are put under `bearer_issuer` if they start with `issuer_address`. The `issuer` it states must still be `bearer_issuer`.
 
 **At the issuer**, the client needs the flow by authorization code; the addresses of return `<public_url><context>/callback` and, after
-sign-out, `<public_url><context>/`; and, if `bearer_audience` is named, access tokens that carry that audience: Keycloak puts there only what a mapper of the
+sign-out, `<public_url><context>/signout`; and, if `bearer_audience` is named, access tokens that carry that audience: Keycloak puts there only what a mapper of the
 client adds. The guide is to say this step by step.
 
 ## 4. The sign-in
@@ -96,8 +96,8 @@ program, and the page's JavaScript, never receive a page to sign in on. `GET /he
 |---|---|
 | `GET /signin?to=…` | goes to the issuer, then to `to`. The redirection of a navigation does the same without passing here |
 | `GET /callback` | where the issuer sends the browser back. The Java service has the same address |
-| `POST /signout` | ends the session, then the issuer's |
-| `GET /session` | 200 with `{"principal": …, "expires": …}`, or 401: for a page to say who is signed in |
+| `POST /signout` | ends the session, then the issuer's; `GET`, a page that says so, to which the issuer sends the browser back |
+| `GET /session` | 200 with `{"principal": …, "ends_in": seconds}`, or 401: for a page to say who is signed in |
 
 These come before a file of the same name in `pages`.
 
@@ -171,7 +171,7 @@ else has to stand in front of them to join the two.
 - The addresses of the server come first; a path that is none of them is looked for in the folder. In the layout of the Java service, `context` is `/x`, `path_prefix`
   `/x/provapi`: `/x/form2.html`, `/x/webjars/…`, `/x/callback`, `/x/provapi/statements`.
 - `GET` and `HEAD`. A directory gives its `index.html`, and is never listed. A name that starts with a dot, `..`, and a link that leads out of the folder: 404.
-  `Last-Modified` and 304; the type from a short list of extensions, else `application/octet-stream`.
+  `ETag` and 304; the type from a short list of extensions, else `application/octet-stream`.
 - A session is needed for them too (or whatever `access` asks): only `/health` and the sign-in are open. With `access: token` a browser cannot open a page, so `pages` is refused.
 - **What fills the folder** is not the server's work. `form2.html` is a source that Maven completes (the context, the versions of the webjars): the files are those of the web
   application of a built service, its `webjars` laid out as files. The guide gives the commands. The page also loads two files from public sites (jsDelivr and DataTables), as with the Java service.
@@ -227,6 +227,24 @@ With an issuer made by the test, as in `access.rs`, extended to sign in; and a c
 
 Sizes compare the stages with each other. The branch is not to be merged between SI1 and SI3: the default would then be a way of running that does not exist.
 
+### 9.1 As built (2026-12-26)
+
+SI1 to SI6, in `provstore-server`: `issuer.rs`, `signin.rs`, `session.rs`, `pages.rs`, and the changes of `auth.rs`, `http.rs`, `lib.rs`. No new dependency. Where it differs from the text as first written:
+
+- After the sign-out the browser comes back to a page that says "You are signed out" (`GET /signout`), not to the first page, which would at once have asked to sign in again.
+- A file has an `ETag`, not a date.
+- The page of a person who is not let in has a link to the issuer's sign-out, without an ID token: the issuer may ask to confirm.
+- `Content-Security-Policy: script-src 'none'` is on every answer of the server but the pages, not on documents only.
+- In `form2.html`, the line that says that the session has ended links to the page itself, which works with the Java service too.
+
+*Tested* (`tests/signin.rs`, 4 tests, and unit tests in the modules): the cases of §8, with an issuer made by the test. *In a headless Chrome* (`catalogue-tests/browser/signin.mjs`, run by hand, 14 checks): `form2.html` delivered by the
+server, the sign-in, a record, a principal's name and a value that hold HTML and a script, the drawing, another site's page, the session lost and opened again in another tab, the sign-out.
+
+*Not tested*: **a real Keycloak**, or any issuer but the tests' (it needs a container, on Luc's word); the exchange of the code over HTTPS (the same agent fetches the keys over HTTPS, which is tested); an issuer with two addresses
+(only the rewriting of its addresses is); another browser than Chrome; the archetype's copy of the page, which has the same change and was not run; the Java service with the changed page.
+
+*Seen on the way*: the links of the page's Browser name a template by its table and are refused (T83). At `SIGTERM`, a connection that a browser keeps open holds the server for the ten seconds that it gives to requests under way.
+
 ## 10. What was looked at, and what was not
 
 **Read**: the server (`auth.rs`, `lib.rs`, `http.rs`, `program.rs`) and its tests; the Java service's configuration of pac4j, its `web-with-security.xml` and `KeycloakLoginTest`, whose cases are
@@ -258,4 +276,4 @@ It is without danger on the loopback address only (S7, S8).
 | Date | |
 |---|---|
 | 2026-12-26 | Written, at Luc's request; approved the same day, with every recommendation. |
-| 2026-12-26 | SI1 built: `access` and its refusals. `signin` is refused as not built yet. |
+| 2026-12-26 | SI1 to SI6 built (§9.1). A real Keycloak was not tried. |

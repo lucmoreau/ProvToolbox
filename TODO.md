@@ -21,7 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
-| T84 | The Rust server signs people in with a browser, through an OpenID Connect issuer; on by default. Design approved; being built. | 🟡 IN PROGRESS | Store / Rust, Security | [T84 section](#-t84-browser-sign-in-in-the-rust-server) |
+| T84 | The Rust server signs people in with a browser, through an OpenID Connect issuer; on by default. Built; a real Keycloak is still to be tried. | 🟡 IN PROGRESS | Store / Rust, Security | [T84 section](#-t84-browser-sign-in-in-the-rust-server) |
 | T83 | The page `form2.html` offers what the Rust server does not have: CSV, and the tabs Navigator, Slicer, Activity and Instantiater. | ⬜ BACKLOG | Store / Rust, JavaScript | [T83 section](#-t83-the-page-form2html-on-the-rust-server) |
 | T80 | The drawing of a summary shows "(null)" beside the name of an element instead of its size. | ⬜ BACKLOG | Drawing | [T80 section](#-t80-the-size-of-an-element-of-a-summary) |
 | T79 | A generated builder of documents fails with a NullPointerException when the variable of a condition (`tmpl:if`) has no value. | ⬜ BACKLOG | Template compiler | [T79 section](#-t79-a-condition-without-a-value) |
@@ -155,7 +155,8 @@ two stores refuse the same files.
 The server checks bearer tokens only, so a person with a browser cannot use `form2.html` on a secured store. It is to sign people in itself, without a
 proxy, and by default ("By default server should have signin on"): a server without any check of who asks must then be asked for explicitly.
 
-Design, rulings S1–S8 and stages SI1–SI6: `docs/design/RUST-SIGNIN-DESIGN.md`.
+Design, rulings S1–S8 and stages SI1–SI6: `docs/design/RUST-SIGNIN-DESIGN.md`. **Built 2026-12-26**; §9.1 says what was tested and what was not. **Left**: a trial with a
+real Keycloak, in a container.
 
 **DoD.** The stages of the design, each with its tests; the guide says how to set up the client at the issuer, and what existing set-ups have to add.
 

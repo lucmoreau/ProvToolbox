@@ -236,11 +236,14 @@ SI1 to SI6, in `provstore-server`: `issuer.rs`, `signin.rs`, `session.rs`, `page
 - The page of a person who is not let in has a link to the issuer's sign-out, without an ID token: the issuer may ask to confirm.
 - `Content-Security-Policy: script-src 'none'` is on every answer of the server but the pages, not on documents only.
 - In `form2.html`, the line that says that the session has ended links to the page itself, which works with the Java service too.
+- The sign-out of `form2.html` is a button that makes its form when it is pressed. As a form of the page, which it was at first (`bebf4823b`), it broke the Composer: `TemplateManager.js` draws in every `form` of the page, and empties them all.
 
-*Tested* (`tests/signin.rs`, 4 tests, and unit tests in the modules): the cases of §8, with an issuer made by the test. *In a headless Chrome* (`catalogue-tests/browser/signin.mjs`, run by hand, 14 checks): `form2.html` delivered by the
-server, the sign-in, a record, a principal's name and a value that hold HTML and a script, the drawing, another site's page, the session lost and opened again in another tab, the sign-out.
+*Tested* (`tests/signin.rs`, 4 tests, and unit tests in the modules): the cases of §8, with an issuer made by the test. *In a headless Chrome* (`catalogue-tests/browser/signin.mjs`, run by hand, 15 checks): `form2.html` delivered by the
+server, the sign-in, the Composer's form, a record, a principal's name and a value that hold HTML and a script, the drawing, another site's page, the session lost and opened again in another tab, the sign-out.
 
-*Not tested*: **a real Keycloak**, or any issuer but the tests' (it needs a container, on Luc's word); the exchange of the code over HTTPS (the same agent fetches the keys over HTTPS, which is tested); an issuer with two addresses
+*Reported from a trial with a real Keycloak 26.0, made for another repository and not repeated here*: the sign-in and the return, a role, a person without it (403), requests of another site (403), the sign-out here and at Keycloak, a session that outlives its token, and an issuer with two addresses; nothing differed from the guide.
+
+*Not tested here*: a real Keycloak, or any issuer but the tests' (it needs a container, on Luc's word); the exchange of the code over HTTPS (the same agent fetches the keys over HTTPS, which is tested); an issuer with two addresses
 (only the rewriting of its addresses is); another browser than Chrome; the archetype's copy of the page, which has the same change and was not run; the Java service with the changed page.
 
 *Seen on the way*: the links of the page's Browser name a template by its table and are refused (T83). At `SIGTERM`, a connection that a browser keeps open holds the server for the ten seconds that it gives to requests under way.

@@ -83,8 +83,9 @@
 <!-- T84: who is signed in, and what to do when a session has ended. A server whose sign-in says nothing of itself (no address
      "session") leaves this empty; a request answered 401 is shown on any server. -->
 <div id="session_line" class="small" style="display:none">
-    <form method="post" action="${service.context}/signout">Signed in as <strong id="session_principal"></strong>
-        <button type="submit" class="btn btn-link btn-sm">Sign out</button></form>
+    <!-- not a form: TemplateManager.js draws the fields of a template in every form of the page, and empties them all -->
+    Signed in as <strong id="session_principal"></strong>
+    <button type="button" id="session_signout" class="btn btn-link btn-sm">Sign out</button>
 </div>
 <div id="session_over" class="alert alert-warning small" role="alert" style="display:none">
     Your session has ended: the last request was not answered. What you typed is still here.
@@ -112,6 +113,13 @@
         }).then(function (session) {
             if (!session || !session.principal) return;
             element('session_principal').textContent = session.principal;
+            element('session_signout').onclick = function () {
+                const form = document.createElement('form');
+                form.method = 'post';
+                form.action = '${service.context}/signout';
+                document.body.appendChild(form);
+                form.submit();
+            };
             element('session_line').style.display = '';
         }).catch(function () { });
     })();

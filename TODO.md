@@ -173,6 +173,8 @@ server. The search of its Browser and its API tab were corrected then (the limit
 - In the table of the Browser, the links to a record (its drawing, its hash) and the check of its hash name the template by its table (`plead_transforming`), which is what a
   search answers; the addresses take the full name (`org.….PleadTransforming`): the Rust server answers 400, and the hash is shown with a red cross though it is
   right (seen 2026-12-26, T84). By its code (`querySimple`: a name without a dot is refused) the Java service does the same; not run there. A composite is named in full, and is not affected.
+- `TemplateManager.js` takes `$('form')`, every form of the page, where it means that of the Composer: by its code, choosing a template empties the form of the tab
+  Instantiate too (found 2026-12-26, T84; that tab not tried). `forms.html` and the pages of the compiler's demo use the same script.
 - `past-bundle.js` asks for `org/openprovenance/prov/utils/Pseudonyms.js` as soon as a template has a `@pseudonym` variable, and the JavaScript runtime has
   no such module: the page then fails. That is step 1 of T71 (Runtime), on any server.
 

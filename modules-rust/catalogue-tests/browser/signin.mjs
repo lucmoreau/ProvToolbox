@@ -129,6 +129,10 @@ try {
   check('one cookie, which a script cannot read', cookie.length === 1 && cookie[0].httpOnly && cookie[0].sameSite === 'Lax' && (await tab.run('document.cookie')) === '', cookie);
   check('the page has its templates', (await tab.run(`document.querySelectorAll('.dropdown-menu a').length`)) > 5);
 
+  // the Composer: the template manager draws in every form of the page, and empties them all, so the sign-out must not be one
+  await tab.run(`document.querySelector('#template-dropdown-composer a[data-tmpl*="ransforming"]').click()`); await sleep(500);
+  check('the Composer draws the form of a template, and the way out is still there', await tab.run(`!!document.querySelector('#template-form form [name="isA"]') && !!document.querySelector('#session_line button')`), await tab.run(`document.getElementById('session_line').innerHTML.slice(0, 300)`));
+
   // a record, whose value and principal hold HTML
   const record = { isA: 'org.openprovenance.prov.template.library.plead.PleadTransforming', filename: '"><script>window.opener.ran=1;window.ran=1</script><img src=x onerror="window.ran=1">', file: 1, method: 2, n_rows: 3 };
   const type = 'application/vnd.kcl.prov-template+json';

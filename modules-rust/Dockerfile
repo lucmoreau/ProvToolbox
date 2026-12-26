@@ -4,7 +4,7 @@
 #   docker build -f modules-rust/Dockerfile -t provstore-server .
 # The image has no catalogue: the descriptor (and, to install, the SQL script) are given at run time, in a volume.
 # It answers no PROV documents: for these, build the service of a catalogue, with Dockerfile.catalogue.
-# The server has no login: publish its port only to the proxy that authenticates, or have it check bearer tokens (see README.md).
+# People sign in to the server unless PROVSTORE_ACCESS says otherwise, and it does not start until it has what this needs (see README.md, Who asks).
 FROM rust:1-alpine AS build
 WORKDIR /src
 COPY modules-rust/Cargo.toml modules-rust/Cargo.lock modules-rust/

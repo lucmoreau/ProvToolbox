@@ -3,7 +3,7 @@
 # Built from the root of the repository, with the crate that the template compiler generated as a second context (BuildKit):
 #   docker build -f modules-rust/Dockerfile.catalogue --build-context catalogue=path/to/the/crate --build-arg CRATE=plead_catalogue -t plead-store .
 # The image holds its catalogue: nothing is given at run time but the settings (see README.md).
-# The server has no login: publish its port only to the proxy that authenticates, or have it check bearer tokens.
+# People sign in to the server unless PROVSTORE_ACCESS says otherwise, and it does not start until it has what this needs (see README.md, Who asks).
 FROM rust:1-alpine AS build
 ARG CRATE
 # how many cores the build may use: --build-arg JOBS=2

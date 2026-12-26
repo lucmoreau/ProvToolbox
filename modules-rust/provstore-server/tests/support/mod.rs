@@ -74,7 +74,7 @@ impl Running {
 }
 
 pub fn config() -> Config {
-    Config::read(r#"{"database": "", "descriptor": "", "listen": "127.0.0.1:0"}"#, &|_| None).unwrap()
+    Config::read(r#"{"database": "", "descriptor": "", "listen": "127.0.0.1:0", "access": "open"}"#, &|_| None).unwrap()
 }
 
 /// A server on a free port of the loopback interface.

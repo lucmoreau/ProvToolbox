@@ -15,7 +15,7 @@ fn stand_in(test: &str, script: &str) -> (PathBuf, Config) {
     let program = folder.join("dot");
     std::fs::write(&program, format!("#!/bin/sh\ncd '{}'\necho $$ >> pid\n{script}\n", folder.display())).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let config = Config::read(r#"{"database": "", "descriptor": ""}"#, &|_| None).unwrap();
+    let config = Config::read(r#"{"database": "", "descriptor": "", "access": "open"}"#, &|_| None).unwrap();
     (folder, Config { dot: Some(program.display().to_string()), dot_timeout: 1, dot_at_once: Some(1), ..config })
 }
 

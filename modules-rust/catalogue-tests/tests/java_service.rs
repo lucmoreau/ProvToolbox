@@ -178,7 +178,7 @@ struct Question {
 }
 
 fn settings() -> Config {
-    Config { principal_header: Some(PRINCIPAL.into()), readers: vec!["rita".into()], prov_api: PROV_API.into(), max_body: 64 * 1024 * 1024, ..support::config() }
+    Config { access: provstore_server::Access::Proxy, principal_header: Some(PRINCIPAL.into()), readers: vec!["rita".into()], prov_api: PROV_API.into(), max_body: 64 * 1024 * 1024, ..support::config() }
 }
 
 /// The two servers on a new database; the Java service makes its tables, then the store of this server installs its own beside.

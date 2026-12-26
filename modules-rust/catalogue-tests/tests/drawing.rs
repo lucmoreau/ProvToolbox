@@ -18,7 +18,7 @@ use support::{call, get, post, submit, PRINCIPAL};
 const PLEAD: &str = "org.openprovenance.prov.template.library.plead.";
 
 fn settings() -> Config {
-    Config { principal_header: Some(PRINCIPAL.into()), ..support::config() }
+    Config { access: provstore_server::Access::Proxy, principal_header: Some(PRINCIPAL.into()), ..support::config() }
 }
 
 /// What the program `dot` draws, called as the Java service calls it; `None` if it refuses the text.

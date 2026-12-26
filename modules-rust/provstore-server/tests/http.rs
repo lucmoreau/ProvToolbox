@@ -45,7 +45,7 @@ async fn the_same_submissions_over_http_make_equal_answers_and_equal_tables_() {
         let own = table_names(&http_db).await;
         let steps = script(&catalogue, "k");
         let Some(by_java) = java(&java_db, name, &steps) else { return };
-        let mut running = support::start(config, &catalogue, Config { principal_header: Some(PRINCIPAL.into()), ..support::config() }).await;
+        let mut running = support::start(config, &catalogue, Config { access: provstore_server::Access::Proxy, principal_header: Some(PRINCIPAL.into()), ..support::config() }).await;
 
         let (mut recorded, mut refused, mut located) = (0, 0, 0);
         for (k, (step, j)) in steps.as_array().unwrap().iter().zip(&by_java).enumerate() {
@@ -99,7 +99,7 @@ async fn the_same_questions_over_http_have_equal_answers_for_each_principal_() {
         std::fs::create_dir_all(&queries).unwrap();
         std::fs::write(queries.join("writing.sql"), "CREATE TEMP TABLE made ON COMMIT DROP AS SELECT 1 AS i").unwrap();
         std::fs::write(queries.join("indexed.sql"), "SELECT table_name, count(*) AS records FROM record_index WHERE key >= :from GROUP BY table_name ORDER BY table_name").unwrap();
-        let settings = Config { principal_header: Some(PRINCIPAL.into()), readers: vec!["rita".into()], ..support::config() };
+        let settings = Config { access: provstore_server::Access::Proxy, principal_header: Some(PRINCIPAL.into()), readers: vec!["rita".into()], ..support::config() };
         let mut running = support::start(config.clone().queries([queries.clone()]), &catalogue, settings).await;
         let (address, store) = (running.address.clone(), &running.server.store);
 
@@ -350,7 +350,7 @@ async fn the_principal_is_read_from_a_header_only_when_the_configuration_names_i
     running.stop().await;
 
     // the header named: the principal is what it says; without it, nil
-    let mut running = support::start(config, &catalogue, Config { principal_header: Some(PRINCIPAL.into()), ..support::config() }).await;
+    let mut running = support::start(config, &catalogue, Config { access: provstore_server::Access::Proxy, principal_header: Some(PRINCIPAL.into()), ..support::config() }).await;
     let answer = submit(&running.address, "joe", None, &bean(&fqn, simple, 2, false)).await;
     let second = answer.json()[0]["ID"].as_i64().unwrap();
     assert_eq!(owner(second).await, "joe");
@@ -409,7 +409,7 @@ fn the_log_says_what_was_asked_and_nothing_of_what_a_record_holds() {
 async fn the_log_says_what_was_asked_and_nothing_of_what_a_record_holds_() {
     support::keep_logs();
     let Some((config, catalogue)) = common::installed("logged", common::library("plead")) else { return };
-    let mut running = support::start(config, &catalogue, Config { principal_header: Some(PRINCIPAL.into()), ..support::config() }).await;
+    let mut running = support::start(config, &catalogue, Config { access: provstore_server::Access::Proxy, principal_header: Some(PRINCIPAL.into()), ..support::config() }).await;
     let mut values = Vec::new();
     let mut n = 0;
     for (fqn, template) in &catalogue.templates {
@@ -478,13 +478,18 @@ async fn the_program_starts_from_its_configuration_and_stops_at_a_signal_() {
     std::fs::write(&file, json!({"database": "host=127.0.0.1 port=1 user=nobody dbname=nothing", "descriptor": descriptor, "listen": format!("127.0.0.1:{port}")}).to_string()).unwrap();
     let program = &program!();
 
+    // nothing said of who asks: what is missing is said, before the database is looked for, and nothing is served
+    let unsaid = std::process::Command::new(program).arg(&file).output().unwrap();
+    let said = String::from_utf8_lossy(&unsaid.stderr).into_owned();
+    assert!(unsaid.status.code() == Some(2) && said.contains("bearer_issuer, signin_client, public_url") && said.contains("\"open\""), "{said}");
+
     // a configuration that is wrong: said, and the program ends
-    let wrong = std::process::Command::new(program).arg(&file).env("PROVSTORE_DESCRIPTOR", "/nowhere/catalogue.json").output().unwrap();
+    let wrong = std::process::Command::new(program).arg(&file).env("PROVSTORE_ACCESS", "open").env("PROVSTORE_DESCRIPTOR", "/nowhere/catalogue.json").output().unwrap();
     assert_eq!(wrong.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&wrong.stderr).contains("/nowhere/catalogue.json"));
 
     // the database of the file replaced by the environment's
-    let child = std::process::Command::new(program).arg(&file).env("PROVSTORE_DATABASE", cluster.connection("program")).stderr(std::process::Stdio::piped()).spawn().unwrap();
+    let child = std::process::Command::new(program).arg(&file).env("PROVSTORE_ACCESS", "open").env("PROVSTORE_DATABASE", cluster.connection("program")).stderr(std::process::Stdio::piped()).spawn().unwrap();
     let address = format!("127.0.0.1:{port}");
     let mut health = None;
     for _ in 0..100 {
@@ -502,7 +507,7 @@ async fn the_program_starts_from_its_configuration_and_stops_at_a_signal_() {
     let status = tokio::task::spawn_blocking(move || child.wait_with_output()).await.unwrap().unwrap();
     assert!(status.status.success(), "{:?}", status.status);
     let said = String::from_utf8_lossy(&status.stderr).into_owned();
-    assert!(said.contains("GET /health -> 200") && said.contains("stopped"), "{said}");
+    assert!(said.contains("WARN nobody is asked who they are") && !said.contains("beyond the loopback") && said.contains("GET /health -> 200") && said.contains("stopped"), "{said}");
 }
 
 #[test]

@@ -115,7 +115,7 @@ impl StandIn {
 fn configuration(name: &str, explainer: Option<&str>, more: Json) -> Config {
     let descriptor = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.catalogue.json"));
     std::fs::write(&descriptor, &common::library("plead").unwrap().descriptor).unwrap();
-    let mut all = json!({"database": "", "descriptor": descriptor, "listen": "127.0.0.1:0", "explainer": explainer, "principal_header": PRINCIPAL});
+    let mut all = json!({"database": "", "descriptor": descriptor, "listen": "127.0.0.1:0", "explainer": explainer, "access": "proxy", "principal_header": PRINCIPAL});
     all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     all.as_object_mut().unwrap().retain(|_, v| !v.is_null());
     Config::read(&all.to_string(), &|_| None).unwrap()
@@ -345,7 +345,7 @@ async fn the_health_says_whether_the_explainer_answers_and_a_request_without_a_t
     let (stand_in, explainer) = StandIn::start().await;
     let keys = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("explainer-keys.json");
     std::fs::write(&keys, r#"{"kty": "OKP", "crv": "Ed25519", "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}"#).unwrap();
-    let mut running = support::start(config.clone(), &catalogue, configuration("health", Some(&explainer), json!({"bearer_keys": keys, "principal_header": null}))).await;
+    let mut running = support::start(config.clone(), &catalogue, configuration("health", Some(&explainer), json!({"bearer_keys": keys, "access": "token", "principal_header": null}))).await;
     assert_eq!(health(&running.address, "ok").await, 200);
     let refused = get(&running.address, &format!("/explanation/template/{PLEAD}PleadTransforming/1"), "joe").await;
     assert_eq!(refused.status, 401);

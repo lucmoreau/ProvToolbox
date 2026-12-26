@@ -39,9 +39,13 @@ createdb provenance
 {
   "database": "host=127.0.0.1 user=me dbname=provenance",
   "descriptor": "$R/prov-template-library-plead.catalogue.json",
-  "listen": "127.0.0.1:7071"
+  "listen": "127.0.0.1:7071",
+  "access": "open"
 }
 ```
+
+(`"access": "open"`: nobody is asked who they are, which is for a trial on one machine. Without it, people sign in, and the server does not
+start until it knows with whom: see *Who asks*.)
 
 (Write the directory in full in place of `$R`: the file is not a shell's.) Install the catalogue, once; it is all installed or
 nothing is, and installing again changes no data:
@@ -348,10 +352,10 @@ docker build -f modules-rust/Dockerfile -t provstore-server .
 The image holds the program and nothing else. The catalogue is given in a volume, the rest in the environment:
 
 ```bash
-docker run --rm -v $R:/catalogue:ro -e PROVSTORE_DATABASE='host=db user=me dbname=provenance' \
+docker run --rm -v $R:/catalogue:ro -e PROVSTORE_DATABASE='host=db user=me dbname=provenance' -e PROVSTORE_ACCESS=open \
   -e PROVSTORE_DESCRIPTOR=/catalogue/prov-template-library-plead.catalogue.json \
   provstore-server install /catalogue/prov-template-library-plead.sql
-docker run --rm -v $R:/catalogue:ro -e PROVSTORE_DATABASE='host=db user=me dbname=provenance' \
+docker run --rm -v $R:/catalogue:ro -e PROVSTORE_DATABASE='host=db user=me dbname=provenance' -e PROVSTORE_ACCESS=open \
   -e PROVSTORE_DESCRIPTOR=/catalogue/prov-template-library-plead.catalogue.json \
   -p 127.0.0.1:7071:7071 provstore-server
 ```
@@ -369,7 +373,7 @@ Another version of Graphviz, or another font, draws the same nodes and edges els
 
 ```bash
 docker run --rm -e PROVSTORE_DATABASE='host=db user=me dbname=provenance' plead-store install
-docker run --rm -e PROVSTORE_DATABASE='host=db user=me dbname=provenance' -e TZ=Europe/London \
+docker run --rm -e PROVSTORE_DATABASE='host=db user=me dbname=provenance' -e PROVSTORE_ACCESS=open -e TZ=Europe/London \
   -e PROVSTORE_PROV_API=https://prov.example/api -p 127.0.0.1:7071:7071 plead-store
 ```
 

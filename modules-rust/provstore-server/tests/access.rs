@@ -112,7 +112,8 @@ fn claims(principal: &str, more: Json) -> Json {
 }
 
 fn configuration(settings: Json) -> Config {
-    let mut all = json!({"database": "", "descriptor": "", "listen": "127.0.0.1:0"});
+    let checked = settings.get("bearer_keys").is_some() || settings.get("bearer_issuer").is_some();
+    let mut all = json!({"database": "", "descriptor": "", "listen": "127.0.0.1:0", "access": if checked { "token" } else { "open" }});
     all.as_object_mut().unwrap().extend(settings.as_object().unwrap().clone());
     Config::read(&all.to_string(), &|_| None).unwrap()
 }

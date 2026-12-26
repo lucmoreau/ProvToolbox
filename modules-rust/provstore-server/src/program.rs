@@ -1,6 +1,6 @@
 //! The program: its arguments, its configuration, its log and its end.
 
-use crate::{serve, Config, Server};
+use crate::{serve, Access, Config, Server};
 use prov_model::Documents;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -96,6 +96,7 @@ async fn program(linked: Option<Linked>) -> ExitCode {
     }
     let started = async {
         let config = configured(&linked, &text)?;
+        config.check_access()?;
         let store = config.open().await?;
         let listener = tokio::net::TcpListener::bind(&config.listen).await.map_err(|e| format!("listening on {}: {e}", config.listen))?;
         let mut server = Server::new(store, config)?;
@@ -116,6 +117,12 @@ async fn program(linked: Option<Linked>) -> ExitCode {
         (None, Some(header)) => format!("the header {header}"),
         (None, None) => "nil, always".to_string(),
     });
+    if server.config.access == Access::Open {
+        log::warn!("nobody is asked who they are: \"access\" is \"open\"");
+        if !listener.local_addr().is_ok_and(|address| address.ip().is_loopback()) {
+            log::warn!("and the server listens beyond the loopback address: whoever reaches {} reads and records", server.config.listen);
+        }
+    }
     if !server.config.path_prefix.is_empty() {
         log::info!("the paths are under {}", server.config.path_prefix);
     }

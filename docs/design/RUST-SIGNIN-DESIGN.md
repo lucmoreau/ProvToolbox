@@ -1,8 +1,8 @@
 # Browser sign-in for the provenance server in Rust: design
 
-Status: **proposed 2026-12-26; nothing is built.** Asked for by Luc: the server signs people in itself, through an OpenID Connect issuer
+Status: **approved by Luc 2026-12-26, with every recommendation of S1–S8; being built, stage by stage (§9).** Asked for by Luc: the server signs people in itself, through an OpenID Connect issuer
 (Keycloak, for example), with no proxy to do it, and **sign-in is on by default** ("By default server should have signin on").
-The questions for Luc are S1–S8, in §11, each with a recommendation; the text is written as if every recommendation were accepted.
+The questions S1–S8 are in §11, ruled as recommended.
 
 Read with [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md), §8 (the server) and §8.3 (the bearer token), which this
 extends. Grounded in `62d090d3e`. §10 says what was looked at and what was not tried.
@@ -240,6 +240,8 @@ It is without danger on the loopback address only (S7, S8).
 
 ## 11. Questions for Luc
 
+**Ruled 2026-12-26: every recommendation accepted.**
+
 | | Question | Recommendation | Alternative |
 |---|---|---|---|
 | **S1** | Sign-in is on by default, as you ruled. How is it turned off? | **`access`, with four named values** (§3). Set-ups that check tokens only, or stand behind a proxy, must add one line too. | Infer `token` and `proxy` from their settings, as today, and ask for an explicit word for `open` only: fewer set-ups change, but one that names an issuer runs without sign-in and nothing says so. |
@@ -255,4 +257,5 @@ It is without danger on the loopback address only (S7, S8).
 
 | Date | |
 |---|---|
-| 2026-12-26 | Written, at Luc's request. |
+| 2026-12-26 | Written, at Luc's request; approved the same day, with every recommendation. |
+| 2026-12-26 | SI1 built: `access` and its refusals. `signin` is refused as not built yet. |

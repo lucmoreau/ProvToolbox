@@ -18,7 +18,7 @@ use support::{call, get, post, submit, PRINCIPAL};
 const PLEAD: &str = "org.openprovenance.prov.template.library.plead.";
 
 fn settings() -> Config {
-    Config { principal_header: Some(PRINCIPAL.into()), readers: vec!["rita".into()], ..support::config() }
+    Config { access: provstore_server::Access::Proxy, principal_header: Some(PRINCIPAL.into()), readers: vec!["rita".into()], ..support::config() }
 }
 
 /// An answer against the Java store's to the same question: the same document, or refused by both.
@@ -274,7 +274,7 @@ async fn the_program_of_a_catalogue_installs_and_serves_without_a_file_() {
     cluster.create("own_program");
     let run = |arguments: &[&str], environment: &[(&str, &str)]| {
         let mut command = std::process::Command::new(&program);
-        command.args(arguments).env("PROVSTORE_DATABASE", cluster.connection("own_program")).env("TZ", "Asia/Kolkata").envs(environment.iter().copied()).stderr(std::process::Stdio::piped());
+        command.args(arguments).env("PROVSTORE_DATABASE", cluster.connection("own_program")).env("TZ", "Asia/Kolkata").env("PROVSTORE_ACCESS", "open").envs(environment.iter().copied()).stderr(std::process::Stdio::piped());
         command
     };
     // before it is installed, the catalogue is not found; then twice without harm

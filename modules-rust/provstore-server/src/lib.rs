@@ -5,9 +5,9 @@
 //! JSON, the records that mention a node, and the traversals. The explanation of a record is asked of a program that the
 //! configuration names ([`explain`]).
 //!
-//! The server has no login of its own. It takes the principal from a bearer token that it checks itself, when the configuration
-//! names the issuer or the keys of such tokens ([`auth`]); or from a header that a proxy sets, when the configuration names that
-//! header; otherwise every request is by the principal `nil`, as in the Java service without authentication.
+//! Who asks is known in one of four ways, that the configuration names ([`Access`]): people sign in with a browser and programs send a
+//! bearer token, which is the default; a bearer token only ([`auth`]); a header that a proxy sets; or nobody is asked, and every request
+//! is by the principal `nil`, as in the Java service without authentication.
 
 //!
 //! A program built for a catalogue, with the crate that the template compiler generates for it, also answers a record as a PROV
@@ -62,6 +62,18 @@ fn default_keys_refresh() -> u64 {
 fn default_keys_max_age() -> u64 {
     24 * 3600
 }
+fn default_scopes() -> String {
+    "openid profile".into()
+}
+fn default_idle() -> u64 {
+    3600
+}
+fn default_session() -> u64 {
+    36000
+}
+fn default_sessions() -> usize {
+    1000
+}
 fn default_explainer_timeout() -> u64 {
     10
 }
@@ -78,6 +90,31 @@ fn default_explainer_max_answer() -> usize {
     16 * 1024 * 1024
 }
 
+/// How the server knows who asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Access {
+    /// People sign in with a browser, through the issuer; programs send a bearer token.
+    #[default]
+    SignIn,
+    /// A bearer token, and nothing else.
+    Token,
+    /// The header of a proxy that authenticates.
+    Proxy,
+    /// Nobody is asked: every request is by `nil`.
+    Open,
+}
+
+/// A text that is not printed with the configuration.
+#[derive(Clone, PartialEq)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("(hidden)")
+    }
+}
+
 /// The configuration: a JSON file, of which each value can be replaced by a variable of the environment, `PROVSTORE_` and the
 /// name in capitals (a list as its items separated by `:`).
 #[derive(Debug, Clone, Deserialize)]
@@ -91,7 +128,11 @@ pub struct Config {
     /// The descriptor that the program has, if it was built for a catalogue.
     #[serde(skip)]
     pub linked_descriptor: Option<&'static str>,
-    /// The address to listen on. The loopback address by default: the server has no login of its own.
+    /// How the server knows who asks: by a sign-in, unless it says otherwise. What this needs, and what it excludes, is checked by
+    /// [`Config::check_access`], before anything is served.
+    #[serde(default)]
+    pub access: Access,
+    /// The address to listen on. The loopback address by default.
     #[serde(default = "default_listen")]
     pub listen: String,
     #[serde(default = "default_connections")]
@@ -157,6 +198,41 @@ pub struct Config {
     /// checked until the issuer answers.
     #[serde(default = "default_keys_max_age")]
     pub bearer_keys_max_age: u64,
+    /// Where this server reaches the issuer, if not at the address that browsers use and that tokens name (`bearer_issuer`).
+    #[serde(default)]
+    pub issuer_address: Option<String>,
+    /// The identifier of the client that the issuer has for this server, by which people sign in.
+    #[serde(default)]
+    pub signin_client: Option<String>,
+    /// The file of the secret of that client; none, nor `signin_secret`, and it is a public client.
+    #[serde(default)]
+    pub signin_secret_file: Option<String>,
+    /// The secret itself: from `PROVSTORE_SIGNIN_SECRET`, never from the file of the configuration.
+    #[serde(skip)]
+    pub signin_secret: Option<Secret>,
+    /// What is asked of the issuer.
+    #[serde(default = "default_scopes")]
+    pub signin_scopes: String,
+    /// The seconds without a request after which a session ends.
+    #[serde(default = "default_idle")]
+    pub signin_idle: u64,
+    /// The seconds after which a session ends whatever happens.
+    #[serde(default = "default_session")]
+    pub signin_max: u64,
+    /// The sessions that may be open at once.
+    #[serde(default = "default_sessions")]
+    pub signin_sessions: usize,
+    /// The path under which are the pages and the addresses of the sign-in; `path_prefix` is equal to it or under it. Not said:
+    /// `path_prefix`.
+    #[serde(default)]
+    pub context: Option<String>,
+    /// A folder of files that the server delivers under `context`.
+    #[serde(default)]
+    pub pages: Option<String>,
+    /// The names that were given, in the file or the environment.
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub named: Vec<String>,
     /// The address of the program that explains a record (`http://127.0.0.1:7072`): it is sent the record, and its answer is
     /// passed on. None, and no record is explained.
     #[serde(default)]
@@ -202,6 +278,7 @@ impl Config {
         for (name, kind) in [
             ("database", 's'), ("descriptor", 's'), ("listen", 's'), ("connections", 'n'), ("queries", 'l'), ("readers", 'l'), ("principal_header", 's'), ("max_body", 'n'), ("public_url", 's'), ("all_or_nothing", 'b'), ("path_prefix", 's'),
             ("bearer_issuer", 's'), ("bearer_keys", 's'), ("bearer_ca", 's'), ("bearer_audience", 'c'), ("bearer_clients", 'c'), ("bearer_role", 's'), ("bearer_roles_claim", 's'), ("bearer_principal_claim", 's'), ("bearer_leeway", 'n'), ("bearer_keys_refresh", 'n'), ("bearer_keys_max_age", 'n'),
+            ("access", 's'), ("issuer_address", 's'), ("signin_client", 's'), ("signin_secret_file", 's'), ("signin_scopes", 's'), ("signin_idle", 'n'), ("signin_max", 'n'), ("signin_sessions", 'n'), ("context", 's'), ("pages", 's'),
             ("explainer", 's'), ("explainer_timeout", 'n'), ("explainer_calls", 'n'), ("explainer_max_answer", 'n'), ("prov_api", 's'), ("dot", 's'), ("dot_timeout", 'n'), ("dot_at_once", 'n'),
         ] {
             if let Some(value) = environment(&format!("PROVSTORE_{}", name.to_uppercase())) {
@@ -219,13 +296,23 @@ impl Config {
         if linked.is_some() {
             json.entry("descriptor").or_insert_with(|| json!(""));
         }
+        let named = json.keys().cloned().collect();
         let mut config: Config = serde_json::from_value(Json::Object(json)).map_err(|e| format!("the configuration: {e}"))?;
+        config.named = named;
         config.linked_descriptor = linked;
-        let prefix = config.path_prefix.trim().trim_end_matches('/');
-        if !prefix.is_empty() && !prefix.starts_with('/') {
-            return Err(format!("the configuration: path_prefix starts with /, as in /x/provapi: {prefix}"));
+        config.signin_secret = environment("PROVSTORE_SIGNIN_SECRET").filter(|secret| !secret.is_empty()).map(Secret);
+        let path = |name: &str, path: &str| {
+            let path = path.trim().trim_end_matches('/');
+            if path.is_empty() || path.starts_with('/') { Ok(path.to_string()) } else { Err(format!("the configuration: {name} starts with /, as in /x/provapi: {path}")) }
+        };
+        config.path_prefix = path("path_prefix", &config.path_prefix)?;
+        if let Some(context) = &config.context {
+            let context = path("context", context)?;
+            if !config.path_prefix.strip_prefix(context.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')) {
+                return Err(format!("the configuration: path_prefix is equal to context, or under it: {:?} is not under {context:?}", config.path_prefix));
+            }
+            config.context = Some(context);
         }
-        config.path_prefix = prefix.to_string();
         let checked = config.bearer_issuer.is_some() || config.bearer_keys.is_some();
         if checked && config.principal_header.is_some() {
             return Err("the configuration: the principal is taken from a bearer token (bearer_issuer, bearer_keys) or from a header (principal_header), not both".into());
@@ -250,6 +337,51 @@ impl Config {
             return Err("the configuration: dot_timeout is more than 0, and dot_at_once is from 1 to 256".into());
         }
         Ok(config)
+    }
+
+    /// The path under which are the pages and the addresses of the sign-in.
+    pub fn context(&self) -> &str {
+        self.context.as_deref().unwrap_or(&self.path_prefix)
+    }
+
+    /// Whether the way in which this server knows who asks has all it needs, and nothing that belongs to another: a server is never open,
+    /// or without its sign-in, because something was left out. Not looked at for an installation, which answers nobody.
+    pub fn check_access(&self) -> Result<(), String> {
+        let named = |name: &str| self.named.iter().any(|n| n == name);
+        let given: Vec<(&str, bool)> = vec![
+            ("bearer_issuer", self.bearer_issuer.is_some()), ("bearer_keys", self.bearer_keys.is_some()), ("principal_header", self.principal_header.is_some()), ("issuer_address", self.issuer_address.is_some()),
+            ("signin_client", self.signin_client.is_some()), ("signin_secret_file", self.signin_secret_file.is_some()), ("PROVSTORE_SIGNIN_SECRET", self.signin_secret.is_some()),
+            ("signin_scopes", named("signin_scopes")), ("signin_idle", named("signin_idle")), ("signin_max", named("signin_max")), ("signin_sessions", named("signin_sessions")), ("pages", self.pages.is_some()),
+        ];
+        let (name, excluded): (&str, &[&str]) = match self.access {
+            Access::SignIn => {
+                let public = !self.public_url.trim().is_empty();
+                let missing: Vec<&str> = [("bearer_issuer", self.bearer_issuer.is_some()), ("signin_client", self.signin_client.is_some()), ("public_url", public)].iter().filter(|(_, there)| !there).map(|(name, _)| *name).collect();
+                if !missing.is_empty() {
+                    return Err(format!("the configuration: people sign in to this server unless \"access\" says otherwise, and this needs {}. Instead, \"access\" can be \"token\" (programs with a bearer token only), \"proxy\" (a proxy says who asks) or \"open\" (nobody is asked)", missing.join(", ")));
+                }
+                ("signin", &["principal_header"])
+            }
+            Access::Token => {
+                if self.bearer_issuer.is_none() && self.bearer_keys.is_none() {
+                    return Err("the configuration: \"access\" is \"token\", which needs bearer_issuer or bearer_keys".into());
+                }
+                // (a browser cannot open a page with a token)
+                ("token", &["principal_header", "signin_client", "signin_secret_file", "PROVSTORE_SIGNIN_SECRET", "signin_scopes", "signin_idle", "signin_max", "signin_sessions", "pages"])
+            }
+            Access::Proxy => {
+                if self.principal_header.is_none() {
+                    return Err("the configuration: \"access\" is \"proxy\", which needs principal_header".into());
+                }
+                ("proxy", &["bearer_issuer", "bearer_keys", "issuer_address", "signin_client", "signin_secret_file", "PROVSTORE_SIGNIN_SECRET", "signin_scopes", "signin_idle", "signin_max", "signin_sessions"])
+            }
+            Access::Open => ("open", &["bearer_issuer", "bearer_keys", "principal_header", "issuer_address", "signin_client", "signin_secret_file", "PROVSTORE_SIGNIN_SECRET", "signin_scopes", "signin_idle", "signin_max", "signin_sessions"]),
+        };
+        let wrong: Vec<&str> = given.iter().filter(|(name, there)| *there && excluded.contains(name)).map(|(name, _)| *name).collect();
+        if !wrong.is_empty() {
+            return Err(format!("the configuration: \"access\" is \"{name}\", with which {} would have no effect: leave it out, or change \"access\"", wrong.join(", ")));
+        }
+        Ok(())
     }
 
     /// The text of the descriptor: that of the program, or else of the file that the configuration names. If there are both, they
@@ -361,6 +493,10 @@ impl Server {
     /// A server of this store, as the configuration says; an error if the keys of the bearer tokens are a file that cannot be read, or if
     /// records are explained and the descriptor cannot be.
     pub fn new(store: Store, config: Config) -> Result<Server, String> {
+        config.check_access()?;
+        if config.access == Access::SignIn {
+            return Err("the sign-in is not built yet".into());
+        }
         let bearer = auth::Bearer::new(&config)?;
         let explainer = explain::Explainer::new(&config)?;
         Ok(Server { store, config, bearer, explainer, documents: None, dot: None })
@@ -814,6 +950,56 @@ mod tests {
         assert_eq!((config.path_prefix.as_str(), config.bearer_issuer.as_deref(), config.bearer_leeway), ("/x/provapi", Some("https://i/realm"), 5));
         assert_eq!(config.bearer_ca.as_deref(), Some("/ca.pem"));
         assert_eq!((config.bearer_audience, config.bearer_clients), (vec!["https://store.example".to_string(), "store".to_string()], vec!["app".to_string()]));
+    }
+
+    #[test]
+    fn a_server_says_how_it_knows_who_asks() {
+        let read = |more: &str| Config::read(&format!(r#"{{"database": "x", "descriptor": "c"{more}}}"#), &|_| None).unwrap();
+        let checked = |more: &str| read(more).check_access();
+        // nothing said: a sign-in, and what it needs; a part of it said, the rest
+        let refused = checked("").unwrap_err();
+        assert!(["bearer_issuer, signin_client, public_url", "\"token\"", "\"proxy\"", "\"open\""].iter().all(|said| refused.contains(said)), "{refused}");
+        let refused = checked(r#", "bearer_issuer": "https://i", "public_url": "https://s""#).unwrap_err();
+        assert!(refused.contains("needs signin_client."), "{refused}");
+        // (a server that checked tokens before this setting: it is told, and does not run without its sign-in in silence)
+        assert!(checked(r#", "bearer_keys": "/k.json""#).is_err() && checked(r#", "principal_header": "X-User""#).is_err());
+        const ALL: &str = r#", "bearer_issuer": "https://i", "public_url": "https://s", "signin_client": "store""#;
+        assert_eq!(checked(ALL), Ok(()));
+        // the other ways: each with what it needs, and nothing of another's
+        for (access, more, said) in [
+            ("token", r#", "bearer_issuer": "https://i""#, ""), ("token", r#", "bearer_keys": "/k.json""#, ""), ("token", "", "bearer_issuer or bearer_keys"), ("token", ALL, "signin_client"), ("token", r#", "bearer_issuer": "https://i", "pages": "/p""#, "pages"),
+            ("proxy", r#", "principal_header": "X-User""#, ""), ("proxy", r#", "principal_header": "X-User", "pages": "/p""#, ""), ("proxy", "", "principal_header"), ("proxy", r#", "principal_header": "X-User", "signin_idle": 5"#, "signin_idle"),
+            ("open", "", ""), ("open", r#", "pages": "/p""#, ""), ("open", r#", "bearer_issuer": "https://i""#, "bearer_issuer"), ("open", r#", "principal_header": "X-User""#, "principal_header"), ("open", r#", "signin_client": "store""#, "signin_client"),
+            ("signin", ALL, ""),
+        ] {
+            match checked(&format!(r#", "access": "{access}"{more}"#)) {
+                Ok(()) => assert_eq!(said, "", "{access} {more}"),
+                Err(refused) => assert!(!said.is_empty() && refused.contains(said), "{access} {more}: {refused}"),
+            }
+        }
+        assert!(Config::read(r#"{"database": "x", "descriptor": "c", "access": "none"}"#, &|_| None).unwrap_err().contains("`signin`, `token`, `proxy`, `open`"));
+        // from the environment
+        let environment = |name: &str| match name {
+            "PROVSTORE_ACCESS" => Some("open".to_string()),
+            "PROVSTORE_SIGNIN_SECRET" => Some("not to be seen".to_string()),
+            _ => None,
+        };
+        let config = Config::read(r#"{"database": "x", "descriptor": "c"}"#, &environment).unwrap();
+        assert!(config.access == Access::Open && config.check_access().unwrap_err().contains("PROVSTORE_SIGNIN_SECRET"));
+        // the secret is not in the file, and is not printed
+        assert!(!format!("{config:?}").contains("not to be seen"));
+        assert!(Config::read(r#"{"database": "x", "descriptor": "c", "signin_secret": "s"}"#, &|_| None).unwrap_err().contains("signin_secret"));
+    }
+
+    #[test]
+    fn the_context_holds_the_prefix() {
+        let read = |more: &str| Config::read(&format!(r#"{{"database": "x", "descriptor": "c"{more}}}"#), &|_| None);
+        assert_eq!(read(r#", "path_prefix": "/x/provapi""#).unwrap().context(), "/x/provapi");
+        assert_eq!(read(r#", "path_prefix": "/x/provapi", "context": "/x/""#).unwrap().context(), "/x");
+        assert_eq!(read(r#", "path_prefix": "/x/provapi", "context": "/""#).unwrap().context(), "");
+        for wrong in [r#", "path_prefix": "/x/provapi", "context": "/y""#, r#", "path_prefix": "/x/provapi", "context": "/x/prov""#, r#", "context": "/x""#, r#", "path_prefix": "/x", "context": "x""#] {
+            assert!(read(wrong).unwrap_err().contains("context"), "{wrong}");
+        }
     }
 
     #[test]

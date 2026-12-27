@@ -80,7 +80,7 @@ public class CompilerIntegrator {
                 pastClass.METHOD(compilerCommon.generateFactoryMethodToBeanWithArrayComposite(TO_INPUTS, templateName, integrator_package, bindingsSchema, locations.getFilePackage(templateName,logger), logger, INPUTS, null, null));
             }
 
-            pastClass.METHOD(compilerCommon.generateLoggerMethod(templateName, templateFullyQualifiedName, bindingsSchema));
+            pastClass.METHOD(compilerCommon.generateLoggerMethod(templateName, templateFullyQualifiedName, bindingsSchema, locations.getBeansPackage(templateFullyQualifiedName, BeanDirection.COMMON)));
             pastClass.METHOD(compilerCommon.generateCommonCSVConverterMethod(locations, integratorBuilderNameClass, templateName, compilerUtil.loggerName(templateName), integrator_package, bindingsSchema, beanKind, OUTPUTS, consistsOf, locations.getFilePackage(configs.name,LOGGER), LOGGER));
 
 

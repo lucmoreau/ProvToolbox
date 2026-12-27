@@ -382,8 +382,21 @@ public class T36SubtypeTest extends T36Fixture {
      * transpiles it into {@code dist}, and the bundle, loaded in node with j4ts and the candy, writes a record through the generated builder.
      */
     public void testTheJsweetBuildOfAClientTranspilesAndTheBundleRunsInNode() throws Exception {
-        generate("t34", false, List.of(), List.of(), c -> c.put("jsweet", true));
-        Path libs = Path.of(OUT + "t34/libs/t36");
+        jsweetBuildAndRun("t34", "ref-1");
+    }
+
+    /**
+     * T87: a builder that checks a pseudonym calls the candy's {@code org.openprovenance.prov.utils.Pseudonyms}. While the client had a class in
+     * {@code org.openprovenance.prov.client} (T60's {@code CsvText}), jsweet made an object for that package, and did not find the candy's.
+     */
+    public void testTheJsweetBuildOfAClientWithAPseudonym() throws Exception {
+        pseudonym = true;
+        jsweetBuildAndRun("t87", "hr:person/12");
+    }
+
+    private void jsweetBuildAndRun(String id, String ref) throws Exception {
+        generate(id, false, List.of(), List.of(), c -> c.put("jsweet", true));
+        Path libs = Path.of(OUT + id + "/libs/t36");
         Path cli = libs.resolve("t36_cli");
         assertTrue("the jsweet POM is at the project's root", Files.exists(cli.resolve("pom-jsweet.xml")));
         assertFalse("no script, no jsweet directory", Files.exists(cli.resolve("jsweet")));
@@ -416,13 +429,14 @@ public class T36SubtypeTest extends T36Fixture {
         try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(j4tsJar.toFile())) {
             Files.copy(z.getInputStream(z.getEntry("META-INF/resources/webjars/j4ts/2.0.0/bundle.js")), j4ts, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
-        String[] node = run(List.of("node", RES.replace("t31/", "t36/") + "run_client_bundle.js", j4ts.toString(), candy.toString(), bundle.toString()), new File("."));
+        String[] node = run(List.of("node", RES.replace("t31/", "t36/") + "run_client_bundle.js", j4ts.toString(), candy.toString(), bundle.toString(), ref), new File("."));
         if (node == null) {
             System.out.println("[T36] node is not installed: the bundle is not run");
             return;
         }
         assertEquals("the bundle runs: " + node[1], "0", node[0]);
-        assertTrue(node[1], node[1].contains("log: t31.Approval,a1,ex:agent,Ann,ref-1,o1,a note,\"{\"\"k\"\":1}\",3"));
+        assertTrue(node[1], node[1].contains("log: t31.Approval,a1,ex:agent,Ann," + ref + ",o1,a note,\"{\"\"k\"\":1}\",3"));
+        assertEquals("a pseudonym is checked: " + node[1], pseudonym, node[1].contains("refused: "));
     }
 
     /**

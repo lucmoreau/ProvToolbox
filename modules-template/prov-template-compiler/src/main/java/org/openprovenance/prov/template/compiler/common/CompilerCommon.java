@@ -121,7 +121,7 @@ public class CompilerCommon {
         pastClass.METHOD(generatePropertyOrderMethod());
         pastClass.FIELDS(generateFieldPropertyOrder(bindingsSchema));
         if (descriptorUtils.hasPrivacy(bindingsSchema)) pastClass.FIELDS(generateFieldPrivacy(bindingsSchema)); // T31
-        pastClass.METHOD(generateLoggerMethod(templateName, templateFullyQualifiedName, bindingsSchema));
+        pastClass.METHOD(generateLoggerMethod(templateName, templateFullyQualifiedName, bindingsSchema, packageName));
         pastClass.METHOD(generateCommonCSVConverterMethod(locations, name, templateName, compilerUtil.loggerName(templateName), packageName, bindingsSchema, beanKind, BeanDirection.COMMON, consistsOf, locations.getFilePackage(configs.name,LOGGER), LOGGER));
         pastClass.FIELDS(generateField4aArgs2CsvConverter_new(name,templateName,packageName));
         pastClass.METHOD(generateCommonMethodGetNodes2(beanKind));
@@ -1145,7 +1145,14 @@ public class CompilerCommon {
         return ClassName.get(packge,compilerUtil.integratorNameClass(template, BeanDirection.INPUTS));
     }
 
-    public Method generateLoggerMethod(String template, String templateFullyQualifiedName, TemplateBindingsSchema bindingsSchema) {
+    /** T87: the packages whose builders call CsvText, each of which gets the class. */
+    private final Set<String> csvTextPackages=new TreeSet<>();
+
+    public Set<String> getCsvTextPackages() {
+        return csvTextPackages;
+    }
+
+    public Method generateLoggerMethod(String template, String templateFullyQualifiedName, TemplateBindingsSchema bindingsSchema, String commonPackage) {
         Method method = METHOD(compilerUtil.loggerName(template))
                 .MODIFIERS(Modifier.PUBLIC)
                 .RETURNS(VOID);
@@ -1196,9 +1203,10 @@ public class CompilerCommon {
 
             if (STRING.packge.equals(clazz1.packge) && STRING.simpleName.equals(clazz1.simpleName)) {
                 // T60: every text is escaped, marked @escape or not: two different records never have the same line
+                csvTextPackages.add(commonPackage);
                 method.BODY(IF(BINARY_OP(VARIABLE(newName), EQ, Constant.getNull()))
                                 .ELSE(METHOD_CALL(VARIABLE(var), "append",
-                                        METHOD_CALL(get(CSV_TEXT, CLIENT_PACKAGE), "escape", VARIABLE(newName)))));
+                                        METHOD_CALL(get(CSV_TEXT, commonPackage), "escape", VARIABLE(newName)))));
                 Descriptor marked=theVar.get(key).get(0);
                 if (marked instanceof AttributeDescriptorList && ((AttributeDescriptorList) marked).getItems().get(0).getEscape()!=null) {
                     foundEscape=true; // its SQL calls StringEscapeUtils, which is in prov-model

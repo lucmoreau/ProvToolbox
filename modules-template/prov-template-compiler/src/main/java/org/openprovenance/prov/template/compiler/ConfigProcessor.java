@@ -602,9 +602,11 @@ public class ConfigProcessor implements Constants {
         SpecificationFile logger=compilerLogger.generateLogger(configs, locations, LOGGER + DOT_JAVA_EXTENSION, getInputOutputMaps());
         logger.save();
 
-        writeCsvText(cli_src_dir, "java");
-        writeCsvText(configs.python_dir, "py");
-        writeCsvText(configs.javascript_dir, "js");
+        for (String aPackage : compilerCommon.getCsvTextPackages()) {
+            writeCsvText(locations.convertToDirectory(cli_src_dir, aPackage), aPackage, "java");
+            if (configs.python_dir != null) writeCsvText(configs.python_dir + "/" + aPackage.replace('.', '/'), aPackage, "py");
+            if (configs.javascript_dir != null) writeCsvText(configs.javascript_dir + "/" + aPackage.replace('.', '/'), aPackage, "js");
+        }
 
         SpecificationFile intface=compilerLogger.generateBuilderInterface(configs, openprovenance_dir, locations, BUILDER_INTERFACE );
         intface.save();
@@ -1287,13 +1289,17 @@ public class ConfigProcessor implements Constants {
     }
 
 
-    /** T60: writes the class that escapes the texts of a record in CSV, which the generated builders call, next to them: a client needs no other library for it. */
-    static void writeCsvText(String directory, String extension) {
-        if (directory == null) return;
+    /**
+     * T60: writes the class that escapes the texts of a record in CSV, which the generated builders call, next to them: a client needs no other library for it.
+     * T87: in the package of the builders, not in org.openprovenance.prov.client: JSweet makes an object org for a class there, which hides the org of the
+     * candy, and with it org.openprovenance.prov.utils.Pseudonyms.
+     */
+    static void writeCsvText(String directory, String aPackage, String extension) {
         String file = CSV_TEXT + "." + extension;
         try (java.io.InputStream in = ConfigProcessor.class.getResourceAsStream("/client/" + file)) {
-            java.nio.file.Path dir = java.nio.file.Files.createDirectories(java.nio.file.Path.of(directory, CLIENT_PACKAGE.split("\\.")));
-            java.nio.file.Files.write(dir.resolve(file), in.readAllBytes());
+            java.nio.file.Path dir = java.nio.file.Files.createDirectories(java.nio.file.Path.of(directory));
+            String text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            java.nio.file.Files.writeString(dir.resolve(file), text.replace("${PACKAGE}", aPackage));
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }

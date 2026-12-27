@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T86** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T87) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T87** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T88) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -548,7 +548,7 @@ wants the hash of its record takes the line from `rehash` (`csv`), as `ReceiptBo
 
 **Built 2026-12-22, the clients too** on the branch `claude/t50-generated-python-8deb06`, as there is no live deployment with an older store (Luc). The generated converters escape every text, a node's
 included, marked `@escape` or not. They call `CsvText.escape`, a small class that the compiler writes into each client in Java, Python and JavaScript
-(`org.openprovenance.prov.client`), so a client needs no other library for it. No CSV is generated in Rust. The service also took the quotes off each submitted CSV text twice, so that a text
+(in the package of the builders since T87; first in `org.openprovenance.prov.client`), so a client needs no other library for it. No CSV is generated in Rust. The service also took the quotes off each submitted CSV text twice, so that a text
 `"a,b"`, with its own quotes, was stored without them: fixed. *Checked*: `T60CsvEscapeTest` (the same lines from Java and Python, read back; the vectors of T33 in JavaScript and
 Python), the library's JavaScript client, and a throwaway service: texts with quotes, commas and line breaks, submitted in CSV, come back unchanged and `rehash` agrees.
 *Consequence*: with a library compiled again, `rehash` answers `check: false` without `check.unescaped` for such a text stored by 2.6.0 or before. *Unchanged*: a missing text and an empty one

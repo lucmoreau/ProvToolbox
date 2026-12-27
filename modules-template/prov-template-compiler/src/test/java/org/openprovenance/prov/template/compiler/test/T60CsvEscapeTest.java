@@ -71,6 +71,7 @@ public class T60CsvEscapeTest extends TestCase {
     }
 
     public void testEveryTextIsEscaped() throws Exception {
+        org.apache.commons.io.FileUtils.deleteDirectory(new File(OUT + "libs"));   // nothing left from an earlier run
         Path config = Files.createDirectories(Path.of(OUT)).resolve("catalogue.json");
         Files.writeString(config, Files.readString(Path.of("src/test/resources/t50/one.json")).replace("target/t50/one", OUT + "libs")
                 .replaceFirst("\\{", "{ \"javascript_dir\": \"" + OUT + "libs/javascript\","));
@@ -89,6 +90,10 @@ public class T60CsvEscapeTest extends TestCase {
         assertEquals("the generated code compiles:\n" + err, 0, ToolProvider.getSystemJavaCompiler().run(null, null, err, args.toArray(new String[0])));
 
         List<String> main = List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp", T32Log2ProvTest.join(classes.toString(), all), "T60Main");
+        // T87: in the package of the builders, not in the one that the clients share, where JSweet makes an object that hides the candy's
+        assertTrue(sources.toString(), sources.stream().anyMatch(f -> f.endsWith("org/example/t50/making/client/common/CsvText.java")));
+        assertTrue(sources.toString(), sources.stream().noneMatch(f -> f.endsWith("org/openprovenance/prov/client/CsvText.java")));
+
         String csv = run(main, null);
         List<String> parse = new ArrayList<>(main);
         parse.add(Files.writeString(Path.of(OUT, "java.csv"), csv).toString());
@@ -100,14 +105,14 @@ public class T60CsvEscapeTest extends TestCase {
         String pythonCsv = run(List.of("python3", python.toString()), T32Log2ProvTest.join(OUT + "libs/python", T50PythonEnactorTest.RUNTIME));
         assertEquals("Python writes the lines of Java", csv, pythonCsv);
 
-        String client = "org/openprovenance/prov/client/CsvText", vectors = "src/test/resources/t33/escape-csv-vectors.json";
+        String client = "org/example/t50/making/client/common/CsvText", vectors = "src/test/resources/t33/escape-csv-vectors.json";
         String node = "const { CsvText } = require('" + Path.of(OUT + "libs/javascript/" + client + ".js").toAbsolutePath() + "');"
                 + "const bad = JSON.parse(require('fs').readFileSync('" + vectors + "')).vectors.filter(v => CsvText.escape(v.input) !== v.output);"
                 + "console.log(bad.length + ' ' + CsvText.escape(null));";
         String[] js = T36Fixture.run(List.of("node", "-e", node), new File("."));
         if (js == null) System.out.println("[T60] node is not installed: the JavaScript is not run");
         else assertEquals("JavaScript gives the texts of the vectors", "0 null", js[1].trim());
-        String py = "import json; from org.openprovenance.prov.client.CsvText import CsvText; "
+        String py = "import json; from org.example.t50.making.client.common.CsvText import CsvText; "
                 + "print(sum(CsvText.escape(v['input']) != v['output'] for v in json.load(open('" + vectors + "', encoding='utf-8'))['vectors']), CsvText.escape(None))";
         assertEquals("and so does Python", "0 None", run(List.of("python3", "-c", py), OUT + "libs/python").trim());
     }

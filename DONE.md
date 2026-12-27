@@ -31,7 +31,7 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
-| T87 | A client with a pseudonym did not transpile with JSweet since T60: the class `CsvText`, in `org.openprovenance.prov.client`, hid the candy's `Pseudonyms`. Fixed: it is in the package of the builders. | 2026-12-27 | [T87 section](#-t87-csvtext-breaks-the-jsweet-bundle-of-a-client-with-a-pseudonym-2026-12-27) |
+| T87 | A client with a pseudonym, bundled by JSweet as a CommonJS module, did not transpile since T60: the class `CsvText`, in `org.openprovenance.prov.client`, hid the candy's `Pseudonyms`. Fixed: it is in the package of the builders. | 2026-12-27 | [T87 section](#-t87-csvtext-breaks-the-jsweet-bundle-of-a-client-with-a-pseudonym-2026-12-27) |
 | T86 | The Java service read the elements of a composite in no given order, and their order is in the hash. Fixed: in the order they were sent, as in the Rust store. | 2026-12-27 | [T86 section](#-t86-the-order-of-a-composites-elements-2026-12-27) |
 | T85 | Stores of 2.6.0 or before keep hashes of the former line for records whose texts need quotes. Built: `provstore-server renew-hashes` computes them again, once, and lists the records that were changed. | 2026-12-27 | [T85 section](#-t85-the-stored-hashes-of-an-earlier-version-2026-12-27) |
 | T76 | The service's traversals answered every connection to every principal. Fixed: a connection is answered only to who may read the records at both its ends, as in the Rust store. | 2026-12-27 | [T76 section](#-t76-the-services-traversals-are-not-filtered-by-access-2026-12-27) |
@@ -71,13 +71,14 @@
 **Category**: Template compiler / JavaScript.  **Found 2026-12-27**, with nextgen's catalogue compiled by 2.6.1-SNAPSHOT.
 
 T60 made the compiler write a class, `CsvText`, into `org.openprovenance.prov.client` of each client. The other types there are interfaces, which leave nothing in JavaScript. For a class JSweet makes an object of that
-package, and `org.openprovenance.prov.utils.Pseudonyms`, which a builder with a pseudonym calls and which is in the candy, was not found any more: `[ts] Property 'utils' does not exist on type 'typeof prov'`. The
-transpilation failed for every client with a `@pseudonym`. The JavaScript that the compiler writes itself (PAST) was not affected.
+package. In a bundle made as a CommonJS module (`<module>commonjs</module>`, as nextgen makes its own) that `org` belongs to the module and hides the global one, where the candy has `org.openprovenance.prov.utils.Pseudonyms`,
+which a builder with a pseudonym calls: `[ts] Property 'utils' does not exist on type 'typeof prov'`. A bundle made with the generated `pom-jsweet.xml` (`<module>none</module>`) was not affected, as its `org` is the global
+one, nor was the JavaScript that the compiler writes itself (PAST).
 
 **Fixed**: `CsvText` is written in the package of the builders that call it (`<package>.client.common`), once for each such package, in Java, Python and JavaScript alike. A program that called
-`org.openprovenance.prov.client.CsvText` itself has to change its import; no release had it.
+`org.openprovenance.prov.client.CsvText` itself has to change its import; no release had it. *Left*: a catalogue whose own package is under `org`, bundled as a CommonJS module, has an `org` of its own whatever is done here.
 
-*Tested*: `T36SubtypeTest.testTheJsweetBuildOfAClientWithAPseudonym` (transpiled with JSweet, run in node: a reference is written, a name is refused); `T60CsvEscapeTest` for Java, Python and PAST's JavaScript.
+*Tested*: `T36SubtypeTest.testTheJsweetBuildOfAClientWithAPseudonym` (transpiled and run in node: a reference is written, a name is refused; then transpiled as a CommonJS module, in a `com` package, which fails with the class in its former place); `T60CsvEscapeTest` for Java, Python and PAST's JavaScript.
 
 ---
 

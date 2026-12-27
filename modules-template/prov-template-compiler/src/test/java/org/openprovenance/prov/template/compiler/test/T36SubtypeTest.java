@@ -387,14 +387,34 @@ public class T36SubtypeTest extends T36Fixture {
 
     /**
      * T87: a builder that checks a pseudonym calls the candy's {@code org.openprovenance.prov.utils.Pseudonyms}. While the client had a class in
-     * {@code org.openprovenance.prov.client} (T60's {@code CsvText}), jsweet made an object for that package, and did not find the candy's.
+     * {@code org.openprovenance.prov.client} (T60's {@code CsvText}), a bundle made as a CommonJS module had an {@code org} of its own, which hid the
+     * candy's: a catalogue in a package outside {@code org}, as here after the generation, did not transpile.
      */
     public void testTheJsweetBuildOfAClientWithAPseudonym() throws Exception {
         pseudonym = true;
-        jsweetBuildAndRun("t87", "hr:person/12");
+        if (!jsweetBuildAndRun("t87", "hr:person/12")) return;
+        Path cli = Path.of(OUT + "t87/libs/t36/t36_cli"), module = Path.of(OUT + "t87/commonjs");
+        try (Stream<Path> files = Files.walk(cli.resolve("src/main/java"))) {
+            for (Path p : files.filter(Files::isRegularFile).collect(Collectors.toList())) {
+                Path q = module.resolve(cli.relativize(p).toString().replace("org/example", "com/example"));
+                Files.createDirectories(q.getParent());
+                Files.writeString(q, Files.readString(p).replace("org.example", "com.example"));
+            }
+        }
+        String pom = Files.readString(cli.resolve("pom-jsweet.xml"));
+        assertTrue(pom, pom.contains("<module>none</module>"));
+        Files.writeString(module.resolve("pom-jsweet.xml"), pom.replace("<module>none</module>", "<module>commonjs</module>"));
+        ProcessBuilder jsweet = new ProcessBuilder("mvn", "-o", "-f", "pom-jsweet.xml", "jsweet:jsweet").directory(module.toFile()).redirectErrorStream(true);
+        jsweet.environment().put("MAVEN_OPTS", Stream.of("api", "code", "comp", "file", "main", "model", "parser", "processing", "tree", "util")
+                .map(p -> "--add-opens jdk.compiler/com.sun.tools.javac." + p + "=ALL-UNNAMED").collect(Collectors.joining(" ")));
+        Process p = jsweet.start();
+        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("the bundle is made as a module: " + out, 0, p.waitFor());
+        assertTrue(out, out.contains("transpilation successfully completed"));
     }
 
-    private void jsweetBuildAndRun(String id, String ref) throws Exception {
+    /** False when a tool that it needs is not installed. */
+    private boolean jsweetBuildAndRun(String id, String ref) throws Exception {
         generate(id, false, List.of(), List.of(), c -> c.put("jsweet", true));
         Path libs = Path.of(OUT + id + "/libs/t36");
         Path cli = libs.resolve("t36_cli");
@@ -411,12 +431,12 @@ public class T36SubtypeTest extends T36Fixture {
         Path candy = Path.of("../prov-jsweet-candy-java/dist/prov-jsweet-candy-java.js");
         if (!Files.exists(repo.resolve("org/jsweet/jsweet-maven-plugin/3.1.0")) || !Files.exists(j4tsJar) || !Files.exists(candy)) {
             System.out.println("[T36] the jsweet plugin, j4ts or the candy's dist is not available: the generated client is not built with jsweet");
-            return;
+            return false;
         }
         String[] build = run(List.of("mvn", "-o", "-pl", "t36_cli", "package", "-DskipTests", "-Djsweet.mvn.options=-o", "-Dmaven.repo.local=" + repo.toAbsolutePath()), libs.toFile());
         if (build == null) {
             System.out.println("[T36] mvn is not installed: the generated client is not built with jsweet");
-            return;
+            return false;
         }
         assertEquals("the generated project builds: " + build[1], "0", build[0]);
         assertTrue(build[1], build[1].contains("transpilation successfully completed"));
@@ -432,11 +452,12 @@ public class T36SubtypeTest extends T36Fixture {
         String[] node = run(List.of("node", RES.replace("t31/", "t36/") + "run_client_bundle.js", j4ts.toString(), candy.toString(), bundle.toString(), ref), new File("."));
         if (node == null) {
             System.out.println("[T36] node is not installed: the bundle is not run");
-            return;
+            return false;
         }
         assertEquals("the bundle runs: " + node[1], "0", node[0]);
         assertTrue(node[1], node[1].contains("log: t31.Approval,a1,ex:agent,Ann," + ref + ",o1,a note,\"{\"\"k\"\":1}\",3"));
         assertEquals("a pseudonym is checked: " + node[1], pseudonym, node[1].contains("refused: "));
+        return true;
     }
 
     /**

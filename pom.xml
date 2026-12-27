@@ -188,9 +188,15 @@
 	</dependencies>
 
 	<profiles>
-		<!-- the provenance store in Rust (modules-rust): in the build only when asked, as it needs cargo -->
+		<!-- the provenance store in Rust (modules-rust): in the build when cargo is installed where rustup puts it, or when asked
+		     (-Prust, for a cargo elsewhere on the PATH); left out with -P '!rust' -->
 		<profile>
 			<id>rust</id>
+			<activation>
+				<file>
+					<exists>${user.home}/.cargo/bin/cargo</exists>
+				</file>
+			</activation>
 			<modules>
 				<module>modules-rust</module>
 			</modules>
@@ -244,6 +250,8 @@
                                 <excludeArtifact>service-signature</excludeArtifact>
                                 <excludeArtifact>service-summary</excludeArtifact>
                                 <excludeArtifact>service-translator</excludeArtifact>
+                                <!-- the store in Rust: this module has a pom only, and is source at the tag -->
+                                <excludeArtifact>modules-rust</excludeArtifact>
                                 <!-- the Docker modules, which are built from those WAR files -->
                                 <excludeArtifact>docker-service-templates</excludeArtifact>
                                 <excludeArtifact>docker-service-metrics</excludeArtifact>

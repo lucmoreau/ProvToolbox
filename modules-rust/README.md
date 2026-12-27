@@ -491,8 +491,11 @@ a setter takes one: `None` removes the value. An interface that exists only in J
 ```bash
 cargo test --workspace                 # needs PostgreSQL (initdb, pg_ctl, psql: PROVSTORE_PG_BIN, or the PATH)
 (cd catalogue-tests && cargo test)     # needs the Maven build of prov-template-library
-mvn test -Prust -pl modules-core/prov-model,modules-template/prov-template-compiler,modules-template/prov-template-library,modules-services2/service-templates-core,modules-rust
+mvn test -pl modules-core/prov-model,modules-template/prov-template-compiler,modules-template/prov-template-library,modules-services2/service-templates-core,modules-rust
 ```
+
+In the Maven build, this module is under the profile `rust`, which is on when `~/.cargo/bin/cargo` exists: the ordinary build then runs all these tests. With a cargo elsewhere on the
+`PATH`, ask for it (`-Prust`); to leave the module out, `-P '!rust'`; `-DskipTests` skips its tests with the others. Without cargo the build is as if the module were not there.
 
 The tests make a PostgreSQL cluster of their own and remove it; none touches another database. Those that compare with the Java
 store, or with the Java service over HTTP, need the Maven build of `service-templates-core` and a `java`; those of drawings need Graphviz. A test that lacks what it needs says so and passes: the

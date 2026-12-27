@@ -1,5 +1,5 @@
 //! The builders that the template compiler generates in Rust, against those it generates in Java: for the same records, the same bytes.
-//! The records and Java's files come from `java/Builders.java`, which `mvn -Prust test` runs; the variable `CATALOGUE_DOCUMENTS` names the file.
+//! The records and Java's files come from `java/Builders.java`, which `mvn test` runs (profile `rust`); the variable `CATALOGUE_DOCUMENTS` names the file.
 
 use prov_model::{merge, Context, DocumentError, Documents};
 use serde_json::Value as Json;

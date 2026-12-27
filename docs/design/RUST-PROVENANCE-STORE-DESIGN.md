@@ -810,7 +810,7 @@ SHA-1 is tested on known values, the name against no Java name); an empty list o
 | The descriptor and the generated Java disagree | a test compiles the Java dispatcher and compares its tables with the descriptor's |
 | Moving the traversal SQL changes the Java service | character-for-character comparison (§7.3); done as a separate commit |
 | The SQL correction (§6.3) slows a large composite | measured in its stage, on 5,000 elements, before and after |
-| A `cargo` build in the Maven build is unwelcome | optional profile (§9) |
+| A `cargo` build in the Maven build is unwelcome | optional profile (§9); since 2026-12-27, on Luc's word, it is on by itself where `~/.cargo/bin/cargo` exists |
 
 ## 12. What was tried, and what was not
 

@@ -9,9 +9,11 @@
     <artifactId>modules-rust</artifactId>
     <packaging>pom</packaging>
     <name>PROV-STORE-RUST</name>
-    <description>The provenance store in Rust: a cargo workspace, built and tested by cargo. This module is in the build only with the profile "rust" (mvn -Prust), which needs cargo.</description>
+    <description>The provenance store in Rust: a cargo workspace, built and tested by cargo. This module is in the build with the profile "rust", which is on when ~/.cargo/bin/cargo exists, or with mvn -Prust.</description>
 
     <properties>
+        <!-- on the PATH, unless it is where rustup puts it: see the profiles -->
+        <cargo>cargo</cargo>
         <!-- the crates that the template compiler writes for the library -->
         <library.rust>${project.basedir}/../modules-template/prov-template-library/target/rust</library.rust>
     </properties>
@@ -78,7 +80,7 @@
                         <goals><goal>exec</goal></goals>
                         <configuration>
                             <skip>${skipTests}</skip>
-                            <executable>cargo</executable>
+                            <executable>${cargo}</executable>
                             <workingDirectory>${project.basedir}</workingDirectory>
                             <arguments>
                                 <argument>test</argument>
@@ -113,7 +115,7 @@
                         <goals><goal>exec</goal></goals>
                         <configuration>
                             <skip>${skipTests}</skip>
-                            <executable>cargo</executable>
+                            <executable>${cargo}</executable>
                             <workingDirectory>${project.basedir}</workingDirectory>
                             <environmentVariables>
                                 <PROV_MODEL_DOCUMENTS>${project.build.directory}/documents.json</PROV_MODEL_DOCUMENTS>
@@ -180,7 +182,7 @@
                         <goals><goal>exec</goal></goals>
                         <configuration>
                             <skip>${skipTests}</skip>
-                            <executable>cargo</executable>
+                            <executable>${cargo}</executable>
                             <workingDirectory>${project.basedir}/catalogue-tests</workingDirectory>
                             <environmentVariables>
                                 <CATALOGUE_DOCUMENTS>${project.build.directory}/builders.json</CATALOGUE_DOCUMENTS>
@@ -195,4 +197,32 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <!-- by its path: a build started from an IDE may not have ~/.cargo/bin on its PATH -->
+            <id>cargo-of-rustup</id>
+            <activation>
+                <file>
+                    <exists>${user.home}/.cargo/bin/cargo</exists>
+                </file>
+            </activation>
+            <properties>
+                <cargo>${user.home}/.cargo/bin/cargo</cargo>
+            </properties>
+        </profile>
+        <profile>
+            <!-- -Dmaven.test.skip=true skips these tests too -->
+            <id>no-tests</id>
+            <activation>
+                <property>
+                    <name>maven.test.skip</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <skipTests>true</skipTests>
+            </properties>
+        </profile>
+    </profiles>
 </project>

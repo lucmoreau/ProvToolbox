@@ -70,7 +70,7 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * prov-service-security-pac: pac4j 6.7.1 instead of 5.7.9 (CVE-2026-40458), which brings guava 33.8.0-jre (CVE-2026-102554); custom Authenticators and AuthorizationGenerators have to be adapted to pac4j 6 (T68)
 * prov-service-security-pac: the GitHub login sends a state, and refuses a callback that the browser did not ask for (T68)
 * prov-template-archetype: no Spring Boot 2.7 and Netty test dependencies, which put old versions of nimbus-jose-jwt and oauth2-oidc-sdk in the service (T68)
-
+* install4j: installer too (WIP)
 
 `2.5.0`
 * Jackson 3 (3.2.4, `tools.jackson`) instead of Jackson 2 (requires Java 17): public APIs taking Jackson types change, e.g. prov-jsonld's ProvSerialiser/ProvDeserialiser take a `MapperBuilder`, and `ObjectMapper`s are now `tools.jackson.databind.ObjectMapper`; JSON output unchanged (mappers built with Jackson 2 defaults); json-schema-validator 3.0.8, swagger-core 3.0.0 (`swagger-rest`), mongojack 6.0.0, zjsonpatch now `io.github.vishwakarma:zjsonpatch` 0.6.4; pac4j and Spring Boot 2.7 (service-templates tests) still bring Jackson 2. See docs/JACKSON3_MIGRATION.md

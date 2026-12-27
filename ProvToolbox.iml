@@ -5,6 +5,7 @@
       <sourceFolder url="file://$MODULE_DIR$/venv/lib/python3.11/site-packages" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/venv/lib/python3.11/site-packages/pip/_internal/metadata" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/venv/lib/python3.11/site-packages/pip/_vendor" isTestSource="false" />
+      <excludeFolder url="file://$MODULE_DIR$/.claude/worktrees" />
     </content>
   </component>
 </module>

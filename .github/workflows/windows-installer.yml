@@ -1,0 +1,37 @@
+# Tests a provconvert Windows installer that was built elsewhere and uploaded
+# to a draft GitHub release (visible to maintainers only).
+name: Windows installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the (draft) release holding the installer
+        default: installer-test
+  # workflow_dispatch works only once this file is on the default branch
+  push:
+    branches: ['windows-installer-test']
+
+permissions:
+  contents: write  # read access does not show draft releases
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download the installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || 'installer-test' }}
+        run: gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern 'provconvert_windows*.exe' --dir installer
+      - name: Install, run and uninstall
+        shell: pwsh
+        run: |
+          $exe = @(Get-ChildItem installer/*.exe)
+          if ($exe.Count -ne 1) { throw "Expected one installer, found $($exe.Count)" }
+          ./modules-executable/toolbox/src/install4j/test-windows.ps1 $exe[0].FullName

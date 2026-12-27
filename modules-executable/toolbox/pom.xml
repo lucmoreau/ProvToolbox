@@ -986,6 +986,54 @@
             </properties>
         </profile>
 
+        <!-- Native installers with install4j: mvn package -Pinstall4j
+             Needs an install4j licence key; see src/install4j/README.md. -->
+        <profile>
+            <id>install4j</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>stage-install4j</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+                                <configuration>
+                                    <target>
+                                        <delete dir="${project.build.directory}/install4j/lib" />
+                                        <copy todir="${project.build.directory}/install4j/lib" flatten="true">
+                                            <fileset dir="${project.build.directory}/appassembler/repo" includes="**/*.jar" />
+                                        </copy>
+                                    </target>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>com.install4j</groupId>
+                        <artifactId>install4j-maven</artifactId>
+                        <version>13.2</version>
+                        <executions>
+                            <execution>
+                                <id>build-installers</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>compile</goal>
+                                </goals>
+                                <configuration>
+                                    <projectFile>${project.basedir}/src/install4j/provconvert.install4j</projectFile>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
     </profiles>
 
 

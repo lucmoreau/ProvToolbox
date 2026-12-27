@@ -498,9 +498,8 @@ fn connections(edges: &[provstore::Edge]) -> Vec<Json> {
     edges
 }
 
-/// Traversals. The Java store answers every principal the same connections (design, Q23), so its answers are compared with the
-/// Rust store's for a reader, who sees all; for the others, the Rust store's answers are the reader's without the connections
-/// that have a record the principal may not see.
+/// Traversals: the same connections from the two stores, for a reader, who sees all, and for each of the others, whose answers are the
+/// reader's without the connections that have a record the principal may not see (T76, for the Java store).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_traversal_has_the_same_connections_and_the_same_cut() {
     use provstore::{Bounds, Node};
@@ -569,9 +568,39 @@ async fn a_traversal_has_the_same_connections_and_the_same_cut() {
                 }
             }
         }
+        // the same questions, for each of the others
+        let questions = steps.split_off(1);
+        let others: Vec<&str> = sees.keys().copied().collect();
+        for principal in std::iter::once("rita").chain(others.iter().copied()) {
+            steps.extend(questions.iter().cloned().map(|mut q| {
+                q["principal"] = json!(principal);
+                q
+            }));
+        }
+        // and the type of each record, which a drawing gives for the one that it starts from
+        let before_types = steps.len();
+        let kinds: Vec<(&String, i32)> = made.iter().filter(|(fqn, _, _)| matches!(catalogue.templates[fqn], Template::Simple(_))).map(|(fqn, id, _)| (fqn, *id)).collect();
+        for principal in std::iter::once("rita").chain(others.iter().copied()) {
+            steps.extend(kinds.iter().map(|(fqn, id)| json!({"op": "semantic_type", "column": "id::text", "full_name": fqn, "template": catalogue.templates[*fqn].name(), "id": id, "principal": principal})));
+        }
         let Some(by_java) = java(&database, name, &json!(steps)) else { return };
+        let types = |rank: usize| &by_java[before_types + rank * kinds.len()..before_types + (rank + 1) * kinds.len()];
+        assert!(types(0).iter().all(|t| t["type"].is_string()), "{name}: a record without its type");
+        for (rank, principal) in others.iter().enumerate() {
+            for ((node, all), theirs) in kinds.iter().zip(types(0)).zip(types(rank + 1)) {
+                let expected = if sees[principal].contains(&(node.0.clone(), node.1)) { all["type"].clone() } else { Json::Null };
+                assert_eq!(theirs["type"], expected, "{name}: the type of {node:?} for {principal}");
+            }
+        }
+        let of_java = |rank: usize, n: usize| -> Vec<Json> {
+            let answer = &by_java[1 + rank * asked.len() + n];
+            let mut edges: Vec<Json> = answer["connections"].as_array().unwrap_or_else(|| panic!("{:?}: {answer}", asked[n])).clone();
+            edges.sort_by_key(|e| e.to_string());
+            edges
+        };
         let (mut edges, mut cut, mut slices, mut with_edges, mut hidden) = (0, 0, 0, 0, 0);
-        for ((node, to, forward, bounds), j) in asked.iter().zip(&by_java[1..]) {
+        for (n, (node, to, forward, bounds)) in asked.iter().enumerate() {
+            let j = &by_java[1 + n];
             let ask = |principal: &'static str| {
                 let store = &store;
                 async move {
@@ -583,29 +612,28 @@ async fn a_traversal_has_the_same_connections_and_the_same_cut() {
                 }
             };
             let reader = ask("rita").await.unwrap();
-            let mut java_edges: Vec<Json> = j["connections"].as_array().unwrap_or_else(|| panic!("{node:?} {to:?}: {j}")).clone();
-            java_edges.sort_by_key(|e| e.to_string());
-            java_edges.dedup();
-            assert_eq!(java_edges, connections(&reader.edges), "{name}: {node:?} to {to:?}, forward {forward}, {bounds:?}");
+            assert_eq!(of_java(0, n), connections(&reader.edges), "{name}: {node:?} to {to:?}, forward {forward}, {bounds:?}");
             assert_eq!(j["cut"], json!(reader.truncated), "{name}: {node:?} to {to:?}, forward {forward}, {bounds:?}");
             edges += reader.edges.len();
             cut += usize::from(reader.truncated);
             slices += usize::from(to.is_some());
             with_edges += usize::from(!reader.edges.is_empty());
             // the others: the reader's connections of which they may see both records; and the same cut
-            for (principal, sees) in &sees {
+            for (rank, (principal, sees)) in sees.iter().enumerate() {
                 let principal: &'static str = match *principal { "joe" => "joe", "ann" => "ann", "bob" => "bob", _ => "zoe" };
                 let answer = ask(principal).await.unwrap();
                 let expected: Vec<&provstore::Edge> =
                     reader.edges.iter().filter(|e| sees.contains(&(e.in_template.clone().unwrap(), e.in_id)) && sees.contains(&(e.out_template.clone().unwrap(), e.out_id))).collect();
                 assert_eq!(answer.edges.iter().collect::<Vec<_>>(), expected, "{name}: {node:?} to {to:?}, forward {forward}, {bounds:?}, for {principal}");
                 assert_eq!(answer.truncated, reader.truncated);
+                assert_eq!(of_java(rank + 1, n), connections(&answer.edges), "{name}: {node:?} to {to:?}, forward {forward}, {bounds:?}, for {principal}");
+                assert_eq!(by_java[1 + (rank + 1) * asked.len() + n]["cut"], json!(answer.truncated));
                 hidden += reader.edges.len() - expected.len();
             }
         }
         assert!(edges > 0 && cut > 0 && slices > 0 && hidden > 0, "{name}: {edges} {cut} {slices} {hidden}");
         eprintln!(
-            "[provstore tests] {name}: {} records in chains; {} traversals, {slices} of them slices, {with_edges} with connections ({edges} in all), {cut} cut: the same connections and the same cut from the two stores; for four other principals, {hidden} connections withheld",
+            "[provstore tests] {name}: {} records in chains; {} traversals, {slices} of them slices, {with_edges} with connections ({edges} in all), {cut} cut: the same connections and the same cut from the two stores; for four other principals, {hidden} connections withheld, by both",
             made.len(),
             asked.len()
         );

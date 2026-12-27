@@ -1276,12 +1276,7 @@ public class TemplateService {
         Map<String,String> storedHash=queryTemplate.retrieveHash(fullyQualifiedName,id,principalAsPreferredUsername);
         for (String key: storedHash.keySet()) {
             if (key.equals("csv")) continue;
-            boolean same = storedHash.get(key).equals(hash.get(key));
-            hash.put(key+".check", String.valueOf(same));
-            if (!same && queryTemplate.isUnescapedHash(id, record, storedHash.get(key))) {
-                // not changed since: stored before every text was escaped (T60)
-                hash.put(key+".check.unescaped", "true");
-            }
+            hash.put(key+".check", String.valueOf(storedHash.get(key).equals(hash.get(key))));
         }
 
         StreamingOutput promise= out -> om.writeValue(out,hash);

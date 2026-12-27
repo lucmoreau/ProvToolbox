@@ -163,6 +163,13 @@ public class StoreConformanceDriver {
                                     kinds, principal, bounds, cut);
                     answer.put("connections", viaMapper(om, connections));
                     answer.put("cut", cut.get());
+                } else if ("semantic_type".equals(step.get("op"))) {
+                    // what a drawing says of the record it starts from, when no connection brings it; the step names the column of
+                    // the type, as the templates of the library have none
+                    java.lang.reflect.Field types = TemplateQuery.class.getDeclaredField("semanticType");
+                    types.setAccessible(true);
+                    types.set(templateQuery, Map.of((String) step.get("full_name"), (String) step.get("column")));
+                    answer.put("type", templateQuery.semanticTypeOf((String) step.get("template"), ((Number) step.get("id")).intValue(), principal));
                 } else if ("readers".equals(step.get("op"))) {
                     @SuppressWarnings("unchecked")
                     List<String> readers = (List<String>) step.get("readers");

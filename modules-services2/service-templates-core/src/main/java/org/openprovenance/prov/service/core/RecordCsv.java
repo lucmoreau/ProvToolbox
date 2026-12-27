@@ -12,7 +12,7 @@ import org.openprovenance.apache.commons.lang.StringEscapeUtils;
  *
  * <p>A catalogue's own converter escapes a text only when its variable is marked {@code @escape}. Here every text that
  * needs quotes has them, whatever the catalogue, and whichever version of the compiler made it. The line of any other
- * record is the converter's own, to the letter, so the digest of such a record is what it always was. An empty text is
+ * record is the converter's own, to the letter. An empty text is
  * written as a missing one, because the store does not tell them apart: it keeps a missing text as an empty one.
  *
  * <p>The converter still decides which columns there are and in what order, and leaves out the values that a privacy

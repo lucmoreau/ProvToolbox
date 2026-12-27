@@ -2599,7 +2599,8 @@ public class TemplateQuery {
             querier.do_query(result,
                     null,
                     (sb, data) -> sb.append("SELECT ").append(column).append(" AS atype FROM ")
-                                    .append(shortName).append(" WHERE id = ").append(id),
+                                    .append(shortName).append(" WHERE id = ").append(id)
+                                    .append(" AND ").append(access.mayRead(principal, String.valueOf(id), sqlText(shortName))),
                     (rs, data) -> {
                         if (rs.next()) {
                             String value = rs.getObject("atype", String.class);
@@ -3038,12 +3039,6 @@ public class TemplateQuery {
         return map;
     }
 
-    /** Whether {@code hash} is that of the record's line as ProvToolbox wrote it before 2.6.1, by the catalogue's converter alone (T60). */
-    public boolean isUnescapedHash(int id, Object[] record, String hash) {
-        Function<Object[], String> converter = templateDispatcher.getCsvConverter().get((String) record[0]);
-        return converter != null && sha3_512Hex(id + "," + converter.apply(record)).equals(hash);
-    }
-
     public Map<String, String> computeHash(String templateFullyQualifiedName, int id, List<Object[]> records) {
         List<String> lines = new ArrayList<>();
         for (Object[] record: records) {
@@ -3373,6 +3368,19 @@ public class TemplateQuery {
     }
 
     /**
+     * The start of a query over the connections of a traversal: each one, and whether the principal may read the records at
+     * both its ends (T76). A connection that is not visible is left out of the answer, but the walk goes through it, and its
+     * row still says whether a bound cut the walk.
+     */
+    private void selectVisibleConnections(String principal, StringBuilder sb) {
+        sb.append("SELECT DISTINCT template_connection.*, (");
+        sb.append(access.mayRead(principal, "template_connection.in_id", "template_connection.in_template"));
+        sb.append("\n AND ");
+        sb.append(access.mayRead(principal, "template_connection.out_id", "template_connection.out_template"));
+        sb.append(") AS visible\n FROM ");
+    }
+
+    /**
      * The navigator's walk with both traversal bounds (capability 10).  {@code bounds} null
      * leaves the typed function's own defaults; {@code cut}, when given, is set when a bound
      * cut the walk (the typed functions' {@code truncated} column).
@@ -3385,7 +3393,7 @@ public class TemplateQuery {
         querier.do_read_query(the_records,
                 null,
                 (sb, data) -> {
-                    sb.append("SELECT DISTINCT * FROM ");
+                    selectVisibleConnections(principal, sb);
                     sb.append(forward ? "forward_traversal_star_typed(" : "backwardtraversal_star_typed(");
                     sb.append(id);
                     sb.append(", ");
@@ -3398,8 +3406,6 @@ public class TemplateQuery {
                         sb.append(", ").append(bounds.sqlArguments());
                     }
                     sb.append(") as template_connection\n");
-                    joinAccessControl("template_connection.in_template", principal, sb, "template_connection", "in_id");
-                    andAccessControl(principal, sb);
                 },
                 (rs, data) -> {
                     while (rs.next()) {
@@ -3423,7 +3429,7 @@ public class TemplateQuery {
                             cut.set(true);
                         }
                         // a cut slice that intersects to nothing returns one marker row with no edge
-                        if (record.in_id != null && record.out_id != null) {
+                        if (record.in_id != null && record.out_id != null && rs.getBoolean("visible")) {
                             data.add(record);
                         }
                     }
@@ -3472,7 +3478,7 @@ public class TemplateQuery {
         querier.do_read_query(the_records,
                 null,
                 (sb, data) -> {
-                    sb.append("SELECT DISTINCT * FROM ");
+                    selectVisibleConnections(principal, sb);
                     sb.append("slice_traversal_star_typed(");
                     sb.append(id);
                     sb.append(", ");
@@ -3491,8 +3497,6 @@ public class TemplateQuery {
                         sb.append(", ").append(bounds.sqlArguments());
                     }
                     sb.append(") as template_connection\n");
-                    joinAccessControl("template_connection.in_template", principal, sb, "template_connection", "in_id");
-                    andAccessControl(principal, sb);
                 },
                 (rs, data) -> {
                     while (rs.next()) {
@@ -3512,7 +3516,7 @@ public class TemplateQuery {
                             cut.set(true);
                         }
                         // a cut slice that intersects to nothing returns one marker row with no edge
-                        if (record.in_id != null && record.out_id != null) {
+                        if (record.in_id != null && record.out_id != null && rs.getBoolean("visible")) {
                             data.add(record);
                         }
                     }

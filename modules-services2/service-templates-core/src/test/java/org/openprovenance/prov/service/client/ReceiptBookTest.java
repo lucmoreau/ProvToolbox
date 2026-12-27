@@ -121,9 +121,9 @@ public class ReceiptBookTest {
         answers.put(stored, json(kept));
         assertEquals(Verdict.CHANGED, verdict(kept));
 
-        // stored by an earlier version, from another line
+        // the line of an earlier version is no longer taken for that of the record, whatever a service says of it
         answers.put(rehash, "{\"csv\": \"1,a.B,y\", \"SHA3-512.check\": \"false\", \"SHA3-512.check.unescaped\": \"true\"}");
-        assertEquals(Verdict.SAME_HASH_ONLY, verdict(kept));
+        assertEquals(Verdict.CHANGED, verdict(kept));
         assertEquals(Verdict.CHANGED, verdict("other"));
 
         answers.remove(rehash); // a composite

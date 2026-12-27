@@ -8,6 +8,7 @@
 
 ## Update history
 
+- **2026-12-27** — T76 (the service's traversals are not filtered by access) retired here.
 - **2026-12-25** — T82 (the text of a failed statement in the answer) done and recorded here.
 - **2026-12-25** — T81 (a membership without its member) retired here.
 - **2026-12-25** — T78 (copying a relation loses its labels or its types) retired here.
@@ -27,6 +28,7 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T76 | The service's traversals answered every connection to every principal. Fixed: a connection is answered only to who may read the records at both its ends, as in the Rust store. | 2026-12-27 | [T76 section](#-t76-the-services-traversals-are-not-filtered-by-access-2026-12-27) |
 | T82 | The Java service answered a failed statement with its SQL, values of the request included, and 500 for a relation that cannot be searched. Fixed: the SQL goes to the log only, and such a relation is answered 400. | 2026-12-25 | [T82 section](#-t82-the-text-of-a-failed-statement-in-the-answer-2026-12-25) |
 | T81 | A generated builder of documents failed on a qualified membership whose member has no value, and the Rust one wrote `hadMember(c,-)`. Fixed: the statement is left out, in both languages. | 2026-12-25 | [T81 section](#-t81-a-membership-without-its-member-2026-12-25) |
 | T78 | Copying a relation lost its labels, or its types, so the merged documents of the template service lost them. Fixed: a copy keeps every attribute. | 2026-12-25 | [T78 section](#-t78-copying-a-relation-loses-its-labels-or-its-types-2026-12-25) |
@@ -55,6 +57,33 @@
 | T20 | Streaming progress for `/templates/viz` (SSE endpoint, per-stage panel in the navigator) | 2026-05-19 | [T20 section](#-t20-streaming-progress-for-templatesviz-2026-05-19) |
 | T1 | template-compiler: CompilerCommon uses the new code generation pattern for the Common Bean | by 2026-05-24 | [T1 section](#-t1-template-compiler-the-common-bean-code-generation-by-2026-05-24) |
 | T14 | Template expansion keeps an association without agent but with a plan | by 2026-05-24 | [T14 section](#-t14-an-association-without-agent-but-with-a-plan-by-2026-05-24) |
+
+---
+
+## ✅ T76: The service's traversals are not filtered by access (2026-12-27)
+
+**Priority**: 🔴 HIGH (proposed, not yet ruled).  **Category**: Service / Security.  **Filed 2026-12-23**, found while building the traversals of the Rust store (its design, Q23). Filed as T71 on the branch of the Rust store, and renumbered when that branch met `development2_0`, where T71 had been taken; the branch's earlier commits name it T71.
+
+`TemplateQuery.recursiveTraversal` and `sliceTraversal` join `record_index` and `access_control` to the connections that the
+traversal functions answer, and add the condition of access (`andAccessControl`) after the last join: it lands in the `ON`
+clause of a `LEFT JOIN`, where it decides which rows of `access_control` are joined and removes no connection. A principal who
+made no record and has no grant is answered every connection of a traversal, with the templates and identifiers of the records
+at both ends; the records themselves stay refused by `/template/...`. Seen with the conformance driver on *plead*: for a
+stranger, the same connections as for a reader.
+
+**Fix (proposed).** The condition in a `WHERE`, for both ends of a connection: a connection is answered only to who may read
+the two records, as the Rust store does (`provstore/src/traversal.rs`), or the record that may not be read is answered without
+its identifier, if a walk must not be broken by it. To rule: which of the two.
+
+**DoD.** A test with two principals: a traversal by one who may not read a record does not answer its connections; the reader's
+answer is unchanged.
+
+**Ruled 2026-12-27** (Luc): hide them. **Built**: `RecordAccess.mayRead`, a condition on one record, asked of both ends of each connection; a connection that fails it is left
+out, the walk goes through it, and whether a bound cut the walk is said to whoever asks, all as in the Rust store. A drawing that starts from a record
+gave its semantic type to whoever asked (`semanticTypeOf`): only to who may read it now. The record asked for is still drawn, by the template and number that the request gives.
+
+*Tested*: the traversals and slices of *plead* and *datatypes* (`conformance.rs`), asked of both stores by a reader and by four other principals, one with grants and one with nothing: the same
+connections, and the same types. *Not measured*: the time on a large store; each end is looked up by the index of `record_index` on key, table and principal.
 
 ---
 

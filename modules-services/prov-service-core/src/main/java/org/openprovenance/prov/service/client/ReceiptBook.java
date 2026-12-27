@@ -154,8 +154,7 @@ public class ReceiptBook {
             if (response.statusCode() == 200) {
                 Map<?, ?> now = om.readValue(response.body(), Map.class);
                 if (now.get("csv") instanceof String line && receipt.hash().equals(digest(line))) return Verdict.MATCHES;
-                if (!"true".equals(now.get(DIGEST + ".check.unescaped"))) return now.containsKey("csv") ? Verdict.CHANGED : Verdict.UNKNOWN;
-                // stored by a service before 2.6.1, from a line that it no longer writes: only its word is left
+                return now.containsKey("csv") ? Verdict.CHANGED : Verdict.UNKNOWN;
             } else if (response.statusCode() != 400 && response.statusCode() != 404) {
                 return Verdict.UNKNOWN;
             }

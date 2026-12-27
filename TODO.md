@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T84** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T85) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T85** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T86) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,12 +21,12 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T85 | Stores of 2.6.0 or before keep hashes of the former line for records whose texts need quotes: a program that computes them again, once. | ⬜ BACKLOG | Service / Integrity | [T85 section](#-t85-the-stored-hashes-of-an-earlier-version) |
 | T84 | The Rust server signs people in with a browser, through an OpenID Connect issuer; on by default. Built; a real Keycloak is still to be tried. | 🟡 IN PROGRESS | Store / Rust, Security | [T84 section](#-t84-browser-sign-in-in-the-rust-server) |
 | T83 | The page `form2.html` offers what the Rust server does not have: CSV, and the tabs Navigator, Slicer, Activity and Instantiater. | ⬜ BACKLOG | Store / Rust, JavaScript | [T83 section](#-t83-the-page-form2html-on-the-rust-server) |
 | T80 | The drawing of a summary shows "(null)" beside the name of an element instead of its size. | ⬜ BACKLOG | Drawing | [T80 section](#-t80-the-size-of-an-element-of-a-summary) |
 | T79 | A generated builder of documents fails with a NullPointerException when the variable of a condition (`tmpl:if`) has no value. | ⬜ BACKLOG | Template compiler | [T79 section](#-t79-a-condition-without-a-value) |
 | T77 | What T73 left for a `@unique` value registered again: the row of `record_index` is added then removed (two statements), two registrations at the same moment without a transaction can each keep a row, and no migration removes the rows of earlier registrations. | ⬜ BACKLOG | Service / Store | [T77 section](#-t77-what-t73-left-a-unique-value-registered-again) |
-| T76 | The service's traversals (`recursiveTraversal`, `sliceTraversal`) answer every connection to every principal: the condition of access is in the `ON` of a `LEFT JOIN`, where it filters nothing. | 🔴 HIGH | Service / Security | [T76 section](#-t76-the-services-traversals-are-not-filtered-by-access) |
 | T75 | A named reading that declares temporary tables (T74) runs in a transaction that may write: it is rolled back, but a rollback does not undo everything (sequences, locks held meanwhile). Give such a reading the protection of the others. | 🟡 LOW (left for now, 2026-12-24) | Store / Rust | [T75 section](#-t75-the-protection-of-a-reading-that-declares-temporary-tables) |
 | T72 | The provenance store in Rust (`modules-rust`): built to its board, on its branch; what is left before and after its merge. | ⬜ BACKLOG | Store / Rust | [T72 section](#-t72-the-provenance-store-in-rust-what-is-left) |
 | T71 | Decommission JSweet after release 2.6.1, the last to use it: `form2.html` becomes the only page, and JSweet goes from the template library, the compiler, the archetype, `service-templates` and the build. | ⬜ BACKLOG | Template compiler / JavaScript, Archetype, Build | [T71 section](#-t71-decommission-jsweet) |
@@ -148,6 +148,21 @@ two stores refuse the same files.
 
 ---
 
+### ⬜ T85: The stored hashes of an earlier version
+
+**Priority**: ⬜ BACKLOG.  **Category**: Service / Integrity.  **Filed 2026-12-27**, from the ruling that 2.6.1 has one form of hash (T60).
+
+A record stored by 2.6.0 or before with a comma, a double quote or a line break in a text has the hash of its former line, so `rehash` answers `check: false`, as for a record that was changed.
+Luc: the stores that exist are for demonstration, and can be patched.
+
+**To do (proposed).** A program, for one store: for each such record, compute the former line; only if the stored hash is that of the former line, replace it by that of the line of 2.6.1; list the others and
+leave them, as they were changed, or are of another case (a unique value registered again, T73). It has to carry the former calculation itself: the catalogue's converter *as compiled by the version that stored the
+record*, which escaped only the variables marked `@escape`. First on a copy. The signature of a receipt covers the hash: a signed record has to be signed again, or its signature dropped, to be ruled.
+
+**DoD.** On a copy of a store made by 2.6.0, `rehash` answers `check: true` for every record that was not changed, and one that was changed by hand is listed and still answers `check: false`.
+
+---
+
 ### 🟡 T84: Browser sign-in in the Rust server
 
 **Priority**: 🟡 IN PROGRESS (design approved 2026-12-26).  **Category**: Store / Rust, Security.  **Filed 2026-12-26**, asked for by Luc.
@@ -221,26 +236,6 @@ since T73, a `@unique` value registered again keeps one row of `record_index` fo
 
 ---
 
-### 🔴 T76: The service's traversals are not filtered by access
-
-**Priority**: 🔴 HIGH (proposed, not yet ruled).  **Category**: Service / Security.  **Filed 2026-12-23**, found while building the traversals of the Rust store (its design, Q23). Filed as T71 on the branch of the Rust store, and renumbered when that branch met `development2_0`, where T71 had been taken; the branch's earlier commits name it T71.
-
-`TemplateQuery.recursiveTraversal` and `sliceTraversal` join `record_index` and `access_control` to the connections that the
-traversal functions answer, and add the condition of access (`andAccessControl`) after the last join: it lands in the `ON`
-clause of a `LEFT JOIN`, where it decides which rows of `access_control` are joined and removes no connection. A principal who
-made no record and has no grant is answered every connection of a traversal, with the templates and identifiers of the records
-at both ends; the records themselves stay refused by `/template/...`. Seen with the conformance driver on *plead*: for a
-stranger, the same connections as for a reader.
-
-**Fix (proposed).** The condition in a `WHERE`, for both ends of a connection: a connection is answered only to who may read
-the two records, as the Rust store does (`provstore/src/traversal.rs`), or the record that may not be read is answered without
-its identifier, if a walk must not be broken by it. To rule: which of the two.
-
-**DoD.** A test with two principals: a traversal by one who may not read a record does not answer its connections; the reader's
-answer is unchanged.
-
----
-
 ### ⬜ T72: The provenance store in Rust: what is left
 
 **Priority**: ⬜ BACKLOG (not yet ruled).  **Category**: Store / Rust.  **Filed 2026-12-23**.
@@ -252,7 +247,7 @@ Stages RS1 to RS11 of the board are built.
 
 **Left.**
 - The rulings asked in the design's §13: Q14 to Q24. Two are faults of the Java service: Q17 (text identifiers unquoted in the
-  SQL of relations: the cause of T66's first fault) and Q23 (T76).
+  SQL of relations: the cause of T66's first fault) and Q23 (T76, done).
 - What was ruled "later": CSV submissions (Q9), signed receipts (Q10), authentication (Q12).
 - ~~The export of a record as PROV (Q8)~~ and ~~`GET /live/{relation}/{id}`~~: built 2026-12-25, `docs/design/RUST-PROV-DOCUMENTS-DESIGN.md` and its board.
 - `GET /catalogue/backward-dispatch`, which the server does not offer.
@@ -574,6 +569,9 @@ included, marked `@escape` or not. They call `CsvText.escape`, a small class tha
 Python), the library's JavaScript client, and a throwaway service: texts with quotes, commas and line breaks, submitted in CSV, come back unchanged and `rehash` agrees.
 *Consequence*: with a library compiled again, `rehash` answers `check: false` without `check.unescaped` for such a text stored by 2.6.0 or before. *Unchanged*: a missing text and an empty one
 have the same line, being the same in the store.
+
+**One form only, 2026-12-27** (Luc: "Better for 2.6.1 to have only one hash model"): the service no longer recognises the former line, and `check.unescaped` is gone from `rehash` and from `ReceiptBook`. A
+record stored by 2.6.0 or before with a text that needs quotes answers `check: false` until its stored hash is computed again: T85.
 
 ---
 

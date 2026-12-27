@@ -26,8 +26,10 @@ A hash and a signature are given to the user who submitted the record, not to it
 SHA3-512 of `<id>,<line>`, where the line is the record's CSV as `template/<template>/<id>.csv` gives it, without its end
 of line. For a composite, of `<id>,<template>,<number of elements>`, then the line of each element, separated by line
 feeds. Since 2.6.1 every text that contains a comma, a double quote or a line break is quoted, whatever the catalogue, so
-that two records never share a line (T60). For a record with such a text stored by an earlier version, `rehash` answers
-`"SHA3-512.check": "false"` and `"SHA3-512.check.unescaped": "true"`: its hash is that of the former line, it was not changed.
+that two records never share a line (T60). There is no other form: for a record with such a text stored by an earlier version,
+`rehash` answers `"SHA3-512.check": "false"`, as for a record that was changed, until the hash that the store keeps is computed again.
+Do that once, when moving such a store to 2.6.1, and only for the records whose hash is that of their former line; the others were changed. ProvToolbox has no
+program for it. The receipts that clients kept for these records, and their signatures, are of the former hash, and no longer match.
 
 ## What is signed
 
@@ -81,7 +83,7 @@ book.check(client, r -> r).forEach((receipt, verdict) -> System.out.println(verd
 | Verdict | |
 |---|---|
 | `MATCHES` | the digest of the record, computed by the client, is the one that it kept |
-| `SAME_HASH_ONLY` | the service gives the same digest, but not the line it comes from: composites, and some records stored before 2.6.1 |
+| `SAME_HASH_ONLY` | the service gives the same digest, but not the line it comes from: composites |
 | `CHANGED` | the record is not the one that was submitted |
 | `NOT_FOUND` | the service has no such record, or none that this user can see |
 | `UNKNOWN` | no answer, or not a usable one |

@@ -1,6 +1,9 @@
 See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 
-`2.6.1-SNAPSHOT`
+`2.7.0-SNAPSHOT`
+*
+
+`2.6.1`
 * NOTE: 2.6.1 is likely to yr the last release containing the tutorial, as a new tutorial is being developed
 * NOTE: 2.6.1 is the last release that uses JSweet (forms.html, with j4ts's bundle.js and the template library's js/bundle.js); form2.html, on the compiler's own JavaScript (js/past-bundle.js), will replace forms.html, and T71 decommissions JSweet
 * pom.xml: remove war files (and docker packages) from maven central release

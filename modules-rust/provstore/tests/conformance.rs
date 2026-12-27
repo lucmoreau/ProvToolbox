@@ -179,6 +179,41 @@ async fn a_unique_value_registered_again_makes_the_same_rows_in_both_stores() {
     }
 }
 
+/// The hash of a composite depends on the order of its elements: that in which they were sent, whatever the order in which PostgreSQL finds
+/// their rows.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_elements_of_a_composite_are_read_in_the_order_they_were_sent() {
+    let Some((config, catalogue)) = common::installed("composite_order", common::library("plead")) else { return };
+    let store = Store::connect(config, catalogue.clone()).await.unwrap();
+    let (fqn, composite) = catalogue.templates.iter().find_map(|(fqn, t)| if let Template::Composite(c) = t { Some((fqn, c)) } else { None }).unwrap();
+    let elements: Vec<Json> = (0..4)
+        .map(|n| {
+            let mut element = common::driver::bean(&composite.consists_of, catalogue.elements_of(composite), n, false);
+            for shared in &composite.sharing {
+                element[shared] = json!(-1);
+            }
+            element
+        })
+        .collect();
+    let submission = json!([{"op": "submit", "principal": "joe", "key": null, "body": [{"isA": fqn, "__elements": elements}]}]);
+    let Some(by_java) = java("composite_order", "plead", &submission) else { return };
+    let (id, kept) = (by_java[0]["ok"][0]["ID"].as_i64().unwrap(), by_java[0]["hashes"][0]["SHA3-512"].clone());
+
+    // rows that are written again are found after the others, though they keep their number: the first two elements are now read last
+    let client = common::client("composite_order").await;
+    let linker = &composite.linker;
+    client.batch_execute(&format!("UPDATE {linker} SET simple = simple WHERE id IN (SELECT id FROM {linker} ORDER BY id LIMIT 2)")).await.unwrap();
+    let found: Vec<i32> = client.query(&format!("SELECT id FROM {linker}"), &[]).await.unwrap().iter().map(|r| r.get(0)).collect();
+    assert!(!found.windows(2).all(|w| w[0] < w[1]), "the rows are still found in order, so nothing is tested: {found:?}");
+
+    let questions = json!([{"op": "hash", "template": fqn, "id": id, "principal": "joe"}, {"op": "csv", "template": fqn, "id": id, "principal": "joe"}]);
+    let by_java = java("composite_order", "plead", &questions).unwrap();
+    assert_eq!((&by_java[0]["records"], &by_java[0]["hash"]), (&json!(4), &kept), "the Java store");
+    let verification = store.verify(fqn, id as i32, "joe").await.unwrap().unwrap();
+    assert!(verification.intact() && json!(verification.computed) == kept, "the Rust store");
+    assert_eq!(by_java[1], ask(&store, &questions.as_array().unwrap()[1..]).await[0]);
+}
+
 async fn rows(database: &str) -> i64 {
     let client = common::client(database).await;
     let mut total = 0;

@@ -8,6 +8,7 @@
 
 ## Update history
 
+- **2026-12-27** — T86 (the order of a composite's elements in the Java service) found, done and recorded here.
 - **2026-12-27** — T85 (the stored hashes of an earlier version) retired here.
 - **2026-12-27** — T76 (the service's traversals are not filtered by access) retired here.
 - **2026-12-25** — T82 (the text of a failed statement in the answer) done and recorded here.
@@ -29,6 +30,7 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T86 | The Java service read the elements of a composite in no given order, and their order is in the hash. Fixed: in the order they were sent, as in the Rust store. | 2026-12-27 | [T86 section](#-t86-the-order-of-a-composites-elements-2026-12-27) |
 | T85 | Stores of 2.6.0 or before keep hashes of the former line for records whose texts need quotes. Built: `provstore-server renew-hashes` computes them again, once, and lists the records that were changed. | 2026-12-27 | [T85 section](#-t85-the-stored-hashes-of-an-earlier-version-2026-12-27) |
 | T76 | The service's traversals answered every connection to every principal. Fixed: a connection is answered only to who may read the records at both its ends, as in the Rust store. | 2026-12-27 | [T76 section](#-t76-the-services-traversals-are-not-filtered-by-access-2026-12-27) |
 | T82 | The Java service answered a failed statement with its SQL, values of the request included, and 500 for a relation that cannot be searched. Fixed: the SQL goes to the log only, and such a relation is answered 400. | 2026-12-25 | [T82 section](#-t82-the-text-of-a-failed-statement-in-the-answer-2026-12-25) |
@@ -59,6 +61,21 @@
 | T20 | Streaming progress for `/templates/viz` (SSE endpoint, per-stage panel in the navigator) | 2026-05-19 | [T20 section](#-t20-streaming-progress-for-templatesviz-2026-05-19) |
 | T1 | template-compiler: CompilerCommon uses the new code generation pattern for the Common Bean | by 2026-05-24 | [T1 section](#-t1-template-compiler-the-common-bean-code-generation-by-2026-05-24) |
 | T14 | Template expansion keeps an association without agent but with a plan | by 2026-05-24 | [T14 section](#-t14-an-association-without-agent-but-with-a-plan-by-2026-05-24) |
+
+---
+
+## ✅ T86: The order of a composite's elements (2026-12-27)
+
+**Category**: Service / Integrity.  **Found 2026-12-27**, on a copy of a store of 2.6.0 whose hashes were computed again (T85).
+
+The hash of a composite is that of its elements' lines, one after the other, so it depends on their order. `TemplateQuery.queryComposite` asked PostgreSQL for the elements without an order. They come as they were
+sent most of the time, but nothing says so: after an update or a join by another plan they do not. The service then stores, or computes later, another hash than the Rust store, which asks for the order. On that copy, 13
+composites have a stored hash that is right only for another order of their elements.
+
+**Fixed**: `ORDER BY linker.id`, the order in which the elements were recorded. The lines of a composite in CSV come in that order too.
+
+*Tested*: `conformance.rs`, `the_elements_of_a_composite_are_read_in_the_order_they_were_sent`: a composite recorded by the Java store, whose rows PostgreSQL then finds in another order; the Java store gives the hash it had stored, as the
+Rust store does. It fails without the correction. *Left*: a hash that an earlier version stored in another order stays wrong; `renew-hashes` lists it and leaves it.
 
 ---
 

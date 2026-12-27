@@ -3994,6 +3994,8 @@ public class TemplateQuery {
                     sb.append(") as combo ");
                     sb.append("\n LEFT JOIN ").append(linker.table).append(" AS linker ");
                     sb.append(" ON combo.key = linker.composite");
+                    // in the order they were sent: the hash of a composite depends on it
+                    sb.append("\n ORDER BY linker.id");
                 },
                 (rs, data) -> {
                     while (rs.next()) {

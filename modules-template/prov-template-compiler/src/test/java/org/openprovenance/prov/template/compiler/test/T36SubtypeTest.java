@@ -411,6 +411,9 @@ public class T36SubtypeTest extends T36Fixture {
         String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         assertEquals("the bundle is made as a module: " + out, 0, p.waitFor());
         assertTrue(out, out.contains("transpilation successfully completed"));
+        String[] node = run(List.of("node", RES.replace("t31/", "t36/") + "run_client_module.js", "target/t34/j4ts-bundle.js",
+                "../prov-jsweet-candy-java/dist/prov-jsweet-candy-java.js", module.resolve("target/js/bundle.js").toString()), new File("."));
+        assertEquals("the module runs: " + node[1], "0", node[0]);
     }
 
     /** False when a tool that it needs is not installed. */

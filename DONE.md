@@ -68,17 +68,17 @@
 
 ## ✅ T87: CsvText breaks the JSweet bundle of a client with a pseudonym (2026-12-27)
 
-**Category**: Template compiler / JavaScript.  **Found 2026-12-27**, with nextgen's catalogue compiled by 2.6.1-SNAPSHOT.
+**Category**: Template compiler / JavaScript.  **Found 2026-12-27**, with a catalogue that has pseudonyms, compiled by 2.6.1-SNAPSHOT.
 
 T60 made the compiler write a class, `CsvText`, into `org.openprovenance.prov.client` of each client. The other types there are interfaces, which leave nothing in JavaScript. For a class JSweet makes an object of that
-package. In a bundle made as a CommonJS module (`<module>commonjs</module>`, as nextgen makes its own) that `org` belongs to the module and hides the global one, where the candy has `org.openprovenance.prov.utils.Pseudonyms`,
+package. In a bundle made as a CommonJS module (`<module>commonjs</module>`, in a project's own `pom-jsweet.xml`) that `org` belongs to the module and hides the global one, where the candy has `org.openprovenance.prov.utils.Pseudonyms`,
 which a builder with a pseudonym calls: `[ts] Property 'utils' does not exist on type 'typeof prov'`. A bundle made with the generated `pom-jsweet.xml` (`<module>none</module>`) was not affected, as its `org` is the global
 one, nor was the JavaScript that the compiler writes itself (PAST).
 
 **Fixed**: `CsvText` is written in the package of the builders that call it (`<package>.client.common`), once for each such package, in Java, Python and JavaScript alike. A program that called
 `org.openprovenance.prov.client.CsvText` itself has to change its import; no release had it. *Left*: a catalogue whose own package is under `org`, bundled as a CommonJS module, has an `org` of its own whatever is done here.
 
-*Tested*: `T36SubtypeTest.testTheJsweetBuildOfAClientWithAPseudonym` (transpiled and run in node: a reference is written, a name is refused; then transpiled as a CommonJS module, in a `com` package, which fails with the class in its former place); `T60CsvEscapeTest` for Java, Python and PAST's JavaScript.
+*Tested*: `T36SubtypeTest.testTheJsweetBuildOfAClientWithAPseudonym` (transpiled and run in node: a reference is written, a name is refused; then the same as a CommonJS module, in a `com` package, which does not transpile with the class in its former place); `T60CsvEscapeTest` for Java, Python and PAST's JavaScript.
 
 ---
 

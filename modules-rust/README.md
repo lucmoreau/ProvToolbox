@@ -66,6 +66,19 @@ GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO recorder;
 
 A named query that makes temporary tables also needs the right `TEMPORARY` on the database, which PostgreSQL gives to all by default.
 
+*A database filled by ProvToolbox 2.6.0 or before.* A record with a comma, a double quote or a line break in a text was hashed on another line
+than today's, so its check fails though nobody changed it. After the catalogue is installed, compute these hashes again, once; on a copy of the database first:
+
+```bash
+target/release/provstore-server renew-hashes server.json            # reads only, and says what it would do
+target/release/provstore-server renew-hashes --write server.json    # replaces the hashes
+```
+
+A hash is replaced only if it is that of the record as it is now, on its former line. Any other is left, and listed on the standard output (row of
+`record_index`, template, identifier, reason; tabs between them): the record was changed, or its hash was never its own. Doing it again changes nothing more. A
+record with a signed receipt is left and listed too, as its signature covers the former hash; `--drop-signatures` replaces its hash and removes the
+signature. The program needs `SELECT` on the tables and `UPDATE` on `record_index`. The database may be one that the Java service uses: the two stores keep the same hashes.
+
 Start the server:
 
 ```bash
@@ -136,7 +149,7 @@ cargo build --release --features server
 
 gives `target/release/plead_catalogue_server`. It does all that `provstore-server` does, with the same configuration, but for two
 things: it holds its catalogue, so that `descriptor` is not needed (one that is given must be the same file, or the program does
-not start), and `install` is not given a script.
+not start), and `install` is not given a script. `renew-hashes` is the same.
 
 ```bash
 target/release/plead_catalogue_server install server.json

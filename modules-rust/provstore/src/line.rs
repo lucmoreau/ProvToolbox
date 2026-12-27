@@ -14,9 +14,14 @@ use provstore_api::descriptor::Simple;
 /// The name of the digest, as the store keeps it with a record: `{"SHA3-512": ...}`.
 pub const SHA3_512: &str = "SHA3-512";
 
+/// Whether a text is in double quotes in a line.
+pub(crate) fn needs_quotes(text: &str) -> bool {
+    text.contains([',', '"', '\n', '\r'])
+}
+
 /// A text as a field of a line.
 pub fn escape(text: &str) -> std::borrow::Cow<'_, str> {
-    if text.contains([',', '"', '\n', '\r']) {
+    if needs_quotes(text) {
         format!("\"{}\"", text.replace('"', "\"\"")).into()
     } else {
         text.into()
@@ -25,6 +30,11 @@ pub fn escape(text: &str) -> std::borrow::Cow<'_, str> {
 
 /// The line of a record of a simple template, whose fully qualified name is `template`; `values` are in the order of its variables.
 pub fn line(template: &str, simple: &Simple, values: &[Value]) -> Result<String, ValueError> {
+    line_quoting(template, simple, values, |_| true)
+}
+
+/// The same, with quotes for the texts of some variables only, by their names: the line of a version before 2.6.1.
+pub(crate) fn line_quoting(template: &str, simple: &Simple, values: &[Value], quotes: impl Fn(&str) -> bool) -> Result<String, ValueError> {
     assert_eq!(values.len(), simple.variables.len(), "{template}: a value for each variable");
     let mut line = String::from(template);
     for (variable, value) in simple.variables.iter().zip(values) {
@@ -33,7 +43,8 @@ pub fn line(template: &str, simple: &Simple, values: &[Value]) -> Result<String,
             continue;
         }
         match value {
-            Value::Text(text) => line.push_str(&escape(text)),
+            Value::Text(text) if quotes(&variable.name) => line.push_str(&escape(text)),
+            Value::Text(text) => line.push_str(text),
             other => {
                 if let Some(text) = other.text()? {
                     line.push_str(&text);

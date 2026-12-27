@@ -300,6 +300,8 @@ async fn the_program_of_a_catalogue_installs_and_serves_without_a_file_() {
     let fqn = format!("{PLEAD}PleadTransforming");
     let answer = submit(&address, "joe", None, &json!([{"isA": fqn, "filename": "a.csv", "file": 1, "method": 2, "n_rows": 3, "start": "2024-03-01T10:20:30Z"}])).await;
     let document = get(&address, &format!("/template/{fqn}/{}.provn", answer.json()[0]["ID"]), "joe").await;
+    let other = submit(&address, "joe", None, &json!([{"isA": fqn, "filename": "a, b.csv", "file": 1, "method": 2, "n_rows": 3, "start": "2024-03-01T10:20:30Z"}])).await.json()[0]["ID"].as_i64().unwrap() as i32;
+    let line = get(&address, &format!("/rehash/template/{fqn}/{other}"), "joe").await.json()["csv"].as_str().unwrap().to_string();
     unsafe {
         libc::kill(child.id() as i32, libc::SIGTERM);
     }
@@ -307,4 +309,22 @@ async fn the_program_of_a_catalogue_installs_and_serves_without_a_file_() {
     // the names are under prov_api, and the times in the zone of the machine
     assert!(document.status == 200 && document.body.contains("https://prov.example/api/live/") && document.body.contains("2024-03-01T15:50:30.000+05:30"), "{}", document.body);
     assert!(said.contains("https://prov.example/api") && said.contains("IST +05:30"), "{said}");
+
+    // the hash that a version before 2.6.1 kept, of the line without quotes: told, then replaced; an option that is not one does nothing
+    let client = common::client("own_program").await;
+    let kept = || async { client.query_one("SELECT hash ->> 'SHA3-512' FROM record_index WHERE table_name = 'plead_transforming' AND key = $1", &[&other]).await.unwrap().get::<_, String>(0) };
+    let (today, former) = (kept().await, provstore::sha3::sha3_512_hex(line.replace("\"a, b.csv\"", "a, b.csv").as_bytes()));
+    assert_ne!(today, former);
+    client.execute("UPDATE record_index SET hash = jsonb_build_object('SHA3-512', $1::text) WHERE table_name = 'plead_transforming' AND key = $2", &[&former, &other]).await.unwrap();
+    for (arguments, code, says, expected) in [
+        (&["renew-hashes", "--wrote"][..], 2, "no option --wrote", &former),
+        (&["renew-hashes"], 0, "1 hashes of the former line: to be replaced", &former),
+        (&["renew-hashes", "--write"], 0, "1 hashes of the former line: replaced", &today),
+        (&["renew-hashes", "--write"], 0, "0 hashes of the former line", &today),
+    ] {
+        let output = run(arguments, &[]).output().unwrap();
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.code() == Some(code) && said.contains(says), "{arguments:?}: {said}");
+        assert_eq!(&kept().await, expected, "{arguments:?}");
+    }
 }

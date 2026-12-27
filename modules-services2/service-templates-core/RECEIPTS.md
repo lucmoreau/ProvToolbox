@@ -28,8 +28,8 @@ of line. For a composite, of `<id>,<template>,<number of elements>`, then the li
 feeds. Since 2.6.1 every text that contains a comma, a double quote or a line break is quoted, whatever the catalogue, so
 that two records never share a line (T60). There is no other form: for a record with such a text stored by an earlier version,
 `rehash` answers `"SHA3-512.check": "false"`, as for a record that was changed, until the hash that the store keeps is computed again.
-Do that once, when moving such a store to 2.6.1, and only for the records whose hash is that of their former line; the others were changed. ProvToolbox has no
-program for it. The receipts that clients kept for these records, and their signatures, are of the former hash, and no longer match.
+Do that once, when moving such a store to 2.6.1, and only for the records whose hash is that of their former line; the others were changed. The
+program of the Rust store does it, for a database of either store: `provstore-server renew-hashes` (see `modules-rust/README.md`). The receipts that clients kept for these records, and their signatures, are of the former hash, and no longer match.
 
 ## What is signed
 

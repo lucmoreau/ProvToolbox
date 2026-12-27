@@ -8,6 +8,7 @@
 
 ## Update history
 
+- **2026-12-27** — T85 (the stored hashes of an earlier version) retired here.
 - **2026-12-27** — T76 (the service's traversals are not filtered by access) retired here.
 - **2026-12-25** — T82 (the text of a failed statement in the answer) done and recorded here.
 - **2026-12-25** — T81 (a membership without its member) retired here.
@@ -28,6 +29,7 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T85 | Stores of 2.6.0 or before keep hashes of the former line for records whose texts need quotes. Built: `provstore-server renew-hashes` computes them again, once, and lists the records that were changed. | 2026-12-27 | [T85 section](#-t85-the-stored-hashes-of-an-earlier-version-2026-12-27) |
 | T76 | The service's traversals answered every connection to every principal. Fixed: a connection is answered only to who may read the records at both its ends, as in the Rust store. | 2026-12-27 | [T76 section](#-t76-the-services-traversals-are-not-filtered-by-access-2026-12-27) |
 | T82 | The Java service answered a failed statement with its SQL, values of the request included, and 500 for a relation that cannot be searched. Fixed: the SQL goes to the log only, and such a relation is answered 400. | 2026-12-25 | [T82 section](#-t82-the-text-of-a-failed-statement-in-the-answer-2026-12-25) |
 | T81 | A generated builder of documents failed on a qualified membership whose member has no value, and the Rust one wrote `hadMember(c,-)`. Fixed: the statement is left out, in both languages. | 2026-12-25 | [T81 section](#-t81-a-membership-without-its-member-2026-12-25) |
@@ -57,6 +59,34 @@
 | T20 | Streaming progress for `/templates/viz` (SSE endpoint, per-stage panel in the navigator) | 2026-05-19 | [T20 section](#-t20-streaming-progress-for-templatesviz-2026-05-19) |
 | T1 | template-compiler: CompilerCommon uses the new code generation pattern for the Common Bean | by 2026-05-24 | [T1 section](#-t1-template-compiler-the-common-bean-code-generation-by-2026-05-24) |
 | T14 | Template expansion keeps an association without agent but with a plan | by 2026-05-24 | [T14 section](#-t14-an-association-without-agent-but-with-a-plan-by-2026-05-24) |
+
+---
+
+## ✅ T85: The stored hashes of an earlier version (2026-12-27)
+
+**Priority**: ⬜ BACKLOG.  **Category**: Service / Integrity.  **Filed 2026-12-27**, from the ruling that 2.6.1 has one form of hash (T60).
+
+A record stored by 2.6.0 or before with a comma, a double quote or a line break in a text has the hash of its former line, so `rehash` answers `check: false`, as for a record that was changed.
+Luc: the stores that exist are for demonstration, and can be patched.
+
+**To do (proposed).** A program, for one store: for each such record, compute the former line; only if the stored hash is that of the former line, replace it by that of the line of 2.6.1; list the others and
+leave them, as they were changed, or are of another case (a unique value registered again, T73). It has to carry the former calculation itself: the catalogue's converter *as compiled by the version that stored the
+record*, which escaped only the variables marked `@escape`. First on a copy. The signature of a receipt covers the hash: a signed record has to be signed again, or its signature dropped, to be ruled.
+
+**DoD.** On a copy of a store made by 2.6.0, `rehash` answers `check: true` for every record that was not changed, and one that was changed by hand is listed and still answers `check: false`.
+
+**Built**: a command of the Rust store's program, `provstore-server renew-hashes [--write] [--drop-signatures] [configuration.json]`, and `Store::renew_hashes` in the library
+(`modules-rust/provstore/src/renewal.rs`); how to use it: `modules-rust/README.md`. The two stores keep the same tables and hashes, so it serves a database of the Java service too. It reads only, unless
+`--write` is given. The descriptor does not say which variables were marked `@escape`: each choice of them is tried, among those that need quotes in the record (with more than 12 of them, only the line
+without any quotes). Composites are hashed again as well. It replaces a hash only if it is still the one it read.
+
+*Signed records*: they are left and listed; `--drop-signatures` replaces the hash and removes the signature. None is signed again. This is a proposal, not ruled.
+
+*Limit*: the former line did not tell `a,b` and `c` from `a` and `b,c`. A record changed from one to the other had the same hash before, and is given a new one without being told.
+
+*Tested*: a store filled by the released code of 2.6.0 itself (its jars, *plead*, 76 submissions, 86 hashes, 4 of them of composites), then, on a copy, one record changed by hand and the catalogue of 2.6.1 installed. Before, the
+Java store's `rehash` answered `check: false` for 79 of the 83 records of one line; after, for the changed one only, which is listed; the 3 composites of several elements have the hash that the Java store computes. Done again, it finds nothing.
+`provstore/tests/renewal.rs` keeps the cases: changed, absent, signed, some texts in quotes and others not, and no writing without `--write`. *Not done*: no store in use was touched, and the time on a large store was not measured (a reading for each record).
 
 ---
 

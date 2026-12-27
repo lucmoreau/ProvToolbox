@@ -21,7 +21,6 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
-| T85 | Stores of 2.6.0 or before keep hashes of the former line for records whose texts need quotes: a program that computes them again, once. | ⬜ BACKLOG | Service / Integrity | [T85 section](#-t85-the-stored-hashes-of-an-earlier-version) |
 | T84 | The Rust server signs people in with a browser, through an OpenID Connect issuer; on by default. Built; a real Keycloak is still to be tried. | 🟡 IN PROGRESS | Store / Rust, Security | [T84 section](#-t84-browser-sign-in-in-the-rust-server) |
 | T83 | The page `form2.html` offers what the Rust server does not have: CSV, and the tabs Navigator, Slicer, Activity and Instantiater. | ⬜ BACKLOG | Store / Rust, JavaScript | [T83 section](#-t83-the-page-form2html-on-the-rust-server) |
 | T80 | The drawing of a summary shows "(null)" beside the name of an element instead of its size. | ⬜ BACKLOG | Drawing | [T80 section](#-t80-the-size-of-an-element-of-a-summary) |
@@ -145,21 +144,6 @@ declaration gives up all the same:
 two stores refuse the same files.
 
 **DoD.** As ruled; with (1), a test: a declared reading that inserts in an ordinary table is refused by PostgreSQL.
-
----
-
-### ⬜ T85: The stored hashes of an earlier version
-
-**Priority**: ⬜ BACKLOG.  **Category**: Service / Integrity.  **Filed 2026-12-27**, from the ruling that 2.6.1 has one form of hash (T60).
-
-A record stored by 2.6.0 or before with a comma, a double quote or a line break in a text has the hash of its former line, so `rehash` answers `check: false`, as for a record that was changed.
-Luc: the stores that exist are for demonstration, and can be patched.
-
-**To do (proposed).** A program, for one store: for each such record, compute the former line; only if the stored hash is that of the former line, replace it by that of the line of 2.6.1; list the others and
-leave them, as they were changed, or are of another case (a unique value registered again, T73). It has to carry the former calculation itself: the catalogue's converter *as compiled by the version that stored the
-record*, which escaped only the variables marked `@escape`. First on a copy. The signature of a receipt covers the hash: a signed record has to be signed again, or its signature dropped, to be ruled.
-
-**DoD.** On a copy of a store made by 2.6.0, `rehash` answers `check: true` for every record that was not changed, and one that was changed by hand is listed and still answers `check: false`.
 
 ---
 
@@ -571,7 +555,7 @@ Python), the library's JavaScript client, and a throwaway service: texts with qu
 have the same line, being the same in the store.
 
 **One form only, 2026-12-27** (Luc: "Better for 2.6.1 to have only one hash model"): the service no longer recognises the former line, and `check.unescaped` is gone from `rehash` and from `ReceiptBook`. A
-record stored by 2.6.0 or before with a text that needs quotes answers `check: false` until its stored hash is computed again: T85.
+record stored by 2.6.0 or before with a text that needs quotes answers `check: false` until its stored hash is computed again: T85, done (`provstore-server renew-hashes`).
 
 ---
 

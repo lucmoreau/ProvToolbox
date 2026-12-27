@@ -212,12 +212,12 @@ impl Store {
         installed
     }
 
-    /// The hash that the store keeps for a record, and the hash of the record as its table holds it now: equal, unless the
     /// Asks the database a question that needs no table: an error if it cannot be reached.
     pub async fn ping(&self) -> Result<()> {
         self.inner.pool.get().await?.query("SELECT 1", &[]).await.map(|_| ())
     }
 
+    /// The hash that the store keeps for a record, and the hash of the record as its table holds it now: equal, unless the
     /// record was changed behind the store. For the keeper of the store: no principal is asked. None if there is no such record.
     pub async fn audit(&self, template: &str, id: i32) -> Result<Option<Audit>> {
         let inner = &self.inner;

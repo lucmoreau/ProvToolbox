@@ -29,6 +29,7 @@ pub struct Linked {
 }
 
 /// The program: `[configuration.json]` serves; `install [configuration.json]` installs the catalogue in the database, and ends. The
+/// `renew-hashes [--write] [--drop-signatures] [configuration.json]` computes again the hashes that a version before 2.6.1 kept, and ends. The
 /// generic program (`None`) is told of its catalogue: by `descriptor` in the configuration, and `install catalogue.sql [configuration.json]`.
 pub fn run(linked: Option<Linked>) -> ExitCode {
     match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
@@ -48,10 +49,46 @@ fn configured(linked: &Option<Linked>, text: &str) -> Result<Config, String> {
     }
 }
 
+/// What `renew-hashes` found: the hashes that are left on the standard output, one to a line; the numbers on the standard error.
+fn told(renewed: &provstore::Renewed, renewal: provstore::Renewal) {
+    use provstore::Left;
+    let why = |left: Left| match left {
+        Left::NotOfTheRecord => "not the hash of the record",
+        Left::NoRecord => "no such record",
+        Left::Signed => "of the former line, and signed",
+    };
+    for left in &renewed.left {
+        println!("{}\t{}\t{}\t{}", left.index, left.template, left.id, why(left.why));
+    }
+    let of = |left: Left| renewed.left.iter().filter(|l| l.why == left).count();
+    eprintln!("{} hashes are those of their records", renewed.current);
+    eprintln!("{} hashes of the former line: {}", renewed.former, if renewal.write { "replaced" } else { "to be replaced, with --write" });
+    eprintln!("{} are left, of the former line and signed: replaced with --drop-signatures", of(Left::Signed));
+    eprintln!("{} are left, not those of their records, which were changed, or never had their own hash", of(Left::NotOfTheRecord));
+    eprintln!("{} are left, of records that are not in the store", of(Left::NoRecord));
+    eprintln!("{} rows of record_index have no hash, and {} are of no template of this catalogue", renewed.without, renewed.elsewhere);
+}
+
 async fn program(linked: Option<Linked>) -> ExitCode {
     let _ = log::set_logger(&Lines).map(|()| log::set_max_level(log::LevelFilter::Info));
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
     let install = arguments.first().is_some_and(|a| a == "install");
+    let renew = arguments.first().is_some_and(|a| a == "renew-hashes");
+    let mut renewal = provstore::Renewal::default();
+    if renew {
+        arguments.remove(0);
+        while let Some(option) = arguments.first().filter(|a| a.starts_with("--")) {
+            match option.as_str() {
+                "--write" => renewal.write = true,
+                "--drop-signatures" => renewal.drop_signatures = true,
+                _ => {
+                    eprintln!("renew-hashes [--write] [--drop-signatures] [configuration.json]: no option {option}");
+                    return ExitCode::from(2);
+                }
+            }
+            arguments.remove(0);
+        }
+    }
     let mut script = None;
     if install {
         arguments.remove(0);
@@ -86,6 +123,19 @@ async fn program(linked: Option<Linked>) -> ExitCode {
         return match installed.await {
             Ok(()) => {
                 eprintln!("installed");
+                ExitCode::SUCCESS
+            }
+            Err(message) => {
+                eprintln!("{message}");
+                ExitCode::from(1)
+            }
+        };
+    }
+    if renew {
+        let renewed = async { configured(&linked, &text)?.open().await?.renew_hashes(renewal).await.map_err(|e| e.to_string()) };
+        return match renewed.await {
+            Ok(renewed) => {
+                told(&renewed, renewal);
                 ExitCode::SUCCESS
             }
             Err(message) => {

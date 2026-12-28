@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T91** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T92) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T92** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T93) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T92 | A principal who registers a `@unique` value again with a new submission key is answered, but the key is not kept, in either store. Not to be built without a strong justification. | ⬜ BACKLOG | Service / Store | [T92 section](#-t92-the-submission-key-of-a-unique-value-registered-again) |
 | T84 | The Rust server signs people in with a browser, through an OpenID Connect issuer; on by default. Built; a real Keycloak is still to be tried. | 🟡 IN PROGRESS | Store / Rust, Security | [T84 section](#-t84-browser-sign-in-in-the-rust-server) |
 | T83 | The page `forms.html` offers what the Rust server does not have: CSV, and the tabs Navigator, Slicer, Activity and Instantiater. | ⬜ BACKLOG | Store / Rust, JavaScript | [T83 section](#-t83-the-page-formshtml-on-the-rust-server) |
 | T80 | The drawing of a summary shows "(null)" beside the name of an element instead of its size. | ⬜ BACKLOG | Drawing | [T80 section](#-t80-the-size-of-an-element-of-a-summary) |
@@ -143,6 +144,66 @@ declaration gives up all the same:
 two stores refuse the same files.
 
 **DoD.** As ruled; with (1), a test: a declared reading that inserts in an ordinary table is refused by PostgreSQL.
+
+---
+
+### ⬜ T92: The submission key of a unique value registered again
+
+**Priority**: ⬜ BACKLOG; ruled 2026-12-28: for later, and **not to be built without a strong justification** (see *Build it
+when*).  **Category**: Service / Store.  **Filed 2026-12-28**.
+
+**The case.** A principal registers a `@unique` value with the key K1, then the same value with a new key K2. Both stores
+answer with the first record, which is right, and neither keeps K2: the principal has a row of `record_index` already, with K1.
+In the same way, a principal whose first registration had no key has none kept for the later ones. Another principal is not
+concerned: they get a row of their own, which holds their key. Templates without a unique variable are not concerned.
+
+- Java: `TemplateQuery.registeredAgain` deletes the row just added, and its key with it.
+- Rust: `insert_unique` (`modules-rust/provstore/src/store.rs`) adds a row only when the principal has none.
+
+The ruling of 2026-12-23, one row of `record_index` for each distinct principal (T73; Q25 of the design of the Rust store),
+stands. It was made for registrations without a key; what becomes of a new key was not considered.
+
+**For it**, strongest first (1 and 2 by reading the code, not by running it):
+1. A key that was answered 200 is not remembered, so it does not protect: sent again with another value, it makes a new record,
+   where a used key is answered with the record that has it, or refused. Nothing tells the client.
+2. A client that looks for K2 among the keys held does not find it, though its registration was accepted. It cannot rely on this
+   after a crash.
+3. The Java service of 2.6.0 kept the key. T73 (2.6.1) dropped it as a side effect, not by a decision.
+
+**Against it.** No harm was seen in use. A client's test on the Rust store, reported and not run here, had 14 of 10,747 writes
+sent again after restarts: each was answered with the first record, nothing was duplicated or refused. A client can take the
+answer, which carries the record's identifier, as proof, or look for the value instead of the key.
+
+**Build it when** one of these is shown:
+- a client meets case 1 for real;
+- a client has to rely on the store's answer about a key, and cannot look for the value;
+- the tables of existing stores are being changed anyway, so that one more costs little.
+
+The first step is then a failing test of case 1 on both stores. The conformance test
+`a_unique_value_registered_again_makes_the_same_rows_in_both_stores` sends a new key for a value already registered, but does not
+check whether it is kept.
+
+**Proposal**, for both stores together, so that they stay alike: `record_index` as it is, and a table of the further keys
+(`submission_key` as primary key, `key`, `table_name`, `principal`, `created_at`), written when a registration with a key keeps no
+row of `record_index`.
+- Rust: `insert_unique` writes it; its check of a used key and `replay` read both tables; the check of the installation knows it.
+- Java: `registeredAgain` moves the key of the row it deletes, in the same statement; `recoverBySubmissionKey` reads both tables.
+  A submission with a key needs a look-up before its insert, as only the unique index of `record_index` reveals a used key today;
+  only catalogues with a unique variable need it.
+
+**Costs.** A table to add to every existing store before the new version runs, on which the server's role may `SELECT` and
+`INSERT`; one more write for such a registration; one more read for a submission with a key, in Java. The generated insert
+statements do not change. A client that reads `record_index.submission_key` by its own query has to read the new table too.
+
+**Limits, to settle in the design.**
+- No unique index spans two tables: one key sent at the same moment for two records could be kept in both. A lock on the key
+  closes this, for one more statement.
+- The Rust store's replay compares the values sent with those of the first record. K2 sent again with the very values it had the
+  first time would be reported as differing, if those were not the first record's.
+- The keys already dropped cannot be recovered; one is kept when its client sends it again.
+
+**DoD.** One of the three conditions is shown and written here; both stores keep the key, with a test of case 1 on each; or the
+ticket is ruled out.
 
 ---
 

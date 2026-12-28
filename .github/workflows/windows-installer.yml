@@ -34,4 +34,13 @@ jobs:
         run: |
           $exe = @(Get-ChildItem installer/*.exe)
           if ($exe.Count -ne 1) { throw "Expected one installer, found $($exe.Count)" }
-          ./modules-executable/toolbox/src/install4j/test-windows.ps1 $exe[0].FullName
+          # Most machines have a Programs folder, a new user account does not:
+          # the installer chooses its directory accordingly, so try both.
+          $programs = Join-Path $env:LOCALAPPDATA 'Programs'
+          if (Test-Path $programs) { throw "$programs exists: cannot test without it" }
+          foreach ($withPrograms in $false, $true) {
+            if ($withPrograms) { New-Item -ItemType Directory $programs | Out-Null }
+            Write-Host "== Programs folder exists: $withPrograms"
+            ./modules-executable/toolbox/src/install4j/test-windows.ps1 $exe[0].FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

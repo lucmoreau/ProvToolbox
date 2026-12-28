@@ -34,10 +34,10 @@ function ShowDiagnostics {
 }
 
 $Installer = (Resolve-Path $Installer).Path
-# install4j documents the first of these, but has been seen to use the second.
+# install4j uses the first of these if the Programs folder exists, else the second.
 $candidates = @('Programs\provconvert', 'provconvert') | ForEach-Object { Join-Path $env:LOCALAPPDATA $_ }
 Check (@($candidates | Where-Object { Test-Path $_ }).Count -eq 0) 'provconvert is not already installed'
-Write-Host "$env:LOCALAPPDATA\Programs exists before installation: $(Test-Path (Join-Path $env:LOCALAPPDATA 'Programs'))"
+$expected = if (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs')) { $candidates[0] } else { $candidates[1] }
 $before = @(UserPathEntries)
 
 # Hide any Java on this machine, so that only the bundled one can be used.
@@ -49,6 +49,7 @@ $installed = @($candidates | Where-Object { Test-Path "$_\bin\provconvert.exe" }
 if ($installed.Count -ne 1) { ShowDiagnostics }
 Check ($installed.Count -eq 1) "installed for the current user only: $installed"
 $dir = $installed[0]
+Check ($dir -eq $expected) "installed in $expected"
 $bin = Join-Path $dir 'bin'
 Check (Test-Path "$bin\provconvert.exe") 'provconvert.exe installed'
 Check (Test-Path "$bin\prov-template-process.exe") 'prov-template-process.exe installed'
@@ -98,3 +99,5 @@ if (Test-Path $dir) { Get-ChildItem -Recurse $dir | Select-Object -First 20 | Ou
 Check (-not (Test-Path $dir)) 'installation directory removed'
 Check ((@(UserPathEntries) -join ';') -eq ($before -join ';')) 'user PATH restored'
 Write-Host 'All checks passed.'
+# Otherwise the caller sees the exit code of the last provconvert, which had to fail.
+exit 0

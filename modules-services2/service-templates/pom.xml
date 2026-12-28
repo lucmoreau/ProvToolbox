@@ -210,17 +210,6 @@
             <version>0.8.3</version>
         </dependency>
 
-        <dependency>
-            <groupId>org.jsweet</groupId>
-            <artifactId>j4ts</artifactId>
-            <version>${webjars.j4ts.version}</version>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.jsweet</groupId>
-                    <artifactId>jsweet-transpiler</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
 
         <dependency>
             <groupId>org.postgresql</groupId>

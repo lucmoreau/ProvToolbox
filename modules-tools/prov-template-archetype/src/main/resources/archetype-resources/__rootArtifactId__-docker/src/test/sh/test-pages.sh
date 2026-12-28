@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Tests of the dashboard page (form2.html) in a browser, against the image.
+# Tests of the dashboard page (forms.html) in a browser, against the image.
 #
 # Usage: test-pages.sh
 #
@@ -22,7 +22,7 @@
 # are used when set, else test values), COMPOSE_FILE, TPL_CONTEXT, TPL_IMAGE,
 # TEST_PORT (18081: the page on http://localhost:TEST_PORT, for a look while
 # KEEP=true), TEST_DATA_DIR, TEST_RESULTS (the report and traces, default
-# target/pages-test), KEEP, STARTUP_TIMEOUT, TPL_TEST_PAGE (form2.html),
+# target/pages-test), KEEP, STARTUP_TIMEOUT, TPL_TEST_PAGE (forms.html),
 # TPL_TEST_GREP (only the tests whose title matches).
 
 set -u
@@ -82,7 +82,7 @@ clean_data() {
 
 finish() {
     if [ "$KEEP" = true ]; then
-        echo "KEEP=true: stack $PROJECT left running on $BASE/form2.html (make test.pages.down to stop it)"
+        echo "KEEP=true: stack $PROJECT left running on $BASE/forms.html (make test.pages.down to stop it)"
     else
         compose --profile pages down -v --remove-orphans >/dev/null 2>&1
         clean_data

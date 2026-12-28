@@ -1,4 +1,4 @@
-// T53: what the page of the archetype (forms.html, form2.html and TemplateManager.js) does with the generated classes, in
+// T53: what the page of the archetype (forms.html and TemplateManager.js) does with the generated classes, in
 // JavaScript; PageMain.java does the same in Java, and both must print the same. load is require (with NODE_PATH set to
 // the generated JavaScript) or pastRequire (once the bundle is loaded, as in a browser).
 const { Logger } = load('org/example/t50/catalogue/client/logger/Logger.js');

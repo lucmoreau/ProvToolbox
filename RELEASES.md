@@ -1,6 +1,9 @@
 See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 
 `2.7.0-SNAPSHOT`
+* JSweet is no longer used (T71): the modules prov-jsweet-candy-js and prov-jsweet-candy-java, j4ts and the template library's js/bundle.js are removed; the compiler's option jsweet is ignored, with a warning: a catalogue has its JavaScript by setting javascript_dir
+* prov-template-archetype, service-templates: the page form2.html is now forms.html, and replaces the page that used JSweet (T71)
+* prov-template-compiler: the JavaScript runtime has JsonText and Pseudonyms, so that a catalogue with subtypes or pseudonyms runs in the page (T71)
 * service-templates-core: the activity logger writes its last counts and stops with the web application; its thread and its database connection were left behind, with a warning every 10 seconds (T89)
 * service-throughput (benchmark): Jackson 2.23.1 and PostgreSQL's JDBC driver 42.7.15, for the vulnerabilities of the former versions
 

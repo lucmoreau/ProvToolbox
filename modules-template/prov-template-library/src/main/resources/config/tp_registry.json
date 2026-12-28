@@ -10,7 +10,6 @@
     "script_dir": "target/bin",
     "python_dir": "target/generated-python",
     "integrator": true,
-    "jsweet": true,
     "jsonschema": "schema-registry.json",
     "documentation": "doc-registry.html",
     "sqlFile": "prov-template-library-registry.sql",

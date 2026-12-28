@@ -5,7 +5,7 @@ import org.example.t50.making.client.common.*;
 import org.openprovenance.prov.client.Builder;
 
 /**
- * T53: what the page of the archetype (forms.html, form2.html and TemplateManager.js) does with the generated classes, in
+ * T53: what the page of the archetype (forms.html and TemplateManager.js) does with the generated classes, in
  * Java; page.js does the same in JavaScript, and both must print the same.
  */
 public class PageMain {

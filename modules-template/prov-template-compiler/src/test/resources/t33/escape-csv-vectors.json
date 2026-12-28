@@ -1,5 +1,5 @@
 {
-  "description": "T33: StringEscapeUtils.escapeCsv as Apache Commons Lang 2.4 (prov-model's, the Java reference) gives it: a value is unchanged unless it holds a comma, a double quote, a carriage return or a line feed; then it is enclosed in double quotes with each double quote doubled. Run by Java (T33PythonNullTest), by the Python port and by the JSweet candy. null is null (Python None) and is not in the vectors, which are JSON strings.",
+  "description": "T33: StringEscapeUtils.escapeCsv as Apache Commons Lang 2.4 (prov-model's, the Java reference) gives it: a value is unchanged unless it holds a comma, a double quote, a carriage return or a line feed; then it is enclosed in double quotes with each double quote doubled. Run by Java (T33PythonNullTest), by the Python port and by the JavaScript CsvText. null is null (Python None) and is not in the vectors, which are JSON strings.",
   "vectors": [
     { "title": "empty", "input": "", "output": "" },
     { "title": "plain", "input": "plain", "output": "plain" },

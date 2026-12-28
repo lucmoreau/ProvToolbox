@@ -14,11 +14,12 @@ import java.util.stream.Stream;
 /**
  * T53: what the JavaScript generated through the PAST layer needs to run, written next to it in {@code javascript_dir}.
  * <ul>
- *     <li>the runtime, {@code past/util/StringBuilder.js}, {@code past/util/List.js}, ... (resources {@code js/past}),
+ *     <li>the runtime, {@code past/util/StringBuilder.js}, {@code past/util/List.js}, ... and {@code JsonText.js}
+ *     and {@code Pseudonyms.js} of {@code org/openprovenance/prov/utils} (resources {@code js}),
  *     which the generated modules {@code require}, as Node finds them with {@code NODE_PATH} set to the directory;</li>
  *     <li>{@value #BUNDLE}, all the modules of the directory in one file for a browser, each one under the name by
  *     which the others require it; the page gets one with {@code pastRequire('org/example/client/logger/Logger.js')};</li>
- *     <li>{@code TemplateManager.js}, which the page {@code form2.html} of the archetype uses with the bundle.</li>
+ *     <li>{@code TemplateManager.js}, which the page {@code forms.html} of the archetype uses with the bundle.</li>
  * </ul>
  * The bundle is written again each time: when several catalogues share a directory, the last one has all their modules.
  */

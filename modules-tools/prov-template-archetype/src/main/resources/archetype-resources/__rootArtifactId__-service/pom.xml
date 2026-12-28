@@ -137,17 +137,6 @@
         </dependency>
 
 
-        <dependency>
-            <groupId>org.jsweet</groupId>
-            <artifactId>j4ts</artifactId>
-            <version>${webjars.j4ts.version}</version>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.jsweet</groupId>
-                    <artifactId>jsweet-transpiler</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
 
         <!-- Source: https://mvnrepository.com/artifact/org.webjars.bower/plotly.js -->
         <dependency>

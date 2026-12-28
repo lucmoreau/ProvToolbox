@@ -14,9 +14,6 @@ test.py2:
 compile.plead.templates:
 	 mvn exec:exec@compile-template-plead
 
-transpile.code:
-	 export JAVA_HOME=/usr/local/java/jdk-12.0.1.jdk/Contents/Home/; mvn -f pom12.xml jsweet:jsweet
-
 SCHEMA_FILE=../prov-template/src/main/resources/jsonschema/bindings-schema.json
 
 test.schema:

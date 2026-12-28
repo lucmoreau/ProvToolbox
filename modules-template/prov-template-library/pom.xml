@@ -53,24 +53,6 @@
     <build>
         <plugins>
             <plugin>
-                <groupId>org.codehaus.mojo</groupId>
-                <artifactId>templating-maven-plugin</artifactId>
-                <version>3.0.0</version>
-                <executions>
-                    <execution>
-                        <id>preparing.jsweet.script</id>
-                        <goals>
-                            <goal>filter-sources</goal>
-                        </goals>
-                        <configuration>
-                            <sourceDirectory>src/main/jsweet</sourceDirectory>
-                            <outputDirectory>${project.build.directory}/jsweet</outputDirectory>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-
-            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>
                 <version>3.6.0</version>
@@ -208,7 +190,7 @@
                     </execution>
 
                     <!-- T73: a unique variable, for the tests of a value registered again. Its template is read where it is written:
-                         it does not join the folder of templates that the page form2.html lists -->
+                         it does not join the folder of templates that the page forms.html lists -->
                     <execution>
                         <id>compile-template-registry</id>
                         <phase>generate-sources</phase>
@@ -265,25 +247,6 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <id>antrun-jsweet</id>
-                        <phase>generate-sources</phase>
-                        <goals>
-                            <goal>run</goal>
-                        </goals>
-                        <configuration>
-                            <target>
-                                <echo message="Running JSweet by calling mvn with MAVEN_OPTS" />
-                                <exec executable="mvn">
-                                    <env key="MAVEN_OPTS" value="--add-opens jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED --add-opens jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED --add-opens jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED --add-opens jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED --add-opens jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED --add-opens jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED --add-opens jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED" />
-                                    <arg value="-Dlibrary.source=${project.build.directory}/generated-sources/${package.name.cli}" />
-                                    <arg value="-f" />
-                                    <arg value="${project.build.directory}/jsweet/pom-jsweet.xml" />
-                                    <arg value="jsweet:jsweet" />
-                                </exec>
-                            </target>
-                        </configuration>
-                    </execution>
-                    <execution>
                         <id>antrun.run.test</id>
                         <phase>test</phase>
                         <goals>
@@ -292,7 +255,7 @@
                         <configuration>
                             <!--suppress UnresolvedMavenProperty -->
                             <target name="do.run.test">
-                                <exec executable="npm" dir="${project.basedir}">
+                                <exec executable="npm" dir="${project.basedir}" failonerror="true">
                                     <arg value="test" />
                                 </exec>
                             </target>
@@ -335,23 +298,11 @@
                                     <directory>${project.build.directory}/resources</directory>
                                     <targetPath />
                                 </resource>
-                                <resource>
-                                    <directory>${project.build.directory}/js</directory>
-                                    <targetPath>${meta-inf.webjars}/js</targetPath>
-                                </resource>
-                                <resource>
-                                    <directory>${project.build.directory}/${package.name}/${package.name.cli}/src/main/js</directory>
-                                    <targetPath>${meta-inf.webjars}/js</targetPath>
-                                </resource>
                                 <!-- T53: the catalogues' JavaScript made by the template compiler (javascript_dir), with its runtime,
-                                     TemplateManager.js and past-bundle.js, for the page form2.html, which needs no JSweet -->
+                                     TemplateManager.js and past-bundle.js, for the page forms.html -->
                                 <resource>
                                     <directory>${project.build.directory}/past-js</directory>
                                     <targetPath>${meta-inf.webjars}/js</targetPath>
-                                </resource>
-                                <resource>
-                                    <directory>${project.build.directory}/ts</directory>
-                                    <targetPath>${meta-inf.webjars}/ts</targetPath>
                                 </resource>
                                 <resource>
                                     <directory>${project.build.directory}/cbindings</directory>

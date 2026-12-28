@@ -12,11 +12,6 @@
       <option name="url" value="https://repo.clojars.org/" />
     </remote-repository>
     <remote-repository>
-      <option name="id" value="jsweet-central" />
-      <option name="name" value="libs-release" />
-      <option name="url" value="https://repository.jsweet.org/artifactory/libs-release-local" />
-    </remote-repository>
-    <remote-repository>
       <option name="id" value="central" />
       <option name="name" value="Maven Central repository" />
       <option name="url" value="https://repo1.maven.org/maven2" />

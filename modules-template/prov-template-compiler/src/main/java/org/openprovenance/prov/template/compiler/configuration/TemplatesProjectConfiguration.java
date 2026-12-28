@@ -54,6 +54,7 @@ public class TemplatesProjectConfiguration {
     public String rust_store_server;
 
     public boolean integrator;
+    /** T71: no longer used, but still read, so that the catalogues that have it are not refused: javascript_dir gives the JavaScript. */
     public boolean jsweet;
     /**
      * T49 (H8): the request and reply classes of the catalogue's subtypes carry Jackson's annotations: a field whose name is not

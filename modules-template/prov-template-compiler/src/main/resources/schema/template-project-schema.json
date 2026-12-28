@@ -325,6 +325,7 @@
             "type": "boolean"
         },
         "jsweet": {
+            "description": "No longer used: accepted, and ignored with a warning (T71). The JavaScript of a catalogue is written in its javascript_dir.",
             "type": "boolean"
         },
         "jacksonNames": {

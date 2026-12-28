@@ -255,13 +255,13 @@ names no issuer and no header, `"token"` if it names an issuer or keys, `"proxy"
   `https://store.example.org/x/signout`; and, if `bearer_audience` is named, that audience in its access tokens, which Keycloak puts there only if a mapper of the client
   ("Audience") adds it. The access tokens must be JWTs. If `bearer_clients` is named, this client is among them.
 - *The secret*, if the client has one (it is not public): in `PROVSTORE_SIGNIN_SECRET`, or in a file that `signin_secret_file` names; it is refused in the configuration. PKCE is used with or without.
-- *Addresses*, under `context`: `GET /signin?to=/x/form2.html` signs in and goes there; `POST /signout` ends the session, and the issuer's; `GET /session` says
+- *Addresses*, under `context`: `GET /signin?to=/x/forms.html` signs in and goes there; `POST /signout` ends the session, and the issuer's; `GET /session` says
   `{"principal": …, "ends_in": seconds}`, or 401.
 - *A session ends* after `signin_idle` seconds without a request, after `signin_max` in all, when the issuer refuses to renew its token, and when the server stops. A role that is taken away
   counts from the next renewal, which comes when the access token ends.
 - *Other sites.* A request of a session that is not a `GET` is refused (403) unless its `Origin` is `public_url`: that must be what the browser shows, port included.
 - *An issuer with two addresses*: if this server does not reach it where browsers do (containers), `issuer_address` says where, and `bearer_issuer` stays the name in the tokens.
-- *Pages.* `pages` names a folder whose files are delivered under `context`, to who is signed in. For `form2.html`, they are those of a built web application of the Java service, `W`, and of its webjars:
+- *Pages.* `pages` names a folder whose files are delivered under `context`, to who is signed in. For `forms.html`, they are those of a built web application of the Java service, `W`, and of its webjars:
 
 ```bash
 mkdir pages && cp $W/*.html $W/*.js $W/favicon.ico pages/
@@ -514,4 +514,4 @@ The tests make a PostgreSQL cluster of their own and remove it; none touches ano
 store, or with the Java service over HTTP, need the Maven build of `service-templates-core` and a `java`; those of drawings need Graphviz. A test that lacks what it needs says so and passes: the
 last command, from the root of the repository, is the one that runs them all.
 
-The page `form2.html`, delivered by the server to a person who signs in, is checked in a headless browser by a program that is run by hand: `catalogue-tests/browser/signin.mjs`, which says what it needs.
+The page `forms.html`, delivered by the server to a person who signs in, is checked in a headless browser by a program that is run by hand: `catalogue-tests/browser/signin.mjs`, which says what it needs.

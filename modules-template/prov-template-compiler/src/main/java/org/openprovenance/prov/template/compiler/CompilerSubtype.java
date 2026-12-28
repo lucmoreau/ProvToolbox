@@ -43,8 +43,7 @@ import static org.openprovenance.prov.template.compiler.past.type.ClassName.*;
 /**
  * T36 stage 3: the typed bean of each {@code subtype} of the catalogue, its two conversions, and the catalogue's dispatcher
  * (R9), all as PAST, so the existing emitters write them in each language. Nothing here is text of one language: the JSON
- * text of a carrier is reached through calls to the runtime class {@code JsonText} (in prov-model, a candy in jsweet, a port
- * in Python), as {@code @escape} reaches {@code escapeCsv}.
+ * text of a carrier is reached through calls to the runtime class {@code JsonText} (in prov-model, with a port for each other language), as {@code @escape} reaches {@code escapeCsv}.
  * <p>
  * A subtype adds nothing to the server side (design §5.1): these classes are client beans, in the package of the refined
  * template's input bean, and convert from and to that bean.

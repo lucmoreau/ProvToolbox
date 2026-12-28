@@ -15,7 +15,7 @@ services:
     working_dir: /work
     environment:
       - BASE_URL=http://provtemplates:8080${TPL_CONTEXT:-/}
-      - PAGE=${TPL_TEST_PAGE:-form2.html}
+      - PAGE=${TPL_TEST_PAGE:-forms.html}
       - CI=true
       - TPL_TEST_GREP=${TPL_TEST_GREP:-}
       - TPL_TEST_OWNER=${TPL_TEST_OWNER:-}

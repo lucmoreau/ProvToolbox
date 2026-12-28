@@ -2,7 +2,7 @@
 // filling the Composer, and comparing what the service stored with what was typed.
 const { test: base, expect } = require('@playwright/test');
 
-const PAGE = process.env.PAGE || 'form2.html';
+const PAGE = process.env.PAGE || 'forms.html';
 
 // Errors the page may log that are not its faults: the icons of a catalogue that has none; the stylesheet the
 // documentation fragment links to as ../css/provtemplate.css, out of the service's context once in the page; the 404

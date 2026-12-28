@@ -95,7 +95,7 @@ public abstract class T36Fixture extends TestCase {
         ObjectNode c = (ObjectNode) om.readTree("{\n"
                 + "  \"group\": \"org.example\", \"name\": \"t36\", \"destination\": \"" + dir + "libs\",\n"
                 + "  \"description\": \"T36 stages 2 and 3\", \"version\": \"0.1.0\", \"integrator\": true,\n"
-                + "  \"root_package\": \"org.example.t36.catalogue\", \"jsweet\": false,\n"
+                + "  \"root_package\": \"org.example.t36.catalogue\",\n"
                 + "  \"script\": \"t36_run\", \"script_dir\": \"" + dir + "libs/bin\",\n"
                 // no python_dir by default: most tests do not need Python (T36SubtypeTest.testAnIntegratorCatalogueGeneratesPython sets it)
                 + "  \"jsonschema\": \"schema.json\", \"sqlFile\": \"template.sql\", \"documentation\": \"doc.html\",\n"

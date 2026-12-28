@@ -1,8 +1,8 @@
-// form2.html in a headless browser, delivered by the Rust server, whose people sign in: T84, docs/design/RUST-SIGNIN-DESIGN.md §8.
+// forms.html in a headless browser, delivered by the Rust server, whose people sign in: T84, docs/design/RUST-SIGNIN-DESIGN.md §8.
 //
 //   node signin.mjs PROGRAM WEBAPP CHROME
 //
-// PROGRAM: the server of the catalogue plead (plead_catalogue_server); WEBAPP: the directory of a built service-templates (it has form2.html and
+// PROGRAM: the server of the catalogue plead (plead_catalogue_server); WEBAPP: the directory of a built service-templates (it has forms.html and
 // WEB-INF/lib); CHROME: a headless Chrome. It is run by hand: it needs Node 22, PostgreSQL's programs, unzip, and the public sites from which the
 // page loads two files. It makes a cluster of PostgreSQL, an issuer and a folder of its own, and removes them.
 import { execFileSync, spawn } from 'node:child_process';
@@ -85,21 +85,21 @@ async function browser(port) {
 }
 
 try {
-  // the folder of the pages: this checkout's form2.html, completed as the built one was, and the files of the webjars
+  // the folder of the pages: this checkout's forms.html, completed as the built one was, and the files of the webjars
   const pages = join(work, 'pages'); mkdirSync(pages);
-  const built = readFileSync(join(webapp, 'form2.html'), 'utf8');
+  const built = readFileSync(join(webapp, 'forms.html'), 'utf8');
   const context = built.match(/href="([^"]*)\/webjars\/bootstrap\//)[1];
   for (const file of readdirSync(webapp)) if (!['WEB-INF', 'META-INF'].includes(file)) cpSync(join(webapp, file), join(pages, file), { recursive: true });
   for (const jar of readdirSync(join(webapp, 'WEB-INF/lib'))) { try { execFileSync('unzip', ['-qo', join(webapp, 'WEB-INF/lib', jar), 'META-INF/resources/*', '-d', join(work, 'jars')], { stdio: 'ignore' }); } catch { /* none in this jar */ } }
   cpSync(join(work, 'jars/META-INF/resources'), pages, { recursive: true });
   // (each name takes the value that it had when the page was built: read where the line of the source and the built line differ)
-  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../modules-services2/service-templates/src/main/webapp.filter/form2.html'), 'utf8');
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../modules-services2/service-templates/src/main/webapp.filter/forms.html'), 'utf8');
   const values = { 'service.context': context }; const builtLines = built.split('\n');
   for (const line of source.split('\n').filter((l) => /\$\{[\w.-]+\}/.test(l))) {
     const names = []; const pattern = new RegExp('^' + line.split(/\$\{([\w.-]+)\}/).map((part, i) => (i % 2 ? (names.push(part), '(.*?)') : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('') + '$');
     const found = builtLines.map((l) => l.match(pattern)).find(Boolean); if (found) names.forEach((name, i) => { values[name] ??= found[i + 1]; });
   }
-  writeFileSync(join(pages, 'form2.html'), source.replace(/\$\{([\w.-]+)\}/g, (all, name) => values[name] ?? all));
+  writeFileSync(join(pages, 'forms.html'), source.replace(/\$\{([\w.-]+)\}/g, (all, name) => values[name] ?? all));
 
   // the database, the issuer, the server, the browser
   const data = join(work, 'pg'); const dbPort = await freePort(); const quiet = { stdio: 'ignore' };
@@ -117,7 +117,7 @@ try {
   const chromium = await browser(debug);
 
   // the way in
-  const page = `${own}${context}/form2.html`;
+  const page = `${own}${context}/forms.html`;
   const tab = await chromium.tab(`${page}?a=b`);
   await tab.until('the page of the issuer', `!!document.getElementById('enter')`);
   await tab.run(`document.getElementById('enter').click()`);

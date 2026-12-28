@@ -132,7 +132,7 @@ public class CompilerBeanCompleter3 {
 
         String myPackage=locations.getFilePackage(configs.name, fileName);
         Supplier<Boolean> pythonGenerator = () -> generatePython(pastClass, myPackage, locations, stackTraceElement);
-        // T53: the page of the archetype (form2.html) and the enactors use it in JavaScript too
+        // T53: the page of the archetype (forms.html) and the enactors use it in JavaScript too
         Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, myPackage, locations, stackTraceElement);
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, myPackage, configs, locations.convertToDirectory(myPackage), stackTraceElement, compilerUtil);
 

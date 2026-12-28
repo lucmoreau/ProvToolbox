@@ -375,92 +375,48 @@ public class T36SubtypeTest extends T36Fixture {
         assertEquals("py_compile: " + r[1], "0", r[0]);
     }
 
-    /**
-     * T34: the JSweet build of a client project, which transpiled nothing ({@code jsweet/jsweet-pom.xml} had {@code jsweet/} for its base directory,
-     * and a script set {@code JAVA_HOME} to a JDK 12). It is {@code pom-jsweet.xml} at the project's root, run by antrun with the {@code --add-opens}
-     * jsweet needs on a recent JDK. The generated project is built with Maven (when Maven, the jsweet plugin and j4ts are available offline), which
-     * transpiles it into {@code dist}, and the bundle, loaded in node with j4ts and the candy, writes a record through the generated builder.
-     */
-    public void testTheJsweetBuildOfAClientTranspilesAndTheBundleRunsInNode() throws Exception {
-        jsweetBuildAndRun("t34", "ref-1");
+    /** T34, T71: the JavaScript of a client writes a record through the generated builder, in node: with require, and with the bundle of a page. */
+    public void testTheJavaScriptOfAClientRunsInNode() throws Exception {
+        runClient("t34", "ref-1");
     }
 
-    /**
-     * T87: a builder that checks a pseudonym calls the candy's {@code org.openprovenance.prov.utils.Pseudonyms}. While the client had a class in
-     * {@code org.openprovenance.prov.client} (T60's {@code CsvText}), a bundle made as a CommonJS module had an {@code org} of its own, which hid the
-     * candy's: a catalogue in a package outside {@code org}, as here after the generation, did not transpile.
-     */
-    public void testTheJsweetBuildOfAClientWithAPseudonym() throws Exception {
+    /** T71: the JavaScript of a builder that checks a pseudonym finds Pseudonyms in the runtime: it writes a reference, and refuses a name. */
+    public void testTheJavaScriptOfAClientChecksAPseudonym() throws Exception {
         pseudonym = true;
-        if (!jsweetBuildAndRun("t87", "hr:person/12")) return;
-        Path cli = Path.of(OUT + "t87/libs/t36/t36_cli"), module = Path.of(OUT + "t87/commonjs");
-        try (Stream<Path> files = Files.walk(cli.resolve("src/main/java"))) {
-            for (Path p : files.filter(Files::isRegularFile).collect(Collectors.toList())) {
-                Path q = module.resolve(cli.relativize(p).toString().replace("org/example", "com/example"));
-                Files.createDirectories(q.getParent());
-                Files.writeString(q, Files.readString(p).replace("org.example", "com.example"));
-            }
-        }
-        String pom = Files.readString(cli.resolve("pom-jsweet.xml"));
-        assertTrue(pom, pom.contains("<module>none</module>"));
-        Files.writeString(module.resolve("pom-jsweet.xml"), pom.replace("<module>none</module>", "<module>commonjs</module>"));
-        ProcessBuilder jsweet = new ProcessBuilder("mvn", "-o", "-f", "pom-jsweet.xml", "jsweet:jsweet").directory(module.toFile()).redirectErrorStream(true);
-        jsweet.environment().put("MAVEN_OPTS", Stream.of("api", "code", "comp", "file", "main", "model", "parser", "processing", "tree", "util")
-                .map(p -> "--add-opens jdk.compiler/com.sun.tools.javac." + p + "=ALL-UNNAMED").collect(Collectors.joining(" ")));
-        Process p = jsweet.start();
-        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        assertEquals("the bundle is made as a module: " + out, 0, p.waitFor());
-        assertTrue(out, out.contains("transpilation successfully completed"));
-        String[] node = run(List.of("node", RES.replace("t31/", "t36/") + "run_client_module.js", "target/t34/j4ts-bundle.js",
-                "../prov-jsweet-candy-java/dist/prov-jsweet-candy-java.js", module.resolve("target/js/bundle.js").toString()), new File("."));
-        assertEquals("the module runs: " + node[1], "0", node[0]);
+        runClient("t87", "hr:person/12");
     }
 
-    /** False when a tool that it needs is not installed. */
-    private boolean jsweetBuildAndRun(String id, String ref) throws Exception {
-        generate(id, false, List.of(), List.of(), c -> c.put("jsweet", true));
-        Path libs = Path.of(OUT + id + "/libs/t36");
-        Path cli = libs.resolve("t36_cli");
-        assertTrue("the jsweet POM is at the project's root", Files.exists(cli.resolve("pom-jsweet.xml")));
-        assertFalse("no script, no jsweet directory", Files.exists(cli.resolve("jsweet")));
-        String pom = Files.readString(cli.resolve("pom.xml")), root = Files.readString(libs.resolve("pom.xml")), jsweet = Files.readString(cli.resolve("pom-jsweet.xml"));
-        assertFalse("no JDK 12: " + pom, pom.contains("java12") || root.contains("java12") || pom.contains("jsweet.sh"));
-        assertTrue(pom, pom.contains("--add-opens jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED") && pom.contains("-f pom-jsweet.xml") && pom.contains("-Dmaven.repo.local=${settings.localRepository}"));
-        assertTrue(jsweet, jsweet.contains("<compileSourceRootsOverride>${project.basedir}/src/main/java</compileSourceRootsOverride>") && jsweet.contains("<bundle>true</bundle>")
-                && jsweet.contains("<module>none</module>") && jsweet.contains("<artifactId>j4ts</artifactId>") && jsweet.contains("<artifactId>prov-jsweet-candy-java</artifactId>"));
+    private Path generateJavaScript(String id, List<String> subtypes) throws Exception {
+        Path js = Path.of(OUT + id + "/js");
+        generate(id, false, List.of(), subtypes, c -> c.put("javascript_dir", js.toString()));
+        return js;
+    }
 
-        Path repo = Path.of(System.getProperty("maven.repo.local", System.getProperty("user.home") + "/.m2/repository"));
-        Path j4tsJar = repo.resolve("org/jsweet/j4ts/2.0.0/j4ts-2.0.0.jar");
-        Path candy = Path.of("../prov-jsweet-candy-java/dist/prov-jsweet-candy-java.js");
-        if (!Files.exists(repo.resolve("org/jsweet/jsweet-maven-plugin/3.1.0")) || !Files.exists(j4tsJar) || !Files.exists(candy)) {
-            System.out.println("[T36] the jsweet plugin, j4ts or the candy's dist is not available: the generated client is not built with jsweet");
-            return false;
+    /** Runs a script with the modules of a folder, which it gets with load: node's require, then the bundle's pastRequire. */
+    private static void runBoth(Path js, String id, String definitions, String script, java.util.function.Consumer<String> check) throws Exception {
+        String body = definitions + Files.readString(Path.of(RES.replace("t31/", "t36/") + script));
+        String bundle = "require(" + T53JavaScriptTest.quote(js.resolve("past-bundle.js").toAbsolutePath().toString()) + ");\nconst load = globalThis.pastRequire;\n";
+        for (String load : List.of("const load = require;\n", bundle)) {
+            String out = T53JavaScriptTest.runNode(js, "t36_" + id, load + body);
+            if (out != null) check.accept(out);
         }
-        String[] build = run(List.of("mvn", "-o", "-pl", "t36_cli", "package", "-DskipTests", "-Djsweet.mvn.options=-o", "-Dmaven.repo.local=" + repo.toAbsolutePath()), libs.toFile());
-        if (build == null) {
-            System.out.println("[T36] mvn is not installed: the generated client is not built with jsweet");
-            return false;
-        }
-        assertEquals("the generated project builds: " + build[1], "0", build[0]);
-        assertTrue(build[1], build[1].contains("transpilation successfully completed"));
-        Path bundle = cli.resolve("dist/t36_cli.js");
-        assertTrue("the bundle is in dist", Files.exists(bundle) && Files.size(bundle) > 10000);
-        assertTrue("and its typings", Files.size(cli.resolve("dist/t36_cli.d.ts")) > 1000);
+    }
 
-        Path j4ts = Path.of("target/t34/j4ts-bundle.js");
-        Files.createDirectories(j4ts.getParent());
-        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(j4tsJar.toFile())) {
-            Files.copy(z.getInputStream(z.getEntry("META-INF/resources/webjars/j4ts/2.0.0/bundle.js")), j4ts, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        }
-        String[] node = run(List.of("node", RES.replace("t31/", "t36/") + "run_client_bundle.js", j4ts.toString(), candy.toString(), bundle.toString(), ref), new File("."));
-        if (node == null) {
-            System.out.println("[T36] node is not installed: the bundle is not run");
-            return false;
-        }
-        assertEquals("the bundle runs: " + node[1], "0", node[0]);
-        assertTrue(node[1], node[1].contains("log: t31.Approval,a1,ex:agent,Ann," + ref + ",o1,a note,\"{\"\"k\"\":1}\",3"));
-        assertEquals("a pseudonym is checked: " + node[1], pseudonym, node[1].contains("refused: "));
-        return true;
+    private void runClient(String id, String ref) throws Exception {
+        Path js = generateJavaScript(id, List.of());
+        runBoth(js, id, "const REF = '" + ref + "';\n", "run_client.js", out -> {
+            assertTrue(out, out.contains("log: t31.Approval,a1,ex:agent,Ann," + ref + ",o1,a note,\"{\"\"k\"\":1}\",3\n"));
+            assertTrue(out, out.contains("csv: t31.Approval,,ex:agent,,,o1,,,3\n"));
+            assertEquals("a pseudonym is checked: " + out, pseudonym, out.contains("refused: ") && out.contains("value refused"));
+        });
+    }
+
+    /** T71: the option jsweet is accepted, and changes nothing. */
+    public void testTheOptionJsweetIsIgnored() throws Exception {
+        Map<String, String> without = generate("nojsweet", false, List.of(), List.of());
+        Map<String, String> with = generate("nojsweet", false, List.of(), List.of(), c -> c.put("jsweet", true));
+        assertEquals(without, with);
+        assertTrue("a warning", Files.readString(Path.of(OUT + "nojsweet/generation.log")).contains("sets jsweet, which is no longer used"));
     }
 
     /**
@@ -513,9 +469,8 @@ public class T36SubtypeTest extends T36Fixture {
             assertEquals(py[1], "0", py[0]);
             assertTrue(py[1], py[1].contains("escape vectors: " + (list.size() + 1) + " run, 0 failed"));
         }
-        File candy = new File("../prov-jsweet-candy-java/dist/prov-jsweet-candy-java.js");
-        String[] js = candy.exists() ? run(List.of("node", RES.replace("t31/", "t33/") + "run_escape_vectors.js", candy.getPath(), vectors), new File(".")) : null;
-        if (js == null) System.out.println("[T33] node or the candy's dist is missing: the JavaScript escapeCsv is not run against the vectors");
+        String[] js = run(List.of("node", RES.replace("t31/", "t33/") + "run_escape_vectors.js", "src/main/resources/client/CsvText.js", vectors), new File("."));
+        if (js == null) System.out.println("[T33] node is not installed: the JavaScript escape is not run against the vectors");
         else {
             assertEquals(js[1], "0", js[0]);
             assertTrue(js[1], js[1].contains("escape vectors: " + list.size() + " run, 0 failed"));
@@ -875,15 +830,17 @@ public class T36SubtypeTest extends T36Fixture {
         assertTrue(r[1], r[1].contains("vectors: 123 run, 0 failed"));
     }
 
-    public void testTheJsweetCandyConformsToTheVectors() throws Exception {
-        File candy = new File("../prov-jsweet-candy-java/dist/prov-jsweet-candy-java.js");
-        String[] r = candy.exists() ? run(List.of("node", RES.replace("t31/", "t36/") + "run_json_text_vectors.js", candy.getPath(), RES.replace("t31/", "t36/") + "json-text-vectors.json"), new File(".")) : null;
-        if (r == null) {
-            System.out.println("[T36] node or the candy's dist is missing: the JavaScript port is not run against the vectors");
-            return;
-        }
-        assertEquals(r[1], "0", r[0]);
-        assertTrue(r[1], r[1].contains("vectors: 123 run, 0 failed"));
+    public void testTheJavaScriptPortConformsToTheVectors() throws Exception {
+        String t36 = new File(RES.replace("t31/", "t36/")).getAbsolutePath() + "/";
+        String out = T53JavaScriptTest.runNode(Path.of("src/main/resources/js"), "t36_vectors",
+                "process.argv[2] = " + T53JavaScriptTest.quote(t36 + "json-text-vectors.json") + ";\nrequire(" + T53JavaScriptTest.quote(t36 + "run_json_text_vectors.js") + ");\n");
+        if (out != null) assertTrue(out, out.contains("vectors: 123 run, 0 failed"));
+    }
+
+    /** T71: the JavaScript of the typed beans of two subtypes, their dispatcher and JsonText, as {@link #testTheEmittedPythonRunsAgainstThePort}. */
+    public void testTheEmittedJavaScriptRunsAgainstThePort() throws Exception {
+        Path js = generateJavaScript("emitjs", List.of(subtypes().split("\u0000")));
+        runBoth(js, "typed_beans", "", "check_typed_beans.js", out -> assertTrue(out, out.contains("checks done, 0 failed")));
     }
 
     static void FileUtils_deleteQuietly(Path p) {

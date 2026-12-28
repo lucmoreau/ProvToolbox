@@ -16,7 +16,6 @@
     "python_dir": "target/generated-python",
     "javascript_dir": "target/past-js",
     "integrator": true,
-    "jsweet": true,
     "jsonschema": "schema-datatypes.json",
     "documentation": "doc-datatypes.html",
     "sqlFile": "prov-template-library-datatypes.sql",

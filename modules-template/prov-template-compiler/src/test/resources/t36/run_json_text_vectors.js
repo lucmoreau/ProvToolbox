@@ -1,11 +1,9 @@
-// T36: runs json-text-vectors.json against the JSweet candy of JsonText (prov-jsweet-candy-java/dist).
-// usage: node run_json_text_vectors.js <prov-jsweet-candy-java.js> <vectors file>
+// T36, T71: runs json-text-vectors.json against the JavaScript JsonText (src/main/resources/js), with NODE_PATH set to that folder.
+// usage: node run_json_text_vectors.js <vectors file>
 // Prints one line per failure and, last, 'vectors: <n> run, <m> failed'. Exit status 0 when none failed.
 const fs = require('fs');
-const src = fs.readFileSync(process.argv[2], 'utf8');
-const org = new Function(src + '\n;return org;')();
-const JsonText = org.openprovenance.prov.utils.JsonText;
-const vectors = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+const { JsonText } = require('org/openprovenance/prov/utils/JsonText.js');
+const vectors = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 let run = 0, failed = 0;
 const fail = (title, why) => { failed++; console.log('FAIL ' + title + ': ' + why); };
 const refused = (f) => { try { f(); return false; } catch (e) { return e instanceof Error || true; } };

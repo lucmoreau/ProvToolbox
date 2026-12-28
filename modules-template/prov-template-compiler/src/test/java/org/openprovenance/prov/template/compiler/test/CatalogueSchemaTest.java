@@ -48,8 +48,8 @@ public class CatalogueSchemaTest extends TestCase {
     }
 
     public void testOptionalEntries() throws Exception {
-        String c = composite().replaceAll("  \"(script|script_dir|jsweet|jsonschema|documentation)\": [^\n]*\n", "").replace("target/t50/composite", DIR + "/out");
-        assertFalse(c, c.contains("jsweet") || c.contains("script_dir"));
+        String c = composite().replaceAll("  \"(script|script_dir|jsonschema|documentation)\": [^\n]*\n", "").replace("target/t50/composite", DIR + "/out");
+        assertFalse(c, c.contains("script_dir"));
         Path catalogue = catalogue("optional", c);
         assertFalse(Boolean.FALSE.equals(valid(catalogue)));
         String all = T32Log2ProvTest.join(System.getProperty("jdk.module.path"), System.getProperty("java.class.path"));

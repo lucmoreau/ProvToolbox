@@ -409,7 +409,7 @@ mod tests {
     }
 
     fn request(method: &str, headers: &[(&str, &str)]) -> Request {
-        Request { method: method.into(), target: "/x/form2.html".into(), headers: headers.iter().map(|(n, v)| (n.to_lowercase(), v.to_string())).collect(), body: Vec::new() }
+        Request { method: method.into(), target: "/x/forms.html".into(), headers: headers.iter().map(|(n, v)| (n.to_lowercase(), v.to_string())).collect(), body: Vec::new() }
     }
 
     #[test]
@@ -433,7 +433,7 @@ mod tests {
     #[test]
     fn a_browser_goes_back_to_this_server_only() {
         let signin = signin(json!({})).unwrap();
-        for own in ["/x/form2.html", "/x/form2.html?a=b&c=%2F%2Fd", "/x", "/x/", "/x/provapi/template/a.B/1.svg"] {
+        for own in ["/x/forms.html", "/x/forms.html?a=b&c=%2F%2Fd", "/x", "/x/", "/x/provapi/template/a.B/1.svg"] {
             assert_eq!(signin.back(own), own);
         }
         for other in ["", "//evil.example", "//evil.example/x/", "/\\evil.example", "/x\\evil", "https://evil.example/x/", "evil.example", "/y/", "/xy", "/", "/x/\r\nSet-Cookie: a=b", "/x/\t", "/x/é", "javascript:alert(1)", "/x/signin?to=/x/", "/x/callback", "/x/signout/", " /x/"] {

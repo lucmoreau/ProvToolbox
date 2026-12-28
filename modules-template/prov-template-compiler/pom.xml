@@ -11,15 +11,6 @@
   <packaging>jar</packaging>
   <description>A template system for PROV bundles.</description>
 
-  <!--
-    <repositories>
-      <repository>
-        <id>jsweet-central</id>
-        <name>libs-release</name>
-        <url>https://repository.jsweet.org/artifactory/libs-release-local</url>
-      </repository>
-    </repositories>-->
-
 
   <dependencies>
     <dependency>

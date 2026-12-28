@@ -37,7 +37,6 @@
         <module name="prov-typemap" />
         <module name="prov-validation" />
         <module name="prov-storage-index-redis" />
-        <module name="prov-jsweet-candy-js" />
         <module name="service-summary" />
         <module name="prov-jsonld" />
         <module name="nlg-wrapper" />
@@ -60,7 +59,6 @@
         <module name="prov-signature" />
         <module name="prov-dot" />
         <module name="prov-storage-mongodb" />
-        <module name="prov-jsweet-candy-java" />
         <module name="service-templates-core" />
         <module name="prov-query" />
         <module name="prov-template-archetype" />

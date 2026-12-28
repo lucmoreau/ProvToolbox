@@ -445,7 +445,7 @@ public class ConfigProcessor implements Constants {
     public PrivacyPolicy setupPrivacy(TemplatesProjectConfiguration configs, String inputBaseDir, String cbindingsBaseDir) {
         File policyFile = configs.privacy == null ? null : new File(addBaseDirIfRelative(configs.privacy, inputBaseDir));
         PrivacyPolicy policy = new PrivacyPolicy(policyFile,
-                PrivacyPolicy.languages(configs.python_dir != null, configs.jsweet, configs.rust_dir != null));
+                PrivacyPolicy.languages(configs.python_dir != null, configs.javascript_dir != null, configs.rust_dir != null));
         PrivacyPolicy.setCurrent(policy);
         List<String> templates = new ArrayList<>();
         for (TemplateCompilerConfig aconfig : configs.templates) {
@@ -569,7 +569,7 @@ public class ConfigProcessor implements Constants {
         testfile.save();
 
         compilerMaven.makeRootPom(configs, root_dir, cli_lib, l2p_lib);
-        compilerMaven.makeSubPom(configs, l2p_dir, l2p_lib, true, false, false, false);
+        compilerMaven.makeSubPom(configs, l2p_dir, l2p_lib, true, false, false);
 
         SpecificationFile testfile2= compilerClientTest.generateTestFile_cli(configs, locations, cli_test_dir, TESTER_FILE+ DOT_JAVA_EXTENSION);
         testfile2.save();
@@ -577,6 +577,11 @@ public class ConfigProcessor implements Constants {
     }
 
     public void doGenerateClientAndProject(TemplatesProjectConfiguration configs, Locations locations, String cli_lib, String cli_dir, String cli_src_dir) {
+
+        if (configs.jsweet) {
+            System.out.println("WARNING: the catalogue " + configs.name + " sets jsweet, which is no longer used (T71): " +
+                    "its JavaScript is written in javascript_dir" + (configs.javascript_dir == null ? ", which it does not set" : ""));
+        }
 
 
         final String openprovenance_dir= cli_src_dir + "/" + CLIENT_PACKAGE.replace('.', '/') + "/";
@@ -594,9 +599,8 @@ public class ConfigProcessor implements Constants {
         // T36 part E: the flows (checked with the subtypes)
         for (SpecificationFile flow : compilerFlow.generateFlows(configs, locations)) flow.save();
 
-        compilerMaven.makeSubPom(configs, cli_dir, cli_lib, false, configs.jsweet, true,
+        compilerMaven.makeSubPom(configs, cli_dir, cli_lib, false, true,
                 compilerCommon.getFoundEscape() || compilerCommon.getFoundPrivacy() || compilerSubtype.foundSubtype() || compilerSubtype.getCompilerRecord().foundRecord()); // T31 (R16): Pseudonyms is in prov-model; T36: so is JsonText
-        compilerMaven.makeSubPomJweet(configs, cli_dir, cli_lib, configs.jsweet);
 
 
         SpecificationFile logger=compilerLogger.generateLogger(configs, locations, LOGGER + DOT_JAVA_EXTENSION, getInputOutputMaps());
@@ -895,15 +899,6 @@ public class ConfigProcessor implements Constants {
 
 
     private void exportMiscFiles(TemplatesProjectConfiguration configs, String cli_dir, String cli_lib) {
-        if (configs.jsweet) {
-            InputStream is=getClass().getResourceAsStream("/js/TemplateManager.js");
-            String targetLocation= cli_dir+"/src/main/js";
-            try {
-                FileUtils.copyToFile(is, new File (targetLocation+"/TemplateManager.js"));
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        }
         InputStream is=getClass().getResourceAsStream("/css/provtemplate.css");
         String targetLocation= cli_dir+"/src/main/css";
         try {
@@ -1291,8 +1286,7 @@ public class ConfigProcessor implements Constants {
 
     /**
      * T60: writes the class that escapes the texts of a record in CSV, which the generated builders call, next to them: a client needs no other library for it.
-     * T87: in the package of the builders, not in org.openprovenance.prov.client: JSweet makes an object org for a class there, which hides the org of the
-     * candy, and with it org.openprovenance.prov.utils.Pseudonyms.
+     * T87: in the package of the builders, not in org.openprovenance.prov.client, which is not the catalogue's.
      */
     static void writeCsvText(String directory, String aPackage, String extension) {
         String file = CSV_TEXT + "." + extension;

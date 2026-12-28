@@ -187,7 +187,7 @@ public abstract class T36FlowFixture extends TestCase {
         ObjectNode c = (ObjectNode) om.readTree("{\n"
                 + "  \"group\": \"org.example\", \"name\": \"t36\", \"destination\": \"" + dir + "libs\",\n"
                 + "  \"description\": \"T36 part E\", \"version\": \"0.1.0\", \"integrator\": true,\n"
-                + "  \"root_package\": \"" + PKG + ".catalogue\", \"jsweet\": false,\n"
+                + "  \"root_package\": \"" + PKG + ".catalogue\",\n"
                 + "  \"script\": \"t36_run\", \"script_dir\": \"" + dir + "libs/bin\",\n"
                 + "  \"jsonschema\": \"schema.json\", \"sqlFile\": \"template.sql\", \"documentation\": \"doc.html\",\n"
                 + "  \"templates\": [ ] }");

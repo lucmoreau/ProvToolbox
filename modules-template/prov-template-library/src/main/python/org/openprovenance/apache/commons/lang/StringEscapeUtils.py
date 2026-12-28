@@ -9,7 +9,7 @@ class StringEscapeUtils:
     def escapeCsv(x):
         """Escapes a string for a CSV column: unchanged unless it holds a comma, a double quote, a carriage return or a line feed, in which
         case it is enclosed in double quotes, each double quote doubled. None is None (Java's null). The conformance vectors are
-        escape-csv-vectors.json of prov-template-compiler's tests, run by Java, Python and the JSweet candy."""
+        escape-csv-vectors.json of prov-template-compiler's tests, run by Java, Python and JavaScript."""
         if x is None:
             return None
         if not isinstance(x, str):

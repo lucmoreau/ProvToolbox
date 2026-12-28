@@ -196,7 +196,7 @@ public class T36InJsonTest extends TestCase {
         String catalogue = "{\n"
                 + "  \"group\": \"org.example\", \"name\": \"t36\", \"destination\": \"" + dir + "libs\",\n"
                 + "  \"description\": \"T36 stage 1\", \"version\": \"0.1.0\",\n"
-                + "  \"root_package\": \"org.example.t36.catalogue\", \"jsweet\": false,\n"
+                + "  \"root_package\": \"org.example.t36.catalogue\",\n"
                 + "  \"script\": \"t36_run\", \"script_dir\": \"" + dir + "libs/bin\", \"python_dir\": \"" + dir + "libs/python\",\n"
                 + (privacyPolicy == null ? "" : "  \"privacy\": \"" + dir + "privacy.json\",\n")
                 + "  \"jsonschema\": \"schema.json\", \"sqlFile\": \"template.sql\", \"documentation\": \"doc.html\",\n"

@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 
 /**
  * T31 (R9, R16): the client check of a pseudonymised template variable, called by the code the template compiler
- * generates. Its JavaScript (jsweet candy), Python and Rust counterparts must give the same answers: see the conformance
+ * generates. Its JavaScript, Python and Rust counterparts must give the same answers: see the conformance
  * vectors in the compiler's tests.
  * <p>
  * The pattern is passed by the generated code, where it is fixed at generation: this class only matches. Patterns are

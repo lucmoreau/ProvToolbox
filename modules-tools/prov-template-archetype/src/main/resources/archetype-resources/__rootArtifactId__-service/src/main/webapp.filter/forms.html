@@ -39,10 +39,13 @@
 <script src="${symbol_dollar}{service.context}/webjars/jquery-csv/${symbol_dollar}{webjars.jquery.csv.version}/src/jquery.csv.js"></script>
 <script src="${symbol_dollar}{service.context}/webjars/plotly.js/${symbol_dollar}{webjars.plotlyjs.version}/dist/plotly.min.js"></script>
 
-<script src="${symbol_dollar}{service.context}/webjars/j4ts/${symbol_dollar}{webjars.j4ts.version}/bundle.js"></script>
-
-
-<script src="${symbol_dollar}{service.context}/webjars/${symbol_dollar}{the.template.library}/${symbol_dollar}{pom.the.template.library.version}/js/bundle.js"></script>
+<!-- T53, T71: js/past-bundle.js is the JavaScript that the template compiler emits for a catalogue (its javascript_dir), with
+     a small runtime (past/util/List.js, Map.js, ...); it defines pastRequire. -->
+<script src="${symbol_dollar}{service.context}/webjars/${symbol_dollar}{the.template.library}/${symbol_dollar}{pom.the.template.library.version}/js/past-bundle.js"></script>
+<script>
+    // TemplateManager.js (and this page) make lists with java.util.ArrayList: the runtime's List stands for it
+    var java = { util: { ArrayList: pastRequire('past/util/List.js').List } };
+</script>
 <script src="${symbol_dollar}{service.context}/webjars/${symbol_dollar}{the.template.library}/${symbol_dollar}{pom.the.template.library.version}/js/TemplateManager.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/js-sha3@0.8.0/src/sha3.js"></script>
 
@@ -136,6 +139,50 @@
     <div class="row header small">
         <div class="col-lg-12 text-left">
             <h4>${symbol_dollar}{pom.form.dashboard.title}</h4>
+<!-- T84: who is signed in, and what to do when a session has ended. A server whose sign-in says nothing of itself (no address
+     "session") leaves this empty; a request answered 401 is shown on any server. -->
+<div id="session_line" class="small" style="display:none">
+    <!-- not a form: TemplateManager.js draws the fields of a template in every form of the page, and empties them all -->
+    Signed in as <strong id="session_principal"></strong>
+    <button type="button" id="session_signout" class="btn btn-link btn-sm">Sign out</button>
+</div>
+<div id="session_over" class="alert alert-warning small" role="alert" style="display:none">
+    Your session has ended: the last request was not answered. What you typed is still here.
+    <a href="${symbol_dollar}{service.context}/forms.html" target="_blank" rel="noopener">Sign in again</a> in another tab, then repeat the request here.
+</div>
+<script>
+    (function () {
+        function element(id) { return document.getElementById(id); }
+        function answered(status) {
+            if (status === 401) element('session_over').style.display = '';
+            else if (status >= 200 && status < 300) element('session_over').style.display = 'none';
+        }
+        const send = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.send = function () {
+            this.addEventListener('load', function () { answered(this.status); });
+            return send.apply(this, arguments);
+        };
+        const ask = window.fetch;
+        window.fetch = function () {
+            return ask.apply(window, arguments).then(function (response) { answered(response.status); return response; });
+        };
+        ask.call(window, '${symbol_dollar}{service.context}/session', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } }).then(function (response) {
+            if (!response.ok) return null;
+            return response.json();
+        }).then(function (session) {
+            if (!session || !session.principal) return;
+            element('session_principal').textContent = session.principal;
+            element('session_signout').onclick = function () {
+                const form = document.createElement('form');
+                form.method = 'post';
+                form.action = '${symbol_dollar}{service.context}/signout';
+                document.body.appendChild(form);
+                form.submit();
+            };
+            element('session_line').style.display = '';
+        }).catch(function () { });
+    })();
+</script>
         </div>
 
         <ul class="nav nav-tabs">
@@ -796,7 +843,7 @@
                                                 </li>
 
                                                 <li class="divider"></li>
-                                                <li><a href="${symbol_pound}" onclick="updateBindingsBoxupdateBindingsBox('')"><i class="icon-trash"></i> Clear</a></li>
+                                                <li><a href="${symbol_pound}" onclick="updateBindingsBox('')"><i class="icon-trash"></i> Clear</a></li>
                                             </ul>
 
                                         </div>
@@ -944,7 +991,8 @@
     const DOC_URL =            "${symbol_dollar}{service.context}/webjars/${symbol_dollar}{the.template.library}/${symbol_dollar}{pom.the.template.library.version}/html/doc${symbol_dollar}{the.template.sublibrary}.html";
     const TEMPLATE_INDEX_URL = "${symbol_dollar}{service.context}/webjars/${symbol_dollar}{the.template.library}/${symbol_dollar}{pom.the.template.library.version}/templates/index.json";
 
-    const logger=new ${symbol_dollar}{logger.constructor}();
+    // T53: the Logger is a module of past-bundle.js, named after its class
+    const logger=new (pastRequire('${symbol_dollar}{logger.constructor}'.split('.').join('/') + '.js').Logger)();
     const builders=logger.getBuilders()
     const profile = constructMenusConfiguration();
 
@@ -1110,6 +1158,9 @@
     function submitEnactor(jsonSubmit) {
         ${symbol_dollar}(HTML_ANCHOR_ENACT_RESULT_BOX).html(${symbol_dollar}('<p>'));
         ${symbol_dollar}(HTML_ANCHOR_ENACT_RESULT_BOX).attr('received','false');
+        // the links and the explanation of the previous submission go: they are not those of this one
+        ${symbol_dollar}(HTML_ANCHOR_ENACT_RESULT_PROV_LINK).html("");
+        ${symbol_dollar}(HTML_ANCHOR_EXPLANATION_PROV_LINK).html("");
         submitService(jsonSubmit, SUBMISSION_URL, HTML_ANCHOR_ENACT_RESULT_BOX, HTML_ANCHOR_CSV_LOG, HTML_ANCHOR_ENACT_RESULT_PROV_LINK, HTML_ANCHOR_EXPLANATION_PROV_LINK, true,true)
     }
 
@@ -1150,6 +1201,18 @@
     }
 
 
+
+    // The links to a stored record's provenance, and its explanation (if asked for), shown after a submission.
+    function showProvenance(name, ID, anchor_result_prov_link, anchor_explanation) {
+        ${symbol_dollar}(anchor_result_prov_link).html(createProvLink(name, ID)).append("<p/>").append("<div id='xplain_id'></div>").append("<p/>");
+        getExplanation('${symbol_dollar}{service.context}/provapi/explanation/template/' + name + '/' + ID, '${symbol_dollar}{pom.nlg.xplan.strategy}', anchor_explanation);
+    }
+
+    // The template and ID of the record a Location names (.../provapi/template/<template>/<ID>), or null.
+    function recordOfLocation(location) {
+        const m = location && /\/provapi\/template\/([^/?]+)\/([^/?]+)$/.exec(location);
+        return m ? { template: decodeURIComponent(m[1]), id: decodeURIComponent(m[2]) } : null;
+    }
 
     function submitService(jsonSubmit, url, anchor_result_box, anchor_csv, anchor_result_prov_link, anchor_explanation, enactorp, allRecordsp) {
         console.log("submitService")
@@ -1204,10 +1267,7 @@
                         ${symbol_dollar}(anchor_csv).append("<p>").append(csv_with_brk).append("</p>");
                     }
                     if (anchor_result_prov_link) {
-                        let ID = parsed[0]["ID"];
-                        let prov_link = createProvLink(name, ID);
-                        ${symbol_dollar}(anchor_result_prov_link).html(prov_link).append("<p/>").append("<div id='xplain_id'></div>").append("<p/>");
-                        getExplanation('${symbol_dollar}{service.context}/provapi/explanation/template/' + name + '/' + ID, '${symbol_dollar}{pom.nlg.xplan.strategy}', anchor_explanation);
+                        showProvenance(name, parsed[0]["ID"], anchor_result_prov_link, anchor_explanation);
                     }
                 } else if (responseType.includes(MEDIA_TYPE_TEXT_CSV)) {
                     const response = xhr.responseText.trim();
@@ -1215,6 +1275,12 @@
 
                     // display table in result_box
                     ${symbol_dollar}(anchor_result_box).html(response);
+
+                    // a CSV reply has no ID: the record is the one its Location names (the last record of the submission)
+                    const stored = recordOfLocation(xhr.getResponseHeader('Location'));
+                    if (anchor_result_prov_link && stored) {
+                        showProvenance(stored.template, stored.id, anchor_result_prov_link, anchor_explanation);
+                    }
 
                     try {
                         const records = ${symbol_dollar}.csv.toArrays(response)
@@ -1253,7 +1319,7 @@
                             var builder = getBuilder(record_type);
                             console.log(builder)
 
-                            // need to convert array into java list (since it's a conversion of code from java, via jsweet)
+                            // need to convert array into a list, as the generated code expects (the runtime's List, for java.util.ArrayList)
                             let recordList=new java.util.ArrayList();
                             for (let record of records) {
                                 recordList.add(record);
@@ -1420,6 +1486,11 @@
                     {
                         render: (data, type, row) => makeLinkToBaseRelation(data,data,row[2]),
                         targets: 0
+                    },
+                    {
+                        // T84: what the other columns hold is text, whoever wrote it, and not HTML
+                        render: ${symbol_dollar}.fn.dataTable.render.text(),
+                        targets: '_all'
                     }
 
                     //{ visible: false, targets: [3] }
@@ -2118,6 +2189,13 @@
             //console.log(templateNameMapper);
             tm.setFilenameConverter(templateNameMapper);
 
+            // T53: the Instantiater's example template, where this library has it (its folder differs between libraries)
+            const binaryop = Object.keys(parsed).find(k => /\/binaryop$/.test(k) && parsed[k]["provn"]);
+            if (binaryop) {
+                const link = document.getElementById("template-binaryop-lnk");
+                const provn = TEMPLATE_INDEX_URL.replace(/index\.json$/, parsed[binaryop]["provn"]);
+                link.setAttribute("onclick", "updateRootURLInputBox('" + provn + "')");
+            }
         }
         xhr.setRequestHeader("Accept", "text/csv");
         xhr.send();
@@ -2134,8 +2212,12 @@
         // console.log(titles)
         data.shift()
 
+        // T53: a table is built anew, header included: the previous query may have had other columns
+        if ($.fn.DataTable.isDataTable(id)) {
+            $(id).DataTable().destroy();
+            $(id).empty();
+        }
         $(id).DataTable({
-            destroy: true,
             "data": data,
             "columns": titles
         });
@@ -2620,12 +2702,13 @@
         const layout = {
             barmode: 'stack',
             bargap: 0.25,
-            margin: { l: 56, r: 16, t: 32, b: 48 },
-            title: { text: 'Activity over the last ' + activityEscape(series.window) + ' (' + (kinds.length === 0 ? 'nothing recorded' : 'per ' + series.step_seconds + ' s step') + ')', font: { size: 14 }, x: 0 },
+            /* the title at the top of the chart, the legend between it and the bars */
+            margin: { l: 56, r: 16, t: 64, b: 48 },
+            title: { text: 'Activity over the last ' + activityEscape(series.window) + ' (' + (kinds.length === 0 ? 'nothing recorded' : 'per ' + series.step_seconds + ' s step') + ')', font: { size: 14 }, x: 0, yref: 'container', y: 0.97, yanchor: 'top' },
             xaxis: { type: 'date', range: [new Date(from - step / 2), new Date(to + step / 2)], showgrid: false, zeroline: false, linecolor: '#c9c8c3' },
             yaxis: { title: { text: 'count' }, rangemode: 'tozero', gridcolor: '#e6e5e1', zeroline: false, tickformat: ',d' },
             showlegend: kinds.length > 1,
-            legend: { orientation: 'h', y: 1.12, x: 0, traceorder: 'normal' },
+            legend: { orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, traceorder: 'normal' },
             hovermode: 'x unified',
             paper_bgcolor: 'rgba(0,0,0,0)',
             plot_bgcolor: 'rgba(0,0,0,0)'

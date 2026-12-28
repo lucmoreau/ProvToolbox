@@ -9,7 +9,7 @@ import java.util.Objects;
 
 /**
  * T36: JSON text for the values a template keeps inside a text variable (an {@code @inJson} carrier), called by the typed
- * beans the template compiler generates for a template's subtypes. Its JavaScript (jsweet candy) and Python counterparts
+ * beans the template compiler generates for a template's subtypes. Its JavaScript and Python counterparts
  * must give the same text for the same values: see the vectors {@code json-text-vectors.json}, which every port runs.
  * <p>
  * The text a value gets (R5, ruled): an integer as a JSON integer; a double as RFC 8785 gives it (the ECMAScript

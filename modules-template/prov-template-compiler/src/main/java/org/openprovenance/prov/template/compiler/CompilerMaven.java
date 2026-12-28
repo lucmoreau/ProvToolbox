@@ -76,7 +76,7 @@ public class CompilerMaven {
 
     }
 
-    public boolean makeSubPom(TemplatesProjectConfiguration configs, String dir, String name, boolean dependencies, boolean jsweet, boolean jackson, boolean escape) {
+    public boolean makeSubPom(TemplatesProjectConfiguration configs, String dir, String name, boolean dependencies, boolean jackson, boolean escape) {
         Model model = new Model();
         model.setArtifactId(name);
         model.setName(name);
@@ -103,19 +103,8 @@ public class CompilerMaven {
             addProvDependency("prov-model", model);
         }
 
-        if (jsweet) {
-            addJsweetCall(model);
-            //addJSweetDependency(model);
-            //addProvDependency("prov-jsweet-candy-js", model);
-            addProvDependency("prov-jsweet-candy-java", model);
-        }
-
         if (jackson) {
             addJacksonDependency(model);
-        }
-
-        if (jsweet) {
-            addBuildHelperMavenPlugin(model);
         }
 
         if (!Locations.externalPackagesOf(configs).isEmpty()) {
@@ -130,166 +119,6 @@ public class CompilerMaven {
             return false;
         }
 
-    }
-    /**
-     * T34: the JSweet build of a client project, on the pattern of provenance-templates-library: a standalone POM, {@code pom-jsweet.xml}, at the
-     * project's root (its base directory is the project's, so the sources are {@code src/main/java}), run from the project's POM
-     * ({@link #addJsweetCall}) as {@code mvn -f pom-jsweet.xml jsweet:jsweet}. It had been {@code jsweet/jsweet-pom.xml}, whose base directory is
-     * {@code jsweet/}, where jsweet found no source and "succeeded" with no output, run by a script that set {@code JAVA_HOME} to a JDK 12.
-     * The POM has the coordinates of the project (the bundle's webjar path and typings path are built from them), and depends on what the
-     * transpiled sources use: j4ts and the candy that supplies the rest of {@code java.util} and the toolbox's own classes.
-     */
-    public boolean makeSubPomJweet(TemplatesProjectConfiguration configs, String dir, String name, boolean jsweet) {
-        if (!jsweet) return true;
-        Model model = new Model();
-        model.setModelVersion("4.0.0");
-        model.setGroupId(configs.group);
-        model.setArtifactId(name);
-        model.setVersion(configs.version);
-        model.setPackaging("jar");
-        model.setName(name);
-        model.setDescription(configs.description + " (" + name + ") [JSweet Compilation]");
-        model.addProperty("project.build.sourceEncoding", "UTF-8");
-
-        addClientBuilderDependency("j4ts", "org.jsweet", "2.0.0", model);
-        addProvDependency("prov-jsweet-candy-java", model);
-        addJSweetDependency(model);
-
-        try {
-            new MavenXpp3Writer().write(new FileWriter(dir + "/pom-jsweet.xml"), model);
-            return true;
-        } catch (IOException e) {
-            e.printStackTrace();
-            return false;
-        }
-    }
-
-          /*
-       add following plugin to model
-        			<plugin>
-				<artifactId>maven-antrun-plugin</artifactId>
-				<version>${antrun.plugin.version}</version>
-				<executions>
-					<execution>
-						<id>check-java12-exists</id>
-						<phase>generate-sources</phase>
-						<goals>
-							<goal>run</goal>
-						</goals>
-						<configuration>
-							<target>
-								<available file="${java12.home}" type="dir" property="java12Exists" />
-							</target>
-							<exportAntProperties>true</exportAntProperties>
-						</configuration>
-					</execution>
-					<execution>
-						<id>antrun-jsweet</id>
-						<phase>generate-sources</phase>
-						<goals>
-							<goal>run</goal>
-						</goals>
-						<configuration>
-							<!--suppress UnresolvedMavenProperty -->
-							<target if="${java12Exists}">
-								<echo message="Java 12 found, doing jsweet compilation" />
-								<exec executable="${project.build.directory}/jsweet/jsweet.sh">
-
-								</exec>
-							</target>
-						</configuration>
-					</execution>
-					<execution>
-						<id>antrun.no.jsweet</id>
-						<phase>generate-sources</phase>
-						<goals>
-							<goal>run</goal>
-						</goals>
-						<configuration>
-							<!--suppress UnresolvedMavenProperty -->
-							<target unless="${java12Exists}">
-								<echo message="Java 12 not found, skipping jsweet compilation, no npm test" />
-							</target>
-						</configuration>
-					</execution>
-					<execution>
-						<phase>package</phase>
-						<configuration>
-							<target>
-								<echo message="copying generated bundles to dist..." />
-								<copy file="${project.build.directory}/resources/META-INF/resources/webjars/${project.artifactId}/${project.version}/bundle.js" tofile="dist/${project.artifactId}.js" verbose="true" failonerror="false" />
-								<copy file="${project.build.directory}/resources/src/typings/${project.artifactId}/${project.version}/bundle.d.ts" tofile="dist/${project.artifactId}.d.ts" verbose="true" failonerror="false" />
-							</target>
-						</configuration>
-						<goals>
-							<goal>run</goal>
-						</goals>
-					</execution>
-				</executions>
-			</plugin>
-
-         */
-
-    /**
-     * T34: runs the JSweet build of {@code pom-jsweet.xml} from antrun, at {@code generate-sources}, as provenance-templates-library does: a nested
-     * {@code mvn -f pom-jsweet.xml jsweet:jsweet} whose JVM opens the {@code jdk.compiler} packages jsweet reaches into (it fails on a recent JDK
-     * with "An API incompatibility was encountered" without), with the caller's local repository ({@code -Dmaven.repo.local}), and
-     * {@code ${jsweet.mvn.options}}, a property that is empty unless the caller sets it ({@code -Djsweet.mvn.options=-o} for an offline
-     * build). Then, at {@code package}, the bundle and its typings are copied to {@code dist}. No JDK 12, no script.
-     */
-    private void addJsweetCall(Model model) {
-        Plugin plugin = new Plugin();
-        plugin.setArtifactId("maven-antrun-plugin");
-        plugin.setGroupId("org.apache.maven.plugins");
-        plugin.setVersion("3.1.0");
-
-        model.addProperty("jsweet.mvn.options", "");
-
-        StringBuilder opens = new StringBuilder();
-        for (String p : List.of("api", "code", "file", "model", "parser", "tree", "util")) {
-            if (opens.length() > 0) opens.append(" ");
-            opens.append("--add-opens jdk.compiler/com.sun.tools.javac.").append(p).append("=ALL-UNNAMED");
-        }
-
-        PluginExecution pe = new PluginExecution();
-        pe.addGoal("run");
-        pe.setId("antrun-jsweet");
-        pe.setPhase("generate-sources");
-        pe.setConfiguration(dom("<configuration><target>"
-                + "<echo message=\"Running the JSweet build (mvn -f pom-jsweet.xml jsweet:jsweet)\" />"
-                + "<exec executable=\"mvn\" dir=\"${project.basedir}\" failonerror=\"true\">"
-                + "<env key=\"MAVEN_OPTS\" value=\"" + opens + "\" />"
-                + "<arg line=\"-f pom-jsweet.xml -Dmaven.repo.local=${settings.localRepository} ${jsweet.mvn.options} jsweet:jsweet\" />"
-                + "</exec>"
-                + "</target></configuration>"));
-
-        PluginExecution copy = new PluginExecution();
-        copy.addGoal("run");
-        copy.setId("copy-jsweet-bundle");
-        copy.setPhase("package");
-        copy.setConfiguration(dom("<configuration><target>"
-                + "<echo message=\"copying generated bundles to dist...\" />"
-                + "<copy file=\"${project.build.directory}/js/bundle.js\" tofile=\"dist/${project.artifactId}.js\" verbose=\"true\" failonerror=\"false\" />"
-                + "<copy file=\"${project.build.directory}/resources/src/typings/${project.artifactId}/${project.version}/bundle.d.ts\" tofile=\"dist/${project.artifactId}.d.ts\" verbose=\"true\" failonerror=\"false\" />"
-                + "</target></configuration>"));
-
-        plugin.addExecution(pe);
-        plugin.addExecution(copy);
-
-        Build b = model.getBuild();
-        if (b == null) {
-            b = new Build();
-            model.setBuild(b);
-        }
-        b.addPlugin(plugin);
-    }
-
-    private static Xpp3Dom dom(String xml) {
-        try {
-            return Xpp3DomBuilder.build(new StringReader(xml));
-        } catch (XmlPullParserException | IOException ex) {
-            throw new RuntimeException("Issue creating a plugin configuration", ex);
-        }
     }
 
     public String getProvPackageId() {
@@ -332,39 +161,6 @@ public class CompilerMaven {
     }
 
     /**
-     * The jsweet-maven-plugin of {@code pom-jsweet.xml}, configured as provenance-templates-library does, but for one thing: the project's own
-     * sources ({@code compileSourceRootsOverride}), one bundle ({@code target/js/bundle.js}) and its typings
-     * ({@code target/resources/src/typings/<artifact>/<version>/bundle.d.ts}). The plugin's configuration, not an execution's, so that
-     * {@code mvn jsweet:jsweet} reads it. The module is {@code none}, not {@code commonjs}: the bundle is a script whose namespaces are global, as
-     * the candy's are. With CommonJS the client's own {@code org} is a module's, which hides the candy's {@code org.openprovenance} from TypeScript
-     * ("Property 'openprovenance' does not exist on type 'typeof org'"): the library's catalogues, under {@code org.openprovenance}, do not meet it, and
-     * a client whose builders call {@code StringEscapeUtils} (the candy's) under another root package does.
-     */
-    public void addJSweetDependency(Model model) {
-        Plugin plugin = new Plugin();
-        plugin.setArtifactId("jsweet-maven-plugin");
-        plugin.setGroupId("org.jsweet");
-        plugin.setVersion("3.1.0");
-        plugin.setConfiguration(dom("<configuration>"
-                + "<compileSourceRootsOverride>${project.basedir}/src/main/java</compileSourceRootsOverride>"
-                + "<verbose>false</verbose>"
-                + "<outDir>${project.build.directory}/js</outDir>"
-                + "<tsOut>${project.build.directory}/ts</tsOut>"
-                + "<candiesJsOut>${project.build.directory}/webapp/candies</candiesJsOut>"
-                + "<excludes><exclude>**/node_modules/**</exclude><exclude>**/node/**</exclude></excludes>"
-                + "<targetVersion>ES6</targetVersion>"
-                + "<module>none</module>"
-                + "<bundle>true</bundle>"
-                + "<declaration>true</declaration>"
-                + "<dtsOut>${project.build.directory}/resources/src/typings/${project.artifactId}/${project.version}</dtsOut>"
-                + "</configuration>"));
-
-        Build b = new Build();
-        b.addPlugin(plugin);
-        model.setBuild(b);
-    }
-
-    /**
      * T43: the classes of the external templates are written under {@code src/external/java}; the module compiles them with its own,
      * as it did when they were all in {@code src/main/java}. An application that does not want them leaves that root out, and reads
      * {@code external-packages.txt} to keep them out of the jar it builds: here the backend compiles against this module's jar, so
@@ -400,111 +196,6 @@ public class CompilerMaven {
         pe.setConfiguration(configuration);
         plugin.addExecution(pe);
     }
-
-    public void addBuildHelperMavenPlugin(Model model) {
-        Plugin plugin = new Plugin();
-        plugin.setArtifactId("build-helper-maven-plugin");
-        plugin.setGroupId("org.codehaus.mojo");
-        plugin.setVersion("3.0.0");
-
-
-        StringBuilder configString = new StringBuilder()
-                .append("\n" +
-                        "\n" +
-                        "<configuration>\n" +
-                        "  <resources>\n" +
-                        "    <resource>\n" +
-                        "      <directory>${project.build.directory}</directory>\n" +
-                        "      <targetPath>META-INF/resources/webjars/${project.artifactId}/${project.version}/json</targetPath>\n" +
-                        "      <includes>\n" +
-                        "        <include>*.json</include>\n" +
-                        "      </includes>\n" +
-                        "    </resource>\n" +
-                        "    <resource>\n" +
-                        "      <directory>${project.build.directory}/js</directory>\n" +
-                        "      <targetPath>META-INF/resources/webjars/${project.artifactId}/${project.version}/js</targetPath>\n" +
-                        "      <excludes>\n" +
-                        "        <exclude>**/junk/**</exclude>\n" +
-                        "      </excludes>\n" +
-                        "    </resource>\n" +
-                        "    <resource>\n" +
-                        "      <directory>src/main/js</directory>\n" +
-                        "      <targetPath>META-INF/resources/webjars/${project.artifactId}/${project.version}/js</targetPath>\n" +
-                        "      <excludes>\n" +
-                        "        <exclude>**/junk/**</exclude>\n" +
-                        "      </excludes>\n" +
-                        "    </resource>\n" +
-                        "    <resource>\n" +
-                        "      <directory>src/main/resources</directory>\n" +
-                        "      <targetPath>META-INF/resources/webjars/${project.artifactId}/${project.version}/schema</targetPath>\n" +
-                        "      <includes>\n" +
-                        "        <includes>schema.json</includes>\n" +
-                        "      </includes>\n" +
-                        "    </resource>\n" +
-                        "    <resource>\n" +
-                        "      <directory>src/main/css</directory>\n" +
-                        "      <targetPath>META-INF/resources/webjars/${project.artifactId}/${project.version}/css</targetPath>\n" +
-                        "      <includes>\n" +
-                        "        <includes>*.css</includes>\n" +
-                        "      </includes>\n" +
-                        "    </resource>\n" +
-                        "    <resource>\n" +
-                        "      <directory>${project.build.directory}/ts</directory>\n" +
-                        "      <targetPath>META-INF/resources/webjars/${project.artifactId}/${project.version}/ts</targetPath>\n" +
-                        "      <excludes>\n" +
-                        "        <exclude>**/junk/**</exclude>\n" +
-                        "      </excludes>\n" +
-                        "    </resource>\n" +
-                        "    <resource>\n" +
-                        "      <directory>/bindings</directory>\n" +
-                        "      <targetPath>META-INF/resources/webjars/${project.artifactId}/${project.version}/bindings</targetPath>\n" +
-                        "      <excludes>\n" +
-                        "        <exclude>**/junk/**</exclude>\n" +
-                        "      </excludes>\n" +
-                        "    </resource>\n" +
-                        "    <resource>\n" +
-                        "      <directory>${project.build.directory}/templates</directory>\n" +
-                        "      <targetPath>META-INF/resources/webjars/${project.artifactId}/${project.version}/templates</targetPath>\n" +
-                        "      <excludes>\n" +
-                        "        <exclude>**/junk/**</exclude>\n" +
-                        "      </excludes>\n" +
-                        "    </resource>\n" +
-                        "    <resource>\n" +
-                        "      <directory>${project.build.directory}/resources</directory>\n" +
-                        "      <targetPath>META-INF/resources/webjars/${project.artifactId}/${project.version}/schema</targetPath>\n" +
-                        "      <excludes>\n" +
-                        "        <exclude>**/junk/**</exclude>\n" +
-                        "      </excludes>\n" +
-                        "    </resource>\n" +
-                        "  </resources>\n" +
-                        "</configuration>\n");
-
-
-        Xpp3Dom config = null;
-        try {
-            config = Xpp3DomBuilder.build(new StringReader(configString.toString()));
-        } catch (XmlPullParserException | IOException ex) {
-            throw new RuntimeException("Issue creating config for enforcer plugin", ex);
-        }
-        plugin.setConfiguration(config);
-
-        PluginExecution pe1=new PluginExecution();
-        pe1.addGoal("add-resource");
-        pe1.setId("prepare-webjar");
-        pe1.setPhase("generate-sources");
-
-
-        plugin.addExecution(pe1);
-
-        Build b= model.getBuild();
-        if (b==null) b=new Build();
-        b.addPlugin(plugin);
-        model.setBuild(b);
-    }
-
-
-
-
 
     public SpecificationFile generateTestFile_l2p(TemplatesProjectConfiguration configs, Locations locations, String directory, String fileName) {
         StackTraceElement stackTraceElement = compilerUtil.thisMethodAndLine();

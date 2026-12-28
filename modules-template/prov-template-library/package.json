@@ -4,7 +4,7 @@
     "description": "",
     "main": "index.js",
     "scripts": {
-        "test": "jest"
+        "test": "node --test src/test/javascript/client.test.js"
     },
     "keywords": [],
     "author": "",

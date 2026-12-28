@@ -126,7 +126,7 @@ public class CompilerLogger {
 
         String directory = locations.convertToDirectory(packageName);
         Supplier<Boolean> pythonGenerator=() -> generatePython(pastClass, packageName, locations, stackTraceElement);
-        // T53: the page of the archetype (form2.html) and the enactors use it in JavaScript too
+        // T53: the page of the archetype (forms.html) and the enactors use it in JavaScript too
         Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, packageName, locations, stackTraceElement);
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, packageName, configs, directory, stackTraceElement, compilerUtil);
 
@@ -258,7 +258,7 @@ public class CompilerLogger {
         pastClass.METHOD(method9);
 
         Supplier<Boolean> pythonGenerator=() -> generatePython(pastClass, Constants.CLIENT_PACKAGE, locations, stackTraceElement);
-        // T53: the page of the archetype (form2.html) and the enactors use it in JavaScript too
+        // T53: the page of the archetype (forms.html) and the enactors use it in JavaScript too
         Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, Constants.CLIENT_PACKAGE, locations, stackTraceElement);
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, Constants.CLIENT_PACKAGE, configs, directory, stackTraceElement, compilerUtil);
 
@@ -279,7 +279,7 @@ public class CompilerLogger {
         pastClass.METHOD(builder2);
 
         Supplier<Boolean> pythonGenerator=() -> generatePython(pastClass, CLIENT_PACKAGE, locations, stackTraceElement);
-        // T53: the page of the archetype (form2.html) and the enactors use it in JavaScript too
+        // T53: the page of the archetype (forms.html) and the enactors use it in JavaScript too
         Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, CLIENT_PACKAGE, locations, stackTraceElement);
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, CLIENT_PACKAGE, configs, directory, stackTraceElement, compilerUtil);
         return new SpecificationFile(javaGenerator, pythonGenerator, jsGenerator, emptyGenerator);

@@ -8,7 +8,6 @@
     "root_package": "org.example.templates.catalogue",
     "script_dir": "target/libs/bin",
     "python_dir": "target/libs/python",
-    "jsweet": true,
     "jsonschema": "schema.json",
     "sqlFile": "template.sql",
     "documentation": "doc.html",

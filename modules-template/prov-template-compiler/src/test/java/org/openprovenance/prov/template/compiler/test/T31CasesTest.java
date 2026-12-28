@@ -629,7 +629,7 @@ public class T31CasesTest extends TestCase {
         return "{\n" +
                 "  \"group\": \"org.example\", \"name\": \"t31\", \"destination\": \"" + OUT + id + "/libs\",\n" +
                 "  \"description\": \"T31 test configurations\", \"version\": \"0.1.0\",\n" +
-                "  \"root_package\": \"org.example.t31.catalogue\", \"jsweet\": false,\n" +
+                "  \"root_package\": \"org.example.t31.catalogue\",\n" +
                 "  \"script\": \"t31_run\", \"script_dir\": \"" + OUT + id + "/libs/bin\", \"python_dir\": \"" + OUT + id + "/libs/python\",\n" +
                 "  \"jsonschema\": \"schema.json\", \"sqlFile\": \"template.sql\", \"documentation\": \"doc.html\",\n" +
                 "  \"templates\": [ { \"@type\": \"simple\", \"fullyQualifiedName\": \"" + FQN + "\", \"name\": \"approval\",\n" +

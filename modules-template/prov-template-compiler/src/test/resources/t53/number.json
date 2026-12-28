@@ -5,7 +5,6 @@
   "description": "T53: a number of a record, whatever its kind",
   "version": "0.1.0",
   "root_package": "org.example.t53.catalogue",
-  "jsweet": false,
   "script": "t50_run",
   "script_dir": "target/t53/number/bin",
   "javascript_dir": "target/t53/number/js",

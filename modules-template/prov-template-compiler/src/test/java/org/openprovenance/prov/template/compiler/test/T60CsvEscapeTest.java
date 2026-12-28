@@ -90,7 +90,7 @@ public class T60CsvEscapeTest extends TestCase {
         assertEquals("the generated code compiles:\n" + err, 0, ToolProvider.getSystemJavaCompiler().run(null, null, err, args.toArray(new String[0])));
 
         List<String> main = List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp", T32Log2ProvTest.join(classes.toString(), all), "T60Main");
-        // T87: in the package of the builders, not in the one that the clients share, where JSweet makes an object that hides the candy's
+        // T87: in the package of the builders, not in the one that the clients share
         assertTrue(sources.toString(), sources.stream().anyMatch(f -> f.endsWith("org/example/t50/making/client/common/CsvText.java")));
         assertTrue(sources.toString(), sources.stream().noneMatch(f -> f.endsWith("org/openprovenance/prov/client/CsvText.java")));
 

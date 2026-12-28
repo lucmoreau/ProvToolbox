@@ -15,7 +15,6 @@
     "python_dir": "target/generated-python",
     "javascript_dir": "target/past-js",
     "integrator": true,
-    "jsweet": true,
     "jsonschema": "schema-pg.json",
     "sqlFile": "prov-template-library-pg.sql",
     "documentation": "doc-pg.html",

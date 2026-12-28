@@ -15,7 +15,6 @@
 	"python_dir": "target/generated-python",
 	"javascript_dir": "target/past-js",
 	"integrator": true,
-	"jsweet": true,
 	"jsonschema": "schema-ptm.json",
 	"documentation": "doc-ptm.html",
 	"sqlFile": "prov-template-library-ptm.sql",

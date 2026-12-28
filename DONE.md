@@ -8,6 +8,7 @@
 
 ## Update history
 
+- **2026-12-28** — T71 (JSweet decommissioned) done and moved here from `TODO.md`.
 - **2026-12-28** — T89 (the activity logger outlives its service) found, done and recorded here.
 - **2026-12-28** — T88 (a catalogue compiled from a folder without `target`) found, done and recorded here.
 - **2026-12-27** — T87 (`CsvText` breaks the JSweet bundle of a client with a pseudonym) found, done and recorded here.
@@ -33,6 +34,7 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T71 | JSweet decommissioned: `form2.html` is now `forms.html`, the only page; the JavaScript runtime has `JsonText` and `Pseudonyms`; the two candy modules, j4ts and the nested JSweet builds are gone. | 2026-12-28 | [T71 section](#-t71-jsweet-decommissioned-2026-12-28) |
 | T89 | The thread of the templates service's activity logger went on after the web application had stopped, and warned every 10 s (`NoClassDefFoundError: org/postgresql/jdbc/PgPreparedStatement`). Fixed: it writes its last counts and stops with the application. | 2026-12-28 | [T89 section](#-t89-the-activity-logger-outlives-its-service-2026-12-28) |
 | T88 | Since T53 the type checker reported every number of a catalogue, and the compiler, started from a folder without `target`, failed on writing its listing there. Fixed: the numbers have their types, and a listing that cannot be written stops nothing. | 2026-12-28 | [T88 section](#-t88-a-catalogue-compiled-from-a-folder-without-target-2026-12-28) |
 | T87 | A client with a pseudonym, bundled by JSweet as a CommonJS module, did not transpile since T60: the class `CsvText`, in `org.openprovenance.prov.client`, hid the candy's `Pseudonyms`. Fixed: it is in the package of the builders. | 2026-12-27 | [T87 section](#-t87-csvtext-breaks-the-jsweet-bundle-of-a-client-with-a-pseudonym-2026-12-27) |
@@ -67,6 +69,27 @@
 | T20 | Streaming progress for `/templates/viz` (SSE endpoint, per-stage panel in the navigator) | 2026-05-19 | [T20 section](#-t20-streaming-progress-for-templatesviz-2026-05-19) |
 | T1 | template-compiler: CompilerCommon uses the new code generation pattern for the Common Bean | by 2026-05-24 | [T1 section](#-t1-template-compiler-the-common-bean-code-generation-by-2026-05-24) |
 | T14 | Template expansion keeps an association without agent but with a plan | by 2026-05-24 | [T14 section](#-t14-an-association-without-agent-but-with-a-plan-by-2026-05-24) |
+
+---
+
+## ✅ T71: JSweet decommissioned (2026-12-28)
+
+**Category**: Template compiler / JavaScript, Archetype, Build.  **Filed 2026-12-24**, at Luc's request; done after release 2.6.1, the last to use JSweet. Took over item 1 of T67, and did its item 3.
+
+- **Page.** `form2.html` is renamed `forms.html` and takes the place of the JSweet page, in the archetype and in `service-templates`; the security descriptors, the page tests, the scripts and the Rust server's
+  browser test name it. `form2.html` is no longer served.
+- **Runtime.** `js/org/openprovenance/prov/utils/JsonText.js` and `Pseudonyms.js` are part of the runtime that the compiler writes in `javascript_dir`: a catalogue with a `@pseudonym` variable or subtypes had none, and its
+  page failed. An object read by `JsonText` keeps the order of its keys, integers included, which the candy did not. The escaping of the CSV is `CsvText.js` (T87).
+- **Compiler.** No `pom-jsweet.xml`, and no JSweet call in the generated client's pom, nor the resources of a webjar that went with it: `prepare-webjar` of `prov-toolbox-plugin` makes the webjar, with `javascript_dir`. The option
+  `jsweet` is accepted and ignored, with a warning. A privacy policy asks for a JavaScript method when `javascript_dir` is set, not when `jsweet` is.
+- **Build.** `prov-jsweet-candy-js`, `prov-jsweet-candy-java`, `org.jsweet:j4ts`, the nested build of `prov-template-library` and the `jsweet.*` properties are removed. The library's webjar has no `js/bundle.js` and no `ts/`.
+- **Tests.** In node, with `require` and with the bundle: a client with and without a pseudonym, the typed beans and the dispatcher of two subtypes, the shared vectors (123 of `JsonText`, 17 of the CSV). The library's `npm test` used jest,
+  which was not installed, and its failure was ignored: it now uses node's own test runner on `past-bundle.js`, and fails the build.
+
+**Catalogues built elsewhere** that load `js/bundle.js` or depend on the candies stay on 2.6.1 or set `javascript_dir`.
+
+*Tested*: a full clean build without the integration tests and the three Docker modules (3,723 Java tests, 0 failures, 1 skipped). `forms.html` of the built `service-templates`, delivered by the Rust server to a headless Chrome
+(`catalogue-tests/browser/signin.mjs`): 15 checks of 15. *Not run*: the page tests of the archetype (`make test.pages`, in Docker) and the integration tests of the services.
 
 ---
 

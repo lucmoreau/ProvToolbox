@@ -27,10 +27,13 @@
 <script src="${service.context}/webjars/jquery-csv/${webjars.jquery.csv.version}/src/jquery.csv.js"></script>
 
 
-<script src="${service.context}/webjars/j4ts/${webjars.j4ts.version}/bundle.js"></script>
-
-
-<script src="${service.context}/webjars/${the.template.library}/${project.version}/js/bundle.js"></script>
+<!-- T53, T71: js/past-bundle.js is the JavaScript that the template compiler emits for a catalogue (its javascript_dir), with
+     a small runtime (past/util/List.js, Map.js, ...); it defines pastRequire. -->
+<script src="${service.context}/webjars/${the.template.library}/${project.version}/js/past-bundle.js"></script>
+<script>
+    // TemplateManager.js makes lists with java.util.ArrayList: the runtime's List stands for it
+    var java = { util: { ArrayList: pastRequire('past/util/List.js').List } };
+</script>
 <script src="${service.context}/webjars/${the.template.library}/${project.version}/js/TemplateManager.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/js-sha3@0.8.0/src/sha3.js"></script>
 
@@ -76,6 +79,50 @@
 <div class="row header small">
     <div class="col-lg-12 text-left">
         <h4>${form.dashboard.title}</h4>
+<!-- T84: who is signed in, and what to do when a session has ended. A server whose sign-in says nothing of itself (no address
+     "session") leaves this empty; a request answered 401 is shown on any server. -->
+<div id="session_line" class="small" style="display:none">
+    <!-- not a form: TemplateManager.js draws the fields of a template in every form of the page, and empties them all -->
+    Signed in as <strong id="session_principal"></strong>
+    <button type="button" id="session_signout" class="btn btn-link btn-sm">Sign out</button>
+</div>
+<div id="session_over" class="alert alert-warning small" role="alert" style="display:none">
+    Your session has ended: the last request was not answered. What you typed is still here.
+    <a href="${service.context}/forms.html" target="_blank" rel="noopener">Sign in again</a> in another tab, then repeat the request here.
+</div>
+<script>
+    (function () {
+        function element(id) { return document.getElementById(id); }
+        function answered(status) {
+            if (status === 401) element('session_over').style.display = '';
+            else if (status >= 200 && status < 300) element('session_over').style.display = 'none';
+        }
+        const send = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.send = function () {
+            this.addEventListener('load', function () { answered(this.status); });
+            return send.apply(this, arguments);
+        };
+        const ask = window.fetch;
+        window.fetch = function () {
+            return ask.apply(window, arguments).then(function (response) { answered(response.status); return response; });
+        };
+        ask.call(window, '${service.context}/session', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } }).then(function (response) {
+            if (!response.ok) return null;
+            return response.json();
+        }).then(function (session) {
+            if (!session || !session.principal) return;
+            element('session_principal').textContent = session.principal;
+            element('session_signout').onclick = function () {
+                const form = document.createElement('form');
+                form.method = 'post';
+                form.action = '${service.context}/signout';
+                document.body.appendChild(form);
+                form.submit();
+            };
+            element('session_line').style.display = '';
+        }).catch(function () { });
+    })();
+</script>
     </div>
     <ul class="nav nav-tabs">
         <li class="nav-item">
@@ -466,7 +513,8 @@
     const DOC_URL = "${service.context}/webjars/${the.template.library}/${project.version}/html/doc${the.template.sublibrary}.html";
     const TEMPLATE_INDEX_URL = "${service.context}/webjars/${the.template.library}/${project.version}/templates/index.json";
 
-    const logger=new org.openprovenance.prov.template.library.plead.client.logger.Logger();
+    // T53: the Logger is a module of past-bundle.js, named after its class
+    const logger=new (pastRequire('org/openprovenance/prov/template/library/plead/client/logger/Logger.js').Logger)();
     const builders=logger.getBuilders()
     const profile = constructMenusConfiguration();
 
@@ -518,7 +566,10 @@
     function submitService(jsonSubmit, url, anchor_result_box, anchor_csv, anchor_result_prov_link, anchor_explanation, enactorp, allRecordsp) {
         console.log("submitService")
 
-        let csv_data=$(HTML_ANCHOR_CSV_RESULT).text()
+        // the lines of a composite are shown with <br>, which text() drops: as in the archetype's page, they become new lines
+        let $csv_clone = $(HTML_ANCHOR_CSV_RESULT).clone();
+        $csv_clone.find('br').replaceWith('\n');
+        let csv_data = $csv_clone.text();
         const input_bean = tm.getBean();
         const __elements=input_bean.__elements;
         let json_data=JSON.stringify(alreadySeen.concat([input_bean]))
@@ -676,6 +727,11 @@
                     {
                         render: (data, type, row) => makeLinkToBaseRelation(data,data,row[2]),
                         targets: 0
+                    },
+                    {
+                        // T84: what the other columns hold is text, whoever wrote it, and not HTML
+                        render: $.fn.dataTable.render.text(),
+                        targets: '_all'
                     }
 
                     //{ visible: false, targets: [3] }

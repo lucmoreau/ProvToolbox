@@ -12,7 +12,6 @@
     "script": "forms_run",
     "script_dir": "target/forms/bin",
     "integrator": true,
-    "jsweet": false,
     "jsonschema": "schema-forms.json",
     "documentation": "doc-forms.html",
     "sqlFile": "forms.sql",

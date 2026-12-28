@@ -1605,6 +1605,8 @@ public class JavaScript implements Emitter<StringBuilder> {
             "past.util.List", "past/util/List.js",
             "past.util.Map", "past/util/Map.js",
             "past.lang.AtomicInteger", "past/lang/AtomicInteger.js",
+            "org.openprovenance.prov.utils.JsonText", "org/openprovenance/prov/utils/JsonText.js",
+            "org.openprovenance.prov.utils.Pseudonyms", "org/openprovenance/prov/utils/Pseudonyms.js",
             "past.exception.IllegalArgumentException", "past/exception/IllegalArgumentException.js",
             "past.exception.UnsupportedOperationException", "past/exception/UnsupportedOperationException.js",
             "past.exception.IllegalStateException", "past/exception/IllegalStateException.js",

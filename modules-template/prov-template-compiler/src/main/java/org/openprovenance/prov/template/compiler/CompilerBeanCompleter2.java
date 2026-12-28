@@ -81,7 +81,7 @@ public class CompilerBeanCompleter2 {
                 .PARAMETER(MAP_STRING_OBJECT, "m")
                 .commentFileLocation()
                 .BODY(ASSIGNMENT( METHOD_CALL(VARIABLE("this"), "m"), VARIABLE("m")))
-                .COMMENT("The following code implements this assignment, in a way that jsweet can compile")
+                .COMMENT("The following code implements this assignment")
                 .COMMENT("this.getter = this::getMap")
                 .BODY(
                         ASSIGNMENT( METHOD_CALL(VARIABLE("this"), GETTER_VAR),

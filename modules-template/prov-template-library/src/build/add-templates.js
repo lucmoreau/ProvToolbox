@@ -1,5 +1,5 @@
 // T53: adds hand-written templates (the datatypes catalogue of the archetype's page tests) to the template folder
-// unpacked from prov-template, and their entries to its index.json, which the page form2.html reads.
+// unpacked from prov-template, and their entries to its index.json, which the page forms.html reads.
 // Usage: node add-templates.js <source folder, with index.json> <template folder, with index.json>
 const fs = require('fs');
 const path = require('path');

@@ -214,6 +214,14 @@ public class ExternalTypeRegistry {
                 .method("registerComposite", _bool, STRING, STRING, STRING)
                 .register();
 
+        // T88: a number of a record is read with ((Number) record[i]).intValue(), ... (T53): each gives the declared type of its variable
+        externalRegistry.forClass(ClassName.NUMBER)
+                .method("intValue", INTEGER)
+                .method("longValue", LONG)
+                .method("floatValue", FLOAT)
+                .method("doubleValue", DOUBLE)
+                .register();
+
         externalRegistry.forClass(ClassName.MAP, TypeVariable.get("alpha"), TypeVariable.get("beta"))
                 .method("get", TypeVariable.get("beta"), TypeVariable.get("alpha")) // get(alpha) -> beta
                 .method("put", TypeVariable.get("beta"), TypeVariable.get("alpha"), TypeVariable.get("beta")) // put(alpha, beta) -> beta

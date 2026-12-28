@@ -482,7 +482,7 @@ that changes is read again.
 *The answer.* `Table { columns, rows }`, of cells of the types that the Java service answers; `Table::body()` is the body of
 the Java service's answer, character for character: a `numeric` in the digits of Java's `BigDecimal` (`12.50`, `1E-8`), a double
 as Java writes it (`2.5E10`, `100.0`), `NaN` and the infinities as texts, a time with zone as milliseconds since 1970, a `json`
-or `jsonb` as the object that the Java service makes of it (`{"type":"jsonb","value":"…","null":true}`, the driver's object,
+or `jsonb` as the object that the Java service makes of it (`{"type":"jsonb","value":"…","null":false}`, the driver's object,
 by accident rather than by design: Q22), a `bytea` in base 64.
 
 Differences from the Java service, all deliberate:

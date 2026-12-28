@@ -5,7 +5,7 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * prov-template-archetype, service-templates: the page form2.html is now forms.html, and replaces the page that used JSweet (T71)
 * prov-template-compiler: the JavaScript runtime has JsonText and Pseudonyms, so that a catalogue with subtypes or pseudonyms runs in the page (T71)
 * service-templates-core: the activity logger writes its last counts and stops with the web application; its thread and its database connection were left behind, with a warning every 10 seconds (T89)
-* pom.xml: PostgreSQL's JDBC driver 42.7.15, was 42.2.27, for the services and the archetype, for the vulnerabilities of the former version
+* pom.xml: PostgreSQL's JDBC driver 42.7.15, was 42.2.27, for the services and the archetype, for the vulnerabilities of the former version; in the answer of a named query, a column of type json or jsonb has "null": false, where it had true (in the Rust store too)
 * service-throughput (benchmark): Jackson 2.23.1 and PostgreSQL's JDBC driver 42.7.15, for the vulnerabilities of the former versions
 
 `2.6.1`

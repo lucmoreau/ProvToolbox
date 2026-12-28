@@ -95,7 +95,7 @@ impl Cell {
             Cell::Json { binary, text } => {
                 out.push_str(if *binary { "{\"type\":\"jsonb\",\"value\":" } else { "{\"type\":\"json\",\"value\":" });
                 jackson_string(text, out);
-                out.push_str(",\"null\":true}");
+                out.push_str(",\"null\":false}");
             }
             Cell::Bytes(b) => jackson_string(&base64(b), out),
         }

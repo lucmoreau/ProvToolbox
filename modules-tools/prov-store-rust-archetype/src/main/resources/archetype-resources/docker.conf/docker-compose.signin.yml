@@ -1,0 +1,16 @@
+# Laid over docker-compose.secured.yml by the Makefile when STORE_ACCESS is signin, the default: whoever opens a page without a
+# session is sent to the issuer, and comes back to what they asked for. The server keeps their tokens in its memory and gives
+# the browser a cookie; each request passes the checks of docker-compose.secured.yml, so a record's principal is the person.
+
+services:
+  store:
+    environment:
+      PROVSTORE_SIGNIN_CLIENT: ${PROVSTORE_SIGNIN_CLIENT:?the client of the issuer by which people sign in must be named, see env.example}
+      PROVSTORE_PUBLIC_URL: ${STORE_PUBLIC_URL:?the address of the store as browsers show it, without a path, see env.example}
+      # without a value here: passed on when .env (or the environment) has them, absent from the container otherwise
+      PROVSTORE_SIGNIN_SECRET:
+      PROVSTORE_ISSUER_ADDRESS:
+      PROVSTORE_SIGNIN_SCOPES:
+      PROVSTORE_SIGNIN_IDLE:
+      PROVSTORE_SIGNIN_MAX:
+      PROVSTORE_SIGNIN_SESSIONS:

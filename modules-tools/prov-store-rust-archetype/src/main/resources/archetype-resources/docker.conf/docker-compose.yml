@@ -1,0 +1,213 @@
+# A Rust provenance store with its database. Every confidential or site-specific value comes from the environment,
+# normally docker.conf/.env (make env writes one; never commit it). Relative paths are relative to this folder.
+#
+#   always           store-db, store-install, store-sql, store
+#   profile explainer  explainer: the sentences that explain a record. The store asks it; nobody else can reach it
+#   profile viewer   store-viewer: the Java service on the SAME database, for what the Rust server does not answer
+#                    (the navigator, the slicer, the counts of use). No program sends it a record.
+#   profile compare  store-java and store-java-db: the Java service on a database OF ITS OWN, the other side of the
+#                    comparisons and the measurements. It shares nothing with store.
+#
+# Over this file the Makefile lays, as STORE_ACCESS says how the server knows who asks (README.md, Security):
+#   signin (default)  docker-compose.secured.yml and docker-compose.signin.yml: people sign in with a browser at an issuer
+#                     (Keycloak, for example), and programs send a bearer token; the server does both itself
+#   token             docker-compose.secured.yml: a bearer token, and nothing else
+#   open              neither: nobody is asked, every request is by the principal nil
+# and docker-compose.pages.yml, with which the server delivers the page forms.html (signin and open only).
+# In every case the server's port is published on the host's loopback address only, and it speaks HTTP.
+
+name: "${STORE_PROJECT:?STORE_PROJECT must be set, by the Makefile or as README.md says}"
+
+x-db-settings: &db-settings
+  image: postgres:16
+  restart: unless-stopped
+  # no JIT, 64 MB of work memory; UTC
+  command: ["postgres", "-c", "jit=off", "-c", "work_mem=64MB", "-c", "timezone=UTC"]
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -q -U postgres -d ${STORE_DB_NAME:?} && test -f /var/lib/postgresql/data/.roles-made"]
+    interval: 3s
+    timeout: 5s
+    retries: 40
+  expose:
+    - 5432
+
+x-db-environment: &db-environment
+  POSTGRES_USER: postgres
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set, see env.example}
+  POSTGRES_DB: ${STORE_DB_NAME:?}
+  STORE_DB_OWNER_PASS: ${STORE_DB_OWNER_PASS:?STORE_DB_OWNER_PASS must be set, see env.example}
+  STORE_DB_SERVER_PASS: ${STORE_DB_SERVER_PASS:?STORE_DB_SERVER_PASS must be set, see env.example}
+  STORE_DB_READER_PASS: ${STORE_DB_READER_PASS:?STORE_DB_READER_PASS must be set, see env.example}
+
+services:
+
+  # The store's database. Three roles (initdb/01-roles.sql): store_owner makes and changes the definitions,
+  # store_server records and reads and can change no definition, store_reader only reads.
+  store-db:
+    <<: *db-settings
+    environment: *db-environment
+    volumes:
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+      - ${STORE_DATA_DIR:-./deploy}/store-db:/var/lib/postgresql/data
+
+  # Runs once and ends: the catalogue's tables and functions, by the store's own install, from the catalogue that the image
+  # holds. Installing again changes no data.
+  store-install:
+    image: ${STORE_IMAGE:?STORE_IMAGE must be set, by make image}
+    restart: "no"
+    command: ["install"]
+    environment:
+      PROVSTORE_DATABASE: host=store-db port=5432 user=store_owner password=${STORE_DB_OWNER_PASS:?} dbname=${STORE_DB_NAME:?}
+      PROVSTORE_DESCRIPTOR: /catalogue/catalogue.json
+    volumes:
+      - ./catalogue:/catalogue:ro
+    depends_on:
+      store-db:
+        condition: service_healthy
+
+  # Runs once and ends, after the catalogue: the further SQL of the deployment (catalogue/extra/*.sql, in the order of
+  # their names), then what store_server and store_reader may do. The Rust server's image has no shell and no psql:
+  # this job is PostgreSQL's own image.
+  store-sql:
+    image: postgres:16
+    restart: "no"
+    entrypoint: ["bash", "/install/extra-sql.sh"]
+    environment:
+      PGHOST: store-db
+      PGPORT: "5432"
+      PGDATABASE: ${STORE_DB_NAME:?}
+      PGUSER: store_owner
+      PGPASSWORD: ${STORE_DB_OWNER_PASS:?}
+    volumes:
+      - ./catalogue:/catalogue:ro
+      - ./install:/install:ro
+    depends_on:
+      store-install:
+        condition: service_completed_successfully
+
+  # The Rust server, built for this catalogue: records, readings, PROV documents and their drawings. The descriptor
+  # is given all the same: a server built for another catalogue than the one in this folder then refuses to start.
+  store:
+    image: ${STORE_IMAGE:?}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      PROVSTORE_DATABASE: host=store-db port=5432 user=store_server password=${STORE_DB_SERVER_PASS:?} dbname=${STORE_DB_NAME:?}
+      PROVSTORE_DESCRIPTOR: /catalogue/catalogue.json
+      PROVSTORE_QUERIES: /readings
+      PROVSTORE_CONNECTIONS: ${STORE_CONNECTIONS:-8}
+      PROVSTORE_READERS: ${STORE_READERS:-}
+      PROVSTORE_ACCESS: ${STORE_ACCESS:?signin, token or open must be said, by the Makefile}
+      PROVSTORE_PUBLIC_URL: ${STORE_PUBLIC_URL:-}
+      PROVSTORE_PATH_PREFIX: ${STORE_PATH_PREFIX:-}
+      # the path of the pages and of the sign-in (/signin, /callback, /signout, /session)
+      PROVSTORE_CONTEXT: ${STORE_OWN_CONTEXT:-}
+      # what the identifiers in documents start with: they are addresses, and lead somewhere if this is one of the store
+      PROVSTORE_PROV_API: ${STORE_PROV_HOST:?}/provapi
+      # without a value here: given by the Makefile with the profile explainer, absent otherwise (then 501)
+      PROVSTORE_EXPLAINER:
+      # the zone in which documents write times, as the Java service's
+      TZ: UTC
+    volumes:
+      - ./catalogue:/catalogue:ro
+      - ./readings:/readings:ro
+    # (the drawing program's fonts are listed in a file it makes)
+    tmpfs:
+      - /tmp
+    networks: ["default", "explain"]
+    ports:
+      - "127.0.0.1:${STORE_PORT:?}:7071"
+    depends_on:
+      store-sql:
+        condition: service_completed_successfully
+
+  # The explanation service: from a record that the store gives it to sentences. It has no database, no login, no port on
+  # the host and no way out: its network has the store and nothing else. Its image holds its own copy of the lexicon, and is
+  # of no catalogue: the jars of ./explainer are.
+  explainer:
+    profiles: ["explainer"]
+    image: ${EXPLAINER_IMAGE:-explanation-service}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      EXPLAINER_LISTEN: 0.0.0.0:7094
+      EXPLAINER_DESCRIPTOR: /catalogue/catalogue.json
+      # the catalogue's Java and its plans, in the jars of ./explainer (make catalogue)
+      EXPLAINER_CATALOGUE: ${CATALOGUE_PACKAGE:-}
+      EXPLAINER_LIBRARIES: ${EXPLANATION_LIBRARIES:-}
+      EXPLAINER_PLANS: ${EXPLANATION_PLANS_NAMED:-}
+      EXPLAINER_KNOWN: ${EXPLAINER_KNOWN_FILE:-}
+      PROV_HOST: ${STORE_PROV_HOST:?}
+      PROV_API: ${STORE_PROV_HOST:?}/provapi
+      TZ: UTC
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./catalogue:/catalogue:ro
+      - ./explainer:/app/catalogue:ro
+    networks: ["explain"]
+
+  # The Java service of the same catalogue, as a viewer on the same database. When it starts it runs the catalogue's
+  # SQL and the deployment's, as it always does: so its image must be of the same catalogue, built with the same
+  # ProvToolbox, as what store-install installed (README.md). It is started after the store, and no program records
+  # through it.
+  store-viewer:
+    profiles: ["viewer"]
+    image: ${STORE_JAVA_IMAGE:-store-java}
+    restart: unless-stopped
+    environment:
+      TPL_SECURITY_MODE: none
+      TPL_DB_USER: store_owner
+      TPL_DB_PASS: ${STORE_DB_OWNER_PASS:?}
+      TPL_PUBLIC_URL: http://localhost:${STORE_VIEWER_PORT:-7072}
+      TZ: UTC
+    tmpfs:
+      - /opt/provtemplates/run
+    ports:
+      - "127.0.0.1:${STORE_VIEWER_PORT:-7072}:8080"
+    depends_on:
+      store:
+        condition: service_started
+
+  # The Java service as a store, on a database of its own, in a network of its own: there, the name store-db is its
+  # own database's, which is the name that the Java image's configuration carries.
+  store-java:
+    profiles: ["compare"]
+    image: ${STORE_JAVA_IMAGE:-store-java}
+    restart: unless-stopped
+    environment:
+      TPL_SECURITY_MODE: none
+      TPL_DB_USER: store_owner
+      TPL_DB_PASS: ${STORE_DB_OWNER_PASS:?}
+      TPL_PUBLIC_URL: http://localhost:${STORE_JAVA_PORT:-7073}
+      JDBC_POOL_SIZE: ${STORE_CONNECTIONS:-8}
+      TZ: UTC
+    tmpfs:
+      - /opt/provtemplates/run
+    ports:
+      - "127.0.0.1:${STORE_JAVA_PORT:-7073}:8080"
+    networks: ["compare"]
+    depends_on:
+      store-java-db:
+        condition: service_healthy
+
+  store-java-db:
+    <<: *db-settings
+    profiles: ["compare"]
+    environment: *db-environment
+    volumes:
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+      - ${STORE_DATA_DIR:-./deploy}/store-java-db:/var/lib/postgresql/data
+    networks:
+      compare:
+        aliases: ["store-db"]
+
+networks:
+  compare: {}
+  # the store and the explainer; no way out
+  explain:
+    internal: true

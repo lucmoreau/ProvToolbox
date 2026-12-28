@@ -320,6 +320,8 @@ the server without knowing the prefix. The `Location` of an answer is `public_ur
 ## Explanations
 
 The server writes no sentence about a record; it can ask a program of yours to, the *explainer*, and pass its answer on.
+ProvToolbox has one, for any catalogue: [explanation-service](../modules-explanations/explanation-service/README.md). The archetype
+[prov-store-rust-archetype](../modules-tools/prov-store-rust-archetype) generates a project that runs the store and its explainer in containers.
 Name its address: `"explainer": "http://127.0.0.1:7072"`. Then
 
 ```bash

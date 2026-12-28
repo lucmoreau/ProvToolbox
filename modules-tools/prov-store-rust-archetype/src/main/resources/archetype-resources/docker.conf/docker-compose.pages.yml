@@ -1,0 +1,10 @@
+# Laid over docker-compose.yml by the Makefile unless PAGES=no: the server delivers the page forms.html and what it loads (make
+# pages), under its context. A file of its own, because a server that takes bearer tokens only refuses the setting: a browser
+# cannot open a page with a token.
+
+services:
+  store:
+    environment:
+      PROVSTORE_PAGES: /pages
+    volumes:
+      - ./pages/site:/pages:ro

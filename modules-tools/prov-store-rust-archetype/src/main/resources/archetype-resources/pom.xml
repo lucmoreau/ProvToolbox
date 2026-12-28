@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A Rust provenance store for the catalogue of ${templateLibraryGroupId}:${templateLibraryArtifactId}. This pom does one
+     thing: it takes the catalogue out of the template library's jar (mvn generate-resources, by make catalogue).
+     Everything else is the Makefile's: see README.md. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>${groupId}</groupId>
+    <artifactId>${artifactId}</artifactId>
+    <version>${version}</version>
+    <packaging>pom</packaging>
+    <name>${artifactId}</name>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <template.library.groupId>${templateLibraryGroupId}</template.library.groupId>
+        <template.library.artifactId>${templateLibraryArtifactId}</template.library.artifactId>
+        <template.library.version>${templateLibraryVersion}</template.library.version>
+        <catalogue.name>prov-template-library${templateSubLibrary}</catalogue.name>
+        <catalogue.extra.sql>${templateLibraryExtraSql}</catalogue.extra.sql>
+    </properties>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.6.0</version>
+                <executions>
+                    <execution>
+                        <id>catalogue-from-the-template-library</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>unpack</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>${template.library.groupId}</groupId>
+                                    <artifactId>${template.library.artifactId}</artifactId>
+                                    <version>${template.library.version}</version>
+                                    <outputDirectory>${project.build.directory}/template-library</outputDirectory>
+                                    <includes>**/${catalogue.name}.sql,**/${catalogue.name}.catalogue.json,${catalogue.extra.sql},META-INF/resources/webjars/**</includes>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <!-- what forms.html loads, in the versions of ProvToolbox's own archetype (make pages) -->
+                        <id>libraries-of-the-page</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>unpack</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/page-libraries</outputDirectory>
+                            <includes>META-INF/resources/webjars/**</includes>
+                            <artifactItems>
+                                <artifactItem><groupId>org.webjars</groupId><artifactId>swagger-ui</artifactId><version>5.6.1</version></artifactItem>
+                                <artifactItem><groupId>org.webjars</groupId><artifactId>jquery</artifactId><version>3.7.1</version></artifactItem>
+                                <artifactItem><groupId>org.webjars</groupId><artifactId>bootstrap</artifactId><version>5.3.8</version></artifactItem>
+                                <artifactItem><groupId>org.webjars</groupId><artifactId>font-awesome</artifactId><version>4.7.0</version></artifactItem>
+                                <artifactItem><groupId>org.webjars.npm</groupId><artifactId>underscore</artifactId><version>1.13.6</version></artifactItem>
+                                <artifactItem><groupId>org.webjars.bowergithub.garycourt</groupId><artifactId>jsv</artifactId><version>4.0.2</version></artifactItem>
+                                <artifactItem><groupId>org.webjars.bowergithub.jsonform</groupId><artifactId>jsonform</artifactId><version>2.1.5</version></artifactItem>
+                                <artifactItem><groupId>org.webjars.bower</groupId><artifactId>jquery-csv</artifactId><version>0.8.3</version></artifactItem>
+                                <artifactItem><groupId>org.webjars.bower</groupId><artifactId>plotly.js</artifactId><version>2.33.0</version></artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <!-- the jar itself, for the explanation service: the catalogue's builders and, if it has them, its plans -->
+                        <id>jar-for-the-explainer</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>copy</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/explainer</outputDirectory>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>${template.library.groupId}</groupId>
+                                    <artifactId>${template.library.artifactId}</artifactId>
+                                    <version>${template.library.version}</version>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

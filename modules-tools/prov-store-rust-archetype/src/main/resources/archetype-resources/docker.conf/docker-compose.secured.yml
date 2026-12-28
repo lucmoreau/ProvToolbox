@@ -1,0 +1,22 @@
+# Laid over docker-compose.yml by the Makefile when STORE_ACCESS is signin or token: the Rust server checks an access token
+# itself, that of a program's request or that of a person's session; nothing stands in front of it. The names are the
+# server's own settings (its README, "Who asks"). A setting that must be given and is not stops compose here.
+#
+# It is a file of its own, and not empty values in docker-compose.yml, because the server reads a variable that is
+# there and empty as a setting: an issuer named "", a role named "".
+
+services:
+  store:
+    environment:
+      PROVSTORE_BEARER_ISSUER: ${PROVSTORE_BEARER_ISSUER:?the issuer of the tokens (iss) must be named, see env.example}
+      PROVSTORE_BEARER_CLIENTS: ${PROVSTORE_BEARER_CLIENTS:?the clients let in must be named, see env.example}
+      PROVSTORE_BEARER_ROLE: ${PROVSTORE_BEARER_ROLE:?the role that a token must have must be named, see env.example}
+      # a list: empty asks nothing of the audience
+      PROVSTORE_BEARER_AUDIENCE: ${PROVSTORE_BEARER_AUDIENCE:-}
+      # without a value here: passed on when .env (or the environment) has them, absent from the container otherwise
+      PROVSTORE_BEARER_KEYS:
+      PROVSTORE_BEARER_KEYS_REFRESH:
+      PROVSTORE_BEARER_KEYS_MAX_AGE:
+      PROVSTORE_BEARER_LEEWAY:
+      PROVSTORE_BEARER_ROLES_CLAIM:
+      PROVSTORE_BEARER_PRINCIPAL_CLAIM:

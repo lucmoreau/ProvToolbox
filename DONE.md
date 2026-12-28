@@ -34,6 +34,7 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T91 | An archetype for a Rust store in containers (`prov-store-rust-archetype`), and the service that explains its records (`explanation-service`), for any catalogue. | 2026-12-28 | [T91 section](#-t91-the-archetype-of-the-rust-store-and-the-explanation-service-2026-12-28) |
 | T90 | The Rust store draws a document in the layouts `qualified` and `qualified-inv` of Java's `prov-dot` too: the same text, byte for byte. | 2026-12-28 | [T90 section](#-t90-the-qualified-layouts-in-rust-2026-12-28) |
 | T71 | JSweet decommissioned: `form2.html` is now `forms.html`, the only page; the JavaScript runtime has `JsonText` and `Pseudonyms`; the two candy modules, j4ts and the nested JSweet builds are gone. | 2026-12-28 | [T71 section](#-t71-jsweet-decommissioned-2026-12-28) |
 | T89 | The thread of the templates service's activity logger went on after the web application had stopped, and warned every 10 s (`NoClassDefFoundError: org/postgresql/jdbc/PgPreparedStatement`). Fixed: it writes its last counts and stops with the application. | 2026-12-28 | [T89 section](#-t89-the-activity-logger-outlives-its-service-2026-12-28) |
@@ -1584,7 +1585,17 @@ with the browser showing a single "Loading…" spinner for the full span.
 Now decomposed into observable stages and exposed via an SSE endpoint,
 so the browser shows per-stage progress as work happens.
 
-#### ✅ T90: The qualified layouts in Rust (2026-12-28)
+#### ✅ T91: The archetype of the Rust store, and the explanation service (2026-12-28)
+
+Design: [RUST-STORE-ARCHETYPE-DESIGN.md](docs/design/RUST-STORE-ARCHETYPE-DESIGN.md). `modules-explanations/explanation-service` explains the
+records that a Rust store sends it; the catalogue and its plans are given to it when it starts. `modules-tools/prov-store-rust-archetype`
+generates the project of a store: its image, its catalogue, its database, the explanation service, the page `forms.html`, the sign-in.
+
+**Checked**, with *plead*: 33 tests of the service, with a lexicon; a project generated from the archetype, its catalogue, its page and its compose file
+(`config.check`); and, without Docker, the Rust server and the explanation service on a PostgreSQL of its own, asked by the project's `test.store`: all passed.
+**Not checked**: the two images, and the stack in Docker.
+
+### ✅ T90: The qualified layouts in Rust (2026-12-28)
 
 `prov-model`'s module `dot` had the plain layout alone. It has the three of `ProvToDot` and `ProvToDotForInvalidation` now: `write_as(document, layout, longest)`,
 where `longest` cuts the values in the boxes, or not. The server answers them at `.qualified.svg` and `.qualified-inv.svg`, which the Java service does not serve.

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<archetype-descriptor xsi:schemaLocation="http://maven.apache.org/plugins/maven-archetype-plugin/archetype-descriptor/1.2.0 https://maven.apache.org/xsd/archetype-descriptor-1.2.0.xsd" name="prov-store-rust"
+                      xmlns="http://maven.apache.org/plugins/maven-archetype-plugin/archetype-descriptor/1.2.0"
+                      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <requiredProperties>
+        <!-- the template library: its jar holds the catalogue's SQL and, beside it, the catalogue's descriptor -->
+        <requiredProperty key="templateLibraryGroupId"/>
+        <requiredProperty key="templateLibraryArtifactId"/>
+        <requiredProperty key="templateLibraryVersion"/>
+        <!-- the catalogue of the library: prov-template-library<templateSubLibrary>.sql and .catalogue.json -->
+        <requiredProperty key="templateSubLibrary"/>
+        <!-- the package of the catalogue's generated Java (its CatalogueDispatcher), as in prov-template-archetype -->
+        <requiredProperty key="cataloguePackage"/>
+        <!-- further SQL of the jar, run after the catalogue's (a path in the jar; "none" for none) -->
+        <requiredProperty key="templateLibraryExtraSql">
+            <defaultValue>none</defaultValue>
+        </requiredProperty>
+        <!-- the database's name, and the context under which the Java service of the same catalogue answers -->
+        <requiredProperty key="databaseName">
+            <defaultValue>provstore</defaultValue>
+        </requiredProperty>
+        <requiredProperty key="serviceContext">
+            <defaultValue>/provstore</defaultValue>
+        </requiredProperty>
+        <!-- the port of the host's loopback address at which the store answers -->
+        <requiredProperty key="servicePort">
+            <defaultValue>7071</defaultValue>
+        </requiredProperty>
+        <!-- the ProvToolbox whose server is run: a version, or a commit, written in the image's tag -->
+        <requiredProperty key="provtoolboxVersion"/>
+        <!-- the page forms.html: its title, and the name of its list of templates -->
+        <requiredProperty key="pagesTitle">
+            <defaultValue>Provenance store</defaultValue>
+        </requiredProperty>
+        <requiredProperty key="pagesButton">
+            <defaultValue>Templates</defaultValue>
+        </requiredProperty>
+        <!-- the explanations: the libraries of plans, files of the jars given to the explanation service, separated by ',' ("none": the
+             store explains nothing); and the plans that explain every record ("template": the plan that has the template's name) -->
+        <requiredProperty key="explanationLibraries">
+            <defaultValue>none</defaultValue>
+        </requiredProperty>
+        <requiredProperty key="explanationPlans">
+            <defaultValue>template</defaultValue>
+        </requiredProperty>
+    </requiredProperties>
+
+    <fileSets>
+        <!-- the values of the generation, for the Makefile and the scripts: the one filtered file beside the pom -->
+        <fileSet filtered="true" encoding="UTF-8">
+            <directory></directory>
+            <includes>
+                <include>store.mk</include>
+            </includes>
+        </fileSet>
+        <!-- copied as they are: make, shell, compose and markdown, which Velocity would alter -->
+        <fileSet encoding="UTF-8">
+            <directory></directory>
+            <includes>
+                <include>Makefile</include>
+                <include>README.md</include>
+                <include>gitignore</include>
+            </includes>
+        </fileSet>
+        <fileSet encoding="UTF-8">
+            <directory>docker.conf</directory>
+            <includes>
+                <include>**/*</include>
+            </includes>
+        </fileSet>
+        <fileSet encoding="UTF-8">
+            <directory>src/main/py</directory>
+            <includes>
+                <include>**/*.py</include>
+            </includes>
+        </fileSet>
+        <fileSet encoding="UTF-8">
+            <directory>src/test/sh</directory>
+            <includes>
+                <include>**/*.sh</include>
+            </includes>
+        </fileSet>
+    </fileSets>
+</archetype-descriptor>

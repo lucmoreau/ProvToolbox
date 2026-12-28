@@ -1,0 +1,18 @@
+# Laid over docker-compose.secured.yml by the Makefile when .env names STORE_ISSUER_CA: the issuer's certificate is of a
+# private authority (an organisation's own), whose certificate is in that file, in PEM. The server trusts it, beside the
+# public ones, when it fetches the issuer's keys, and for nothing else.
+#
+# A file of its own, because a mount cannot be left out by an empty value. The file must exist: Docker would otherwise
+# make an empty folder of that name, so that is refused here.
+
+services:
+  store:
+    environment:
+      PROVSTORE_BEARER_CA: /issuer-ca.pem
+    volumes:
+      - type: bind
+        source: ${STORE_ISSUER_CA:?the file of the authority that signed the certificate of the issuer, see env.example}
+        target: /issuer-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false

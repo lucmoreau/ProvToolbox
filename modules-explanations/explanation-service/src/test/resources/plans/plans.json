@@ -1,0 +1,8 @@
+{
+  "name": "plead-tests",
+  "templates": [
+    "plead-filtering.json"
+  ],
+  "dictionaries": [],
+  "profiles": []
+}

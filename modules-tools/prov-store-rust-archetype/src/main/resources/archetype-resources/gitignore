@@ -1,0 +1,7 @@
+target/
+docker.conf/.env
+docker.conf/catalogue/
+docker.conf/readings/
+docker.conf/explainer/
+docker.conf/deploy/
+docker.conf/pages/site/

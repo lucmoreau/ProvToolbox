@@ -19,6 +19,7 @@
         <module>prov-service-xplain</module>
         <module>prov-summary-explanations</module>
         <module>service-xplain</module>
+        <module>explanation-service</module>
     </modules>
 
 

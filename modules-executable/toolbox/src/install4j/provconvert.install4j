@@ -245,7 +245,7 @@
                   <property name="imageEdgeBorderWidth" type="int" value="2" />
                   <property name="imageFile">
                     <object class="com.install4j.api.beans.ExternalFile">
-                      <string>installer_header.png</string>
+                      <string>icon:${installer:sys.installerApplicationMode}_header.png</string>
                     </object>
                   </property>
                   <property name="imageInsets">
@@ -338,11 +338,6 @@
           </style>
         </beans>
       </group>
-      <style id="3879" beanClass="com.install4j.sample.SunnySkyBackgroundStyle">
-        <serializedBean>
-          <property name="nestedStyleId" type="string">3853</property>
-        </serializedBean>
-      </style>
     </styles>
     <widgetStyles defaultWidgetStyleId="82">
       <widgetStyle name="Standard" id="82" beanClass="com.install4j.runtime.beans.widgets.WidgetStyleCollection" />

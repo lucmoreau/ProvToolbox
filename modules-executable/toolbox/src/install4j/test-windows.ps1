@@ -18,6 +18,21 @@ function RunAndWait([string]$exe, [string[]]$arguments) {
     $p.ExitCode
 }
 
+# Where the installer really put things, and its own log.
+function ShowDiagnostics {
+    Write-Host "LOCALAPPDATA=$env:LOCALAPPDATA USERPROFILE=$env:USERPROFILE TEMP=$env:TEMP"
+    $roots = $env:LOCALAPPDATA, $env:APPDATA, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:USERPROFILE
+    $found = @($roots | ForEach-Object {
+        Get-ChildItem -Path $_ -Recurse -Depth 4 -Force -Filter 'provconvert*' -ErrorAction SilentlyContinue
+    } | Select-Object -ExpandProperty FullName -Unique)
+    Write-Host "provconvert files found: $($found.Count)"
+    $found | Out-Host
+    $logs = @($found | ForEach-Object { Join-Path $_ '.install4j\installation.log' } | Where-Object { Test-Path $_ })
+    $logs += @(Get-ChildItem $env:TEMP -Force -Filter 'i4j_log*' -ErrorAction SilentlyContinue |
+        Select-Object -ExpandProperty FullName)
+    foreach ($log in $logs) { Write-Host "--- $log"; Get-Content $log -Tail 150 | Out-Host }
+}
+
 $Installer = (Resolve-Path $Installer).Path
 $dir = Join-Path $env:LOCALAPPDATA 'Programs\provconvert'
 $bin = Join-Path $dir 'bin'
@@ -28,7 +43,8 @@ $before = @(UserPathEntries)
 Get-ChildItem env: | Where-Object { $_.Name -match '^(JAVA_HOME|JDK_HOME|JAVACMD)' } |
     ForEach-Object { Remove-Item "env:$($_.Name)" }
 
-Check ((RunAndWait $Installer @('-q')) -eq 0) 'silent install'
+Check ((RunAndWait $Installer @('-q', '-Dinstall4j.keepLog=true')) -eq 0) 'silent install'
+if (-not (Test-Path "$bin\provconvert.exe")) { ShowDiagnostics }
 Check (Test-Path "$bin\provconvert.exe") 'provconvert.exe installed'
 Check (Test-Path "$bin\prov-template-process.exe") 'prov-template-process.exe installed'
 Check (Test-Path "$dir\jre\bin\java.exe") 'Java bundled'

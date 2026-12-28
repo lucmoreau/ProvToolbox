@@ -21,8 +21,8 @@
         <!-- the root pom's level: compiles on Java 17-19, no Java 21 API -->
         <maven.compiler.release>15</maven.compiler.release>
         <jetty.version>11.0.26</jetty.version>
-        <postgresql.version>42.7.4</postgresql.version>
-        <jackson.version>2.17.2</jackson.version>
+        <postgresql.version>42.7.15</postgresql.version>
+        <jackson.version>2.23.1</jackson.version>
         <junit.version>4.13.2</junit.version>
         <provtoolbox.version>2.3.0-SNAPSHOT</provtoolbox.version>
     </properties>

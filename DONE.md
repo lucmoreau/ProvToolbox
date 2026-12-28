@@ -8,6 +8,7 @@
 
 ## Update history
 
+- **2026-12-28** — T89 (the activity logger outlives its service) found, done and recorded here.
 - **2026-12-28** — T88 (a catalogue compiled from a folder without `target`) found, done and recorded here.
 - **2026-12-27** — T87 (`CsvText` breaks the JSweet bundle of a client with a pseudonym) found, done and recorded here.
 - **2026-12-27** — T86 (the order of a composite's elements in the Java service) found, done and recorded here.
@@ -32,6 +33,7 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T89 | The thread of the templates service's activity logger went on after the web application had stopped, and warned every 10 s (`NoClassDefFoundError: org/postgresql/jdbc/PgPreparedStatement`). Fixed: it writes its last counts and stops with the application. | 2026-12-28 | [T89 section](#-t89-the-activity-logger-outlives-its-service-2026-12-28) |
 | T88 | Since T53 the type checker reported every number of a catalogue, and the compiler, started from a folder without `target`, failed on writing its listing there. Fixed: the numbers have their types, and a listing that cannot be written stops nothing. | 2026-12-28 | [T88 section](#-t88-a-catalogue-compiled-from-a-folder-without-target-2026-12-28) |
 | T87 | A client with a pseudonym, bundled by JSweet as a CommonJS module, did not transpile since T60: the class `CsvText`, in `org.openprovenance.prov.client`, hid the candy's `Pseudonyms`. Fixed: it is in the package of the builders. | 2026-12-27 | [T87 section](#-t87-csvtext-breaks-the-jsweet-bundle-of-a-client-with-a-pseudonym-2026-12-27) |
 | T86 | The Java service read the elements of a composite in no given order, and their order is in the hash. Fixed: in the order they were sent, as in the Rust store. | 2026-12-27 | [T86 section](#-t86-the-order-of-a-composites-elements-2026-12-27) |
@@ -65,6 +67,20 @@
 | T20 | Streaming progress for `/templates/viz` (SSE endpoint, per-stage panel in the navigator) | 2026-05-19 | [T20 section](#-t20-streaming-progress-for-templatesviz-2026-05-19) |
 | T1 | template-compiler: CompilerCommon uses the new code generation pattern for the Common Bean | by 2026-05-24 | [T1 section](#-t1-template-compiler-the-common-bean-code-generation-by-2026-05-24) |
 | T14 | Template expansion keeps an association without agent but with a plan | by 2026-05-24 | [T14 section](#-t14-an-association-without-agent-but-with-a-plan-by-2026-05-24) |
+
+---
+
+## ✅ T89: the activity logger outlives its service (2026-12-28)
+
+**Category**: Templates service.  **Found 2026-12-28**, in the build of 2.6.1: "Activity log: flush failed: java.lang.NoClassDefFoundError: org/postgresql/jdbc/PgPreparedStatement", every 10 seconds until Maven ended.
+
+The build starts service-templates in Jetty, in Maven's own process, and stops it after the integration tests. `ServiceShutdownListener` closes the storage and the scheduler of a service that stops, but the `ActivityLogger` was not
+registered with it: its thread went on without the application's classes, and its connection to the database stayed open. (The application is made twice at the start, so there were two of each.) A service that is redeployed in a
+running server had the same, and one that stopped lost the counts of the last 10 seconds at most. It is so since the logger was made, 2.6.0 and 2.6.1 included.
+
+**Fixed**: `ActivityLogger.fromEnvironment`, which starts the thread, registers the logger with `ServiceShutdownListener`.
+
+*Tested*: `ActivityLoggerTest.theLoggerOfAServiceStopsWithTheApplication` (the last counts are written, the sink is closed, the thread has ended). In a full build without the integration tests, the warning appears 0 times; it did 68 times in that of T88.
 
 ---
 

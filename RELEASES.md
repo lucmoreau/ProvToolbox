@@ -1,7 +1,8 @@
 See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 
 `2.7.0-SNAPSHOT`
-*
+* service-templates-core: the activity logger writes its last counts and stops with the web application; its thread and its database connection were left behind, with a warning every 10 seconds (T89)
+* service-throughput (benchmark): Jackson 2.23.1 and PostgreSQL's JDBC driver 42.7.15, for the vulnerabilities of the former versions
 
 `2.6.1`
 * NOTE: 2.6.1 is likely to yr the last release containing the tutorial, as a new tutorial is being developed

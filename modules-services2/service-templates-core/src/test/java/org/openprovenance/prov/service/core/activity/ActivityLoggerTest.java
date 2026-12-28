@@ -1,6 +1,7 @@
 package org.openprovenance.prov.service.core.activity;
 
 import org.junit.Test;
+import org.openprovenance.prov.service.core.ServiceShutdownListener;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -230,6 +231,35 @@ public class ActivityLoggerTest {
         System.setProperty(ActivityLogger.TPL_ACTIVITY_FLUSH_SECONDS, "0");
         try {
             assertSame(ActivityLogger.NOOP, ActivityLogger.fromEnvironment(new RecordingSink()));
+        } finally {
+            System.clearProperty(ActivityLogger.TPL_ACTIVITY_FLUSH_SECONDS);
+        }
+    }
+
+    /** T89: the counts not yet flushed are written, the sink is closed and the thread ends when the web application stops. */
+    @Test
+    public void theLoggerOfAServiceStopsWithTheApplication() throws Exception {
+        final Thread[] flusher = new Thread[1];
+        final boolean[] closed = new boolean[1];
+        RecordingSink sink = new RecordingSink() {
+            @Override public void write(List<ActivityLogger.Row> rows) throws Exception {
+                super.write(rows);
+                if (flusher[0] == null) flusher[0] = Thread.currentThread();
+            }
+            @Override public void close() { closed[0] = true; }
+        };
+        System.setProperty(ActivityLogger.TPL_ACTIVITY_FLUSH_SECONDS, "1");
+        try {
+            ActivityLogger l = ActivityLogger.fromEnvironment(sink);
+            l.count("ps.statements");
+            for (int i = 0; i < 100 && flusher[0] == null; i++) Thread.sleep(50);
+            assertEquals("activity-logger", flusher[0].getName());
+            l.count("ps.statements", 2);
+            new ServiceShutdownListener().contextDestroyed(null);
+            flusher[0].join(5_000);
+            assertFalse("the flushing thread has ended", flusher[0].isAlive());
+            assertTrue("the sink is closed", closed[0]);
+            assertEquals("nothing is lost", 3, sink.totals().get("ps.statements").values().stream().mapToLong(Long::longValue).sum());
         } finally {
             System.clearProperty(ActivityLogger.TPL_ACTIVITY_FLUSH_SECONDS);
         }

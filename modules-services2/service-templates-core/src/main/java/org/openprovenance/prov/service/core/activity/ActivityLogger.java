@@ -2,6 +2,7 @@ package org.openprovenance.prov.service.core.activity;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.openprovenance.prov.service.core.ServiceShutdownListener;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -124,7 +125,8 @@ public class ActivityLogger implements AutoCloseable {
     /**
      * Builds a logger with the configuration found in the environment
      * ({@link #TPL_ACTIVITY_FLUSH_SECONDS}, {@link #TPL_ACTIVITY_BUCKET_SECONDS},
-     * {@link #TPL_ACTIVITY_RETENTION_DAYS}) and starts its flushing thread.
+     * {@link #TPL_ACTIVITY_RETENTION_DAYS}) and starts its flushing thread, which writes
+     * the last counts and stops with the web application (T89).
      * Returns {@link #NOOP} when the sink is null or flushing is disabled.
      */
     public static ActivityLogger fromEnvironment(ActivitySink sink) {
@@ -137,6 +139,8 @@ public class ActivityLogger implements AutoCloseable {
         }
         ActivityLogger l = new ActivityLogger(sink, bucket, flush, retention, Clock.systemUTC());
         l.start();
+        // T89: or the thread outlives the application, whose classes it no longer finds
+        ServiceShutdownListener.registerForShutdown(l);
         return l;
     }
 

@@ -45,7 +45,8 @@ abstract public class FileBuilder {
     }
     public static Map<String, Object> reader(InputStream r, DocumentProcessor dp, RecordProcessor rp, TypesRecordProcessor tp) throws IOException {
 
-        CSVParser parser = CSVParser.parse(r, StandardCharsets.UTF_8, CSVFormat.DEFAULT);
+        CSVParser parser = composites.isEmpty() ? CSVParser.parse(r, StandardCharsets.UTF_8, CSVFormat.DEFAULT)
+                : CSVParser.parse(separateElements(new String(r.readAllBytes(), StandardCharsets.UTF_8)), CSVFormat.DEFAULT);
         List<CSVRecord> records=parser.getRecords();
 
         Map<String, String> sqlInsert=new HashMap<>();
@@ -89,7 +90,9 @@ abstract public class FileBuilder {
 
     public static void processRecord(String methodName, Object[] args, DocumentProcessor dp, RecordProcessor rp, TypesRecordProcessor tp, Map<String, String> sqlInsert, Map<QualifiedName, Set<String>> knownTypeMap, Map<QualifiedName, Set<String>> unknownTypeMap, Map<QualifiedName, Map<String, Collection<String>>> idata) {
         FileBuilder builder=(methodName==null)? null: registry.get(methodName);
-        if (builder==null) {
+        if (builder==null && composites.containsKey(methodName)) {
+            logger.debug("header of a composite record " + methodName); // its elements have their own records
+        } else if (builder==null) {
             // T32: skip the records we don't understand; looked up before any proxy is made of the client builder,
             // which there isn't for an unknown record
             logger.warn("unknown record " + methodName + ": skipped (known: " + new TreeSet<>(registry.keySet()) + ")");
@@ -162,6 +165,30 @@ abstract public class FileBuilder {
 
 
 
+    /** The composite templates, by the keys that their header records may carry, and the template of their elements (T26). */
+    private static final Map<String,String> composites= new HashMap<>();
+
+    /**
+     * Declares a composite template. Its log is a header record, which says nothing in PROV, and a record for each of its
+     * elements, of the template that it consists of: the provenance of a composite is that of its elements.
+     */
+    public static boolean registerComposite(String fullyQualifiedName, String name, String consistsOf) {
+        composites.put(fullyQualifiedName, consistsOf);
+        composites.putIfAbsent(name, consistsOf);
+        return true;
+    }
+
+    /** The clients generated before 2.6.1 wrote a backslash and an n, and no line break, before each element of a composite. */
+    static String separateElements(String log) {
+        for (String element: new HashSet<>(composites.values())) {
+            FileBuilder builder=registry.get(element);
+            for (String key: (builder==null)? List.of(element): builder.keys()) {
+                log=log.replace("\\n"+key+",", "\n"+key+",");
+            }
+        }
+        return log;
+    }
+
     /**
      * Registers a builder under the keys a record may carry in its first column (T32): the template's fully qualified
      * name, which the generated client writes, and its short name, which logs written before the client wrote the fully
@@ -205,7 +232,7 @@ abstract public class FileBuilder {
         boolean ok=true;
         for (String builder: builders) {
             if (builder==null) {
-                // T26: the generated Init leaves a composite's slot empty, there being no log2prov builder for a composite yet
+                // the Init generated before 2.6.1 has an empty slot for each composite, which has no builder (T26)
                 logger.warn("no log2prov builder in a slot of the catalogue's builders (a composite template?): skipped");
                 continue;
             }

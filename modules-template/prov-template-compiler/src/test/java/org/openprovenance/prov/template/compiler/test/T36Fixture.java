@@ -62,6 +62,9 @@ public abstract class T36Fixture extends TestCase {
     /** T33: keeps the {@code @escape} of the fixture's {@code order_note}, so that the generated loggers call {@code escapeCsv}. */
     boolean keepEscape = false;
 
+    /** T87: a pseudonym in the fixture, which the generated builders check with {@code org.openprovenance.prov.utils.Pseudonyms}. */
+    boolean pseudonym = false;
+
     ObjectNode bindings() throws Exception {
         ObjectNode b = (ObjectNode) om.readTree(new File(RES + "approval-base.json"));
         ObjectNode vars = (ObjectNode) b.get("var");
@@ -71,6 +74,7 @@ public abstract class T36Fixture extends TestCase {
         vars.set("payload", om.readTree("[[{\"@type\":\"json\",\"@documentation\":\"Any JSON\",\"@inJson\":\"customer_hash\"}]]"));
         // no @escape in the fixture: a client project then depends on prov-model only because of a subtype (keepEscape: T33 wants the field)
         if (!keepEscape) ((ObjectNode) vars.get("order_note").get(0).get(0)).remove("@escape");
+        if (pseudonym) ((ObjectNode) vars.get("approver_ref").get(0).get(0)).put("@pseudonym", "pt:ext-ref");
         // an integer input to fix a constant of another type
         vars.set("level", om.readTree("[[{\"@type\":\"xsd:int\",\"@documentation\":\"Level\",\"@input\":\"optional\"}]]"));
         return b;

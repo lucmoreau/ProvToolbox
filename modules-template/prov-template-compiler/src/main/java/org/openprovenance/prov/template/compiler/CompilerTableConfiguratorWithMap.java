@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generateJava;
-import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generatePython;
+import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.emptyGenerator;
 import static org.openprovenance.prov.template.compiler.past.Assignment.ASSIGNMENT;
 import static org.openprovenance.prov.template.compiler.past.BinaryOp.BINARY_OP;
 import static org.openprovenance.prov.template.compiler.past.Constructor.CONSTRUCTOR;
@@ -117,10 +117,10 @@ public class    CompilerTableConfiguratorWithMap {
 
 
         String myPackage = locations.getConfiguratorBackendPackage(configs.name);
-        Supplier<Boolean> pythonGenerator = () -> generatePython(pastClass, myPackage, locations, stackTraceElement);
+        // T63: no Python: it uses classes of the server, which exist in Java only
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, myPackage, configs,
                 locations.convertToBackendDirectory(myPackage), stackTraceElement, compilerUtil);
 
-        return new SpecificationFile(javaGenerator, pythonGenerator);
+        return new SpecificationFile(javaGenerator, emptyGenerator);
     }
 }

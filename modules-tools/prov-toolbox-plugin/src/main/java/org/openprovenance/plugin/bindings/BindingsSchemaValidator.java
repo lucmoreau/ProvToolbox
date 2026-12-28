@@ -7,9 +7,12 @@ import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.project.MavenProject;
+import org.openprovenance.prov.template.core.Bindings;
 import org.openprovenance.prov.template.core.Instantiater;
 
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,7 +55,7 @@ public class BindingsSchemaValidator extends AbstractMojo {
             for (String arg : args) {
 
                 // call command line executable ajv with argument f.getAbsolutePath()
-                ProcessBuilder pb = new ProcessBuilder("ajv", "validate", "-s", tempFilePath.toString(), "-d", arg);
+                ProcessBuilder pb = new ProcessBuilder("ajv", "validate", "-s", tempFilePath.toString(), "-d", asJson(arg).toString());
                 pb.inheritIO();
                 Process p = pb.start();
                 int exitCode = p.waitFor();
@@ -69,5 +72,16 @@ public class BindingsSchemaValidator extends AbstractMojo {
         } catch (Exception e) {
             throw new MojoExecutionException("Failed to execute class ", e);
         }
+    }
+
+    /** The file to validate: ajv reads JSON only, so bindings in yaml are converted to a temporary file (T21). */
+    static Path asJson(String file) throws IOException {
+        if (!Bindings.YAML.equals(Bindings.formatOf(file))) return Path.of(file);
+        Path json = Files.createTempFile(Path.of(file).getFileName().toString() + "-", ".json");
+        json.toFile().deleteOnExit();
+        try (InputStream is = Files.newInputStream(Path.of(file))) {
+            Files.writeString(json, Bindings.yamlToJson(is));
+        }
+        return json;
     }
 }

@@ -1,0 +1,10 @@
+# only what the build copies
+*
+!modules-rust/Cargo.toml
+!modules-rust/Cargo.lock
+!modules-rust/prov-model
+!modules-rust/provstore-api
+!modules-rust/provstore
+!modules-rust/provstore-server
+!modules-services2/service-templates-core/src/main/sql
+**/target

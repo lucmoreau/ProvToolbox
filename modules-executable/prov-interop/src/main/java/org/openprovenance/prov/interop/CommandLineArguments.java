@@ -156,7 +156,7 @@ public class CommandLineArguments implements ErrorCodes {
         Option bindformat = Option.builder(BINDFORMAT)
                 .argName("string")
                 .hasArg()
-                .desc("specify the format of the bindings")
+                .desc("specify the format of the bindings: json or yaml (by default, yaml for a file .yaml or .yml, and json for any other)")
                 .longOpt(BINDFORMAT)
                 .build();
 

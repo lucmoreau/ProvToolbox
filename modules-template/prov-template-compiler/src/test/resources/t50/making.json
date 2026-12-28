@@ -1,0 +1,67 @@
+{
+  "var": {
+    "plot": [
+      {
+        "@id": "ex:*",
+        "@type": "xsd:string",
+        "@documentation": "The plot made",
+        "@input": "compulsory"
+      }
+    ],
+    "curve": [
+      {
+        "@id": "ex:*",
+        "@type": "xsd:string",
+        "@documentation": "The curve read",
+        "@input": "compulsory"
+      }
+    ],
+    "config": [
+      {
+        "@id": "ex:*",
+        "@type": "xsd:string",
+        "@documentation": "The configuration read",
+        "@input": "compulsory"
+      }
+    ],
+    "making": [
+      {
+        "@id": "ex:run/*",
+        "@type": "xsd:string",
+        "@documentation": "The run",
+        "@input": "compulsory"
+      }
+    ],
+    "made": [
+      {
+        "@id": "ex:gen/*",
+        "@type": "xsd:int",
+        "@documentation": "The generation of the plot",
+        "@output": "true",
+        "@sql.table": "generation"
+      }
+    ],
+    "used_curve": [
+      {
+        "@id": "ex:use/*",
+        "@type": "xsd:int",
+        "@documentation": "The usage of the curve",
+        "@output": "true",
+        "@sql.table": "usage"
+      }
+    ],
+    "used_config": [
+      {
+        "@id": "ex:use/*",
+        "@type": "xsd:int",
+        "@documentation": "The usage of the configuration",
+        "@output": "true",
+        "@sql.table": "usage"
+      }
+    ]
+  },
+  "context": {
+    "ex": "http://example.org/"
+  },
+  "template": "https://example.org/templates/t50/making.provn"
+}

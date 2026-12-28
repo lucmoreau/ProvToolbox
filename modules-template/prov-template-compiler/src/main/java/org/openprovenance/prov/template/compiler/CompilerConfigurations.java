@@ -22,6 +22,8 @@ import static org.openprovenance.prov.template.compiler.common.Constants.*;
 import static org.openprovenance.prov.template.compiler.common.Constants.BUILDER_INTERFACE;
 import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generateJava;
 import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generatePython;
+import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generateJavaScript;
+import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.emptyGenerator;
 import static org.openprovenance.prov.template.compiler.past.Assignment.ASSIGNMENT;
 import static org.openprovenance.prov.template.compiler.past.CastExpression.CAST;
 import static org.openprovenance.prov.template.compiler.past.Constructor.CONSTRUCTOR;
@@ -133,8 +135,10 @@ public class CompilerConfigurations {
 
         String thePackage=locations.getFilePackage(configs.name, theConfiguratorName);
         Supplier<Boolean> pythonGenerator=() -> generatePython(pastClass, thePackage, locations, stackTraceElement);
+        // T53: the Logger's tables (simpleBeanConverters, ...) are made by configurators, in JavaScript too
+        Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, thePackage, locations, stackTraceElement);
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, thePackage, configs, directory, stackTraceElement, compilerUtil);
-        return new SpecificationFile(javaGenerator,pythonGenerator);
+        return new SpecificationFile(javaGenerator, pythonGenerator, jsGenerator, emptyGenerator);
     }
 
     public SpecificationFile generateRelation0Configurator(TemplatesProjectConfiguration configs, String theConfiguratorName, Locations locations, String directory, String fileName) {

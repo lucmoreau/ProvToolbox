@@ -149,4 +149,32 @@ public class BackwardDispatchRowsTest {
         assertFalse(subjects.containsKey("ex.Annotating"));
         assertTrue(TemplateQuery.subjectsOf(null, Map.of()).isEmpty());
     }
+
+    /** T52: a catalogue whose templates have no connection between them, one template for instance. */
+    @Test
+    public void noRowsNoInsert() {
+        String none = TemplateQuery.clearAndPopulateBackwardDispatch(List.of());
+        assertFalse(none, none.contains("INSERT"));
+        assertTrue(none, none.contains("CREATE TABLE IF NOT EXISTS backward_dispatch") && none.contains("TRUNCATE backward_dispatch;"));
+        assertTrue(none, none.contains("CREATE INDEX IF NOT EXISTS backward_dispatch_tgt_idx"));
+
+        String two = TemplateQuery.clearAndPopulateBackwardDispatch(List.of(new String[]{"a", "b", "c", "d"}, new String[]{"e", "f", "g", "h"}));
+        assertTrue(two, two.contains("VALUES\n    ('a', 'b', 'c', 'd'),\n    ('e', 'f', 'g', 'h')\n;"));
+    }
+
+    /** T52: nor any relation inside a template. */
+    @Test
+    public void noPredecessorNoInsert() {
+        Map<String, Map<String, List<String>>> none = new HashMap<>();
+        none.put("org.Making", null);
+        none.put("org.Running", Map.of("plan0", List.of()));
+        Map<String, String> shortNames = Map.of("org.Making", "making", "org.Running", "running");
+        String sql = TemplateQuery.typedPredecessorTable(new StringBuilder(), none, shortNames, Map.of()).toString();
+        assertFalse(sql, sql.contains("insert"));
+        assertTrue(sql, sql.contains("truncate predecessor_table;"));
+
+        String one = TemplateQuery.typedPredecessorTable(new StringBuilder(), Map.of("org.Making", Map.of("thing0", List.of("thing1", "3"))),
+                shortNames, Map.of(3, "PROV_DERIVATION")).toString();
+        assertTrue(one, one.contains("values\n('making', 'thing1', 'thing0', 3, 'PROV_DERIVATION')\n;"));
+    }
 }

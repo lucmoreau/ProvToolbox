@@ -254,26 +254,27 @@ public class BatchExecutor {
 
     /**
      * Serialises a document to the given files, each in its format: the text formats in turn, then the renderings
-     * concurrently, since each is a run of the dot program during which the JVM only waits. The renderings of one
-     * document dominate the execution of a template tasks file.
+     * concurrently, since each is a run of the dot program during which the JVM only waits. The renderings with the
+     * same layout (png and svg) come from one run. The renderings of one document dominate the execution of a
+     * template tasks file.
      * @param outputs pairs of a format and the file to write in that format
      */
     public void serializeAll(Document doc, List<Pair<String, File>> outputs) throws IOException {
-        List<Pair<String, File>> renderings = new ArrayList<>();
+        Map<Object, List<Pair<String, File>>> renderings = new LinkedHashMap<>();
         for (Pair<String, File> output : outputs) {
             Path parent = output.getRight().toPath().toAbsolutePath().getParent();
             if (parent != null) Files.createDirectories(parent);
             if (isRendering(output.getLeft())) {
-                renderings.add(output);
+                renderings.computeIfAbsent(layoutKey(output.getLeft()), k -> new ArrayList<>()).add(output);
             } else {
                 serializeToFile(output.getRight(), output.getLeft(), doc);
             }
         }
         if (PARALLEL && renderings.size() > 1) {
             try {
-                renderings.parallelStream().forEach(r -> {
+                renderings.values().parallelStream().forEach(r -> {
                     try {
-                        serializeToFile(r.getRight(), r.getLeft(), doc);
+                        render(doc, r);
                     } catch (IOException e) {
                         throw new UncheckedIOException(e);
                     }
@@ -282,9 +283,30 @@ public class BatchExecutor {
                 throw e.getCause();
             }
         } else {
-            for (Pair<String, File> r : renderings) {
-                serializeToFile(r.getRight(), r.getLeft(), doc);
+            for (List<Pair<String, File>> r : renderings.values()) {
+                render(doc, r);
             }
+        }
+    }
+
+    /** What the renderings that can share a run of dot have in common; the format itself, if it shares with no other. */
+    private Object layoutKey(String format) {
+        ProvSerialiser serialiser = serializerMap.get(format);
+        return serialiser instanceof LayoutSerialiser ? ((LayoutSerialiser) serialiser).layoutKey() : format;
+    }
+
+    /** Writes the renderings of a document that have the same layout. */
+    private void render(Document doc, List<Pair<String, File>> outputs) throws IOException {
+        Map<String, File> files = new LinkedHashMap<>();
+        if (outputs.size() > 1 && serializerMap.get(outputs.get(0).getLeft()) instanceof LayoutSerialiser) {
+            for (Pair<String, File> output : outputs) {
+                files.put(((LayoutSerialiser) serializerMap.get(output.getLeft())).format(), output.getRight());
+            }
+        }
+        if (files.size() == outputs.size()) {
+            ((LayoutSerialiser) serializerMap.get(outputs.get(0).getLeft())).serialiseDocument(doc, files);
+        } else {   // one output, or two in the same format
+            for (Pair<String, File> output : outputs) serializeToFile(output.getRight(), output.getLeft(), doc);
         }
     }
 

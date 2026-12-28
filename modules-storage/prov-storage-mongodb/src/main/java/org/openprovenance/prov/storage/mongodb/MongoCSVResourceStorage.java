@@ -55,8 +55,12 @@ public class MongoCSVResourceStorage implements NonDocumentGenericResourceStorag
         this("localhost",dbname,mapper);
     }
     public MongoCSVResourceStorage(String host, String dbname, ObjectMapper mapper) {
+        this(host, Constants.DEFAULT_PORT, dbname, mapper);
+    }
 
-        this.mongoClient = MongoClients.create(new ConnectionString("mongodb://" + host + ":27017"));
+    public MongoCSVResourceStorage(String host, int port, String dbname, ObjectMapper mapper) {
+
+        this.mongoClient = MongoClients.create(new ConnectionString("mongodb://" + host + ":" + port));
         MongoDatabase db = mongoClient.getDatabase(dbname);
         // Jackson 3 / mongojack 6: mappers are immutable, configure() returns a copy with the MongoJack module
         mapper = org.mongojack.internal.MongoJackModule.configure(mapper);

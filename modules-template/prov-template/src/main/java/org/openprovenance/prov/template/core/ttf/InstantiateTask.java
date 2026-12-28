@@ -132,7 +132,7 @@ public class InstantiateTask implements ConfigTask {
         // extract extension from filename
         String informat = executor.getFormat(templateFile);
         Document templateDocument = retrieveTemplate(executor, template, templateFile, informat);
-        Document doc= instantiater.instantiate(templateDocument, executor.om.readValue(is, Bindings.class), bindingsFilename, foundTemplate);
+        Document doc= instantiater.instantiate(templateDocument, Bindings.read(is, Bindings.formatOf(bindings)), bindingsFilename, foundTemplate);
         executor.cacheTemplate(outputId, doc);
 
 

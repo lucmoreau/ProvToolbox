@@ -85,6 +85,15 @@ public class Querier  {
         }
     }
 
+    /**
+     * The failure of a statement. Its text goes to the log only: an unhandled exception's message is the body of the
+     * answer ({@link ExceptionHandlerServlet}), and the text has the names of tables and the values of a request (T82).
+     */
+    private static org.openprovenance.prov.model.exception.UncheckedException failed(String statement, SQLException e) {
+        logger.error("a statement failed: " + statement, e);
+        return new org.openprovenance.prov.model.exception.UncheckedException("Issue in enactment", e);
+    }
+
     /** Whether this thread is inside a submission's transaction. */
     public boolean inTransactionNow() {
         return bound.get() != null;
@@ -138,8 +147,7 @@ public class Querier  {
                 return data;
             });
         } catch (SQLException e) {
-            e.printStackTrace();
-            throw new org.openprovenance.prov.model.exception.UncheckedException("Issue in enactment " + statement, e);
+            throw failed(statement, e);
         }
     }
 
@@ -158,8 +166,7 @@ public class Querier  {
             completeData.accept(rs, data);
             rs.close();
         } catch (SQLException e) {
-            e.printStackTrace();
-            throw new org.openprovenance.prov.model.exception.UncheckedException("Issue in enactment " + statement, e);
+            throw failed(statement, e);
         }
         return data;
     }
@@ -177,8 +184,7 @@ public class Querier  {
             rs=storage.executeStatements(currentConnection(),statement);
 
         } catch (SQLException e) {
-            e.printStackTrace();
-            throw new org.openprovenance.prov.model.exception.UncheckedException("Issue in enactment " + statement, e);
+            throw failed(statement, e);
         }
         return rs;
     }

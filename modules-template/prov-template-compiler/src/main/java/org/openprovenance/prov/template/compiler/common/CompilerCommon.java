@@ -94,6 +94,9 @@ public class CompilerCommon {
 
     PastFactory pastFactory=new PastFactory();
 
+    /** RS3: collects the descriptor of the catalogue being compiled; null when no one asked for it. */
+    public org.openprovenance.prov.template.compiler.CatalogueDescriptor catalogueDescriptor;
+
 
     Pair<SpecificationFile, Map<Integer, List<Integer>>> generateCommonLib_aux(TemplatesProjectConfiguration configs, Locations locations, Set<QualifiedName> allVars, String name, String templateName, String templateFullyQualifiedName, String packageName, TemplateBindingsSchema bindingsSchema, IndexedDocument indexed, BeanKind beanKind, String fileName, String consistsOf) {
         StackTraceElement stackTraceElement=compilerUtil.thisMethodAndLine();
@@ -118,7 +121,7 @@ public class CompilerCommon {
         pastClass.METHOD(generatePropertyOrderMethod());
         pastClass.FIELDS(generateFieldPropertyOrder(bindingsSchema));
         if (descriptorUtils.hasPrivacy(bindingsSchema)) pastClass.FIELDS(generateFieldPrivacy(bindingsSchema)); // T31
-        pastClass.METHOD(generateLoggerMethod(templateName, templateFullyQualifiedName, bindingsSchema));
+        pastClass.METHOD(generateLoggerMethod(templateName, templateFullyQualifiedName, bindingsSchema, packageName));
         pastClass.METHOD(generateCommonCSVConverterMethod(locations, name, templateName, compilerUtil.loggerName(templateName), packageName, bindingsSchema, beanKind, BeanDirection.COMMON, consistsOf, locations.getFilePackage(configs.name,LOGGER), LOGGER));
         pastClass.FIELDS(generateField4aArgs2CsvConverter_new(name,templateName,packageName));
         pastClass.METHOD(generateCommonMethodGetNodes2(beanKind));
@@ -139,6 +142,10 @@ public class CompilerCommon {
             pastClass.METHOD(generateGetNodeStatic(bindingsSchema));
 
             successorTable=getTypedSuccessors(allVars, bindingsSchema, indexed);
+            if (catalogueDescriptor != null) {   // RS3: the same tables as the builder's static fields
+                catalogueDescriptor.simple(templateName, templateFullyQualifiedName, catalogueDescriptor.outputsClass(configs, locations, templateName, templateFullyQualifiedName), bindingsSchema,
+                        getRelations(allVars, bindingsSchema, indexed), generateSucccessorMap(allVars, bindingsSchema, indexed), successorTable);
+            }
 
             pastClass.METHOD(generateGetTypedSuccessorsStatic(successorTable));
             pastClass.METHOD(generateFactoryMethodToBeanWithArray(locations,"record2bean", templateName, packageName, bindingsSchema, BeanDirection.COMMON, null, null));
@@ -628,7 +635,7 @@ public class CompilerCommon {
                   for ( int _i_=0; (_i_ < __elements1.size()); _i_=(_i_ + 1) ) {
                     File_transformingBean element=__elements1.get(_i_);
                     String csv=element.process(elementBuilder.args2csv());
-                    sb.append("\\n").append(csv);
+                    sb.append("\n").append(csv);
                   }
                   return sb.toString();
                 };
@@ -657,7 +664,7 @@ public class CompilerCommon {
                                                         List.of(METHOD_CALL(VARIABLE(VAR_ELEMENT_BUILDER), ARGS_CSV_CONVERSION_METHOD, List.of())))),
 
                                         METHOD_CALL(
-                                                METHOD_CALL(VARIABLE(SB_VAR), "append", List.of(CONSTANT("\\n"))),
+                                                METHOD_CALL(VARIABLE(SB_VAR), "append", List.of(CONSTANT("\n"))),
                                                 "append",
                                                 List.of(VARIABLE(VAR_CSV)))
 
@@ -706,7 +713,7 @@ public class CompilerCommon {
                                                         List.of(METHOD_CALL(VARIABLE(VAR_ELEMENT_INTEGRATOR), PROCESSOR_OUTPUT_CONVERTER, List.of(METHOD_CALL(VARIABLE(VAR_ELEMENT_BUILDER), A_RECORD_CSV_CONVERTER)))))),
 
                                         METHOD_CALL(
-                                                METHOD_CALL(VARIABLE(SB_VAR), "append", List.of(CONSTANT("\\n"))),
+                                                METHOD_CALL(VARIABLE(SB_VAR), "append", List.of(CONSTANT("\n"))),
                                                 "append",
                                                 List.of(VARIABLE(VAR_CSV)))
 
@@ -1063,7 +1070,7 @@ public class CompilerCommon {
                     ifexpression
                             .ELSE(IF_(INSTANCE_OF(ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count)), STRING))
                                     .THEN(converter2.apply(List.of(CAST(STRING, ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count))))))
-                                    .ELSE(CAST(declaredJavaType2, ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count)))));
+                                    .ELSE(compilerUtil.fromRecordValue(declaredJavaType, declaredJavaType2, ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count)))));
                 } else {
                     ifexpression
                             .ELSE( METHOD_CALL(jsonSqlConverter, List.of(ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count)))));
@@ -1138,7 +1145,14 @@ public class CompilerCommon {
         return ClassName.get(packge,compilerUtil.integratorNameClass(template, BeanDirection.INPUTS));
     }
 
-    public Method generateLoggerMethod(String template, String templateFullyQualifiedName, TemplateBindingsSchema bindingsSchema) {
+    /** T87: the packages whose builders call CsvText, each of which gets the class. */
+    private final Set<String> csvTextPackages=new TreeSet<>();
+
+    public Set<String> getCsvTextPackages() {
+        return csvTextPackages;
+    }
+
+    public Method generateLoggerMethod(String template, String templateFullyQualifiedName, TemplateBindingsSchema bindingsSchema, String commonPackage) {
         Method method = METHOD(compilerUtil.loggerName(template))
                 .MODIFIERS(Modifier.PUBLIC)
                 .RETURNS(VOID);
@@ -1178,7 +1192,6 @@ public class CompilerCommon {
 
             final String newName = compilerUtil.generateNewNameForVariable(key);
             final ClassName clazz1 = compilerUtil.getPastTypeForDeclaredType(theVar, key);
-            final boolean isQualifiedName = theVar.get(key).get(0) instanceof NameDescriptor; //the_var.get(key).get(0).get("@id") != null;
 
             method.BODY(METHOD_CALL(VARIABLE(var), "append", CONSTANT(separator)));
 
@@ -1189,24 +1202,15 @@ public class CompilerCommon {
             }
 
             if (STRING.packge.equals(clazz1.packge) && STRING.simpleName.equals(clazz1.simpleName)) {
-                boolean doEscape=false;
-                if (!isQualifiedName) {
-                    doEscape = ((AttributeDescriptorList)theVar.get(key).get(0)).getItems().get(0).getEscape() !=null; //.the_var.get(key).get(0).get(0).get("@escape") != null;
-                    if (doEscape) {
-                        foundEscape=true;
-                    }
-                }
+                // T60: every text is escaped, marked @escape or not: two different records never have the same line
+                csvTextPackages.add(commonPackage);
                 method.BODY(IF(BINARY_OP(VARIABLE(newName), EQ, Constant.getNull()))
-                                .ELSE(
-                                        (doEscape)?
-                                                METHOD_CALL(VARIABLE(var), "append",
-                                                        METHOD_CALL(get("StringEscapeUtils", "org.openprovenance.apache.commons.lang"), "escapeCsv", VARIABLE(newName))
-                                                )
-                                                :
-                                                METHOD_CALL(VARIABLE(var), "append", VARIABLE(newName)
-                                                )
-                                ));
-
+                                .ELSE(METHOD_CALL(VARIABLE(var), "append",
+                                        METHOD_CALL(get(CSV_TEXT, commonPackage), "escape", VARIABLE(newName)))));
+                Descriptor marked=theVar.get(key).get(0);
+                if (marked instanceof AttributeDescriptorList && ((AttributeDescriptorList) marked).getItems().get(0).getEscape()!=null) {
+                    foundEscape=true; // its SQL calls StringEscapeUtils, which is in prov-model
+                }
 
             } else {
                 method.BODY(IF(BINARY_OP(VARIABLE(newName), EQ, Constant.getNull()))
@@ -2038,7 +2042,7 @@ public class CompilerCommon {
                                             .THEN(Constant.getNull())
                                             .ELSE(IF_(INSTANCE_OF(ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count)), STRING))
                                                     .THEN(converter.apply(List.of(CAST(STRING, ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count))))))
-                                                    .ELSE(CAST(declaredJavaType2, ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count)))))));
+                                                    .ELSE(compilerUtil.fromRecordValue(declaredJavaType, declaredJavaType2, ARRAY_ACCESSOR(VARIABLE("record"), CONSTANT(count)))))));
 
                 }
             }
@@ -2137,7 +2141,7 @@ public class CompilerCommon {
                                             IFEXPRESSION(
                                                     INSTANCE_OF(ARRAY_ACCESSOR(VARIABLE("record"),CONSTANT(count)),STRING),
                                                     converter.apply(List.of(CAST(STRING,ARRAY_ACCESSOR(VARIABLE("record"),CONSTANT(count))))),
-                                                    CAST(declaredJavaType2,ARRAY_ACCESSOR(VARIABLE("record"),CONSTANT(count)))))));
+                                                    compilerUtil.fromRecordValue(declaredJavaType, declaredJavaType2, ARRAY_ACCESSOR(VARIABLE("record"),CONSTANT(count)))))));
 
                 }
             }

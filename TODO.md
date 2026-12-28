@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T49** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T50) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T88** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T89) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,34 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T84 | The Rust server signs people in with a browser, through an OpenID Connect issuer; on by default. Built; a real Keycloak is still to be tried. | 🟡 IN PROGRESS | Store / Rust, Security | [T84 section](#-t84-browser-sign-in-in-the-rust-server) |
+| T83 | The page `form2.html` offers what the Rust server does not have: CSV, and the tabs Navigator, Slicer, Activity and Instantiater. | ⬜ BACKLOG | Store / Rust, JavaScript | [T83 section](#-t83-the-page-form2html-on-the-rust-server) |
+| T80 | The drawing of a summary shows "(null)" beside the name of an element instead of its size. | ⬜ BACKLOG | Drawing | [T80 section](#-t80-the-size-of-an-element-of-a-summary) |
+| T79 | A generated builder of documents fails with a NullPointerException when the variable of a condition (`tmpl:if`) has no value. | ⬜ BACKLOG | Template compiler | [T79 section](#-t79-a-condition-without-a-value) |
+| T77 | What T73 left for a `@unique` value registered again: the row of `record_index` is added then removed (two statements), two registrations at the same moment without a transaction can each keep a row, and no migration removes the rows of earlier registrations. | ⬜ BACKLOG | Service / Store | [T77 section](#-t77-what-t73-left-a-unique-value-registered-again) |
+| T75 | A named reading that declares temporary tables (T74) runs in a transaction that may write: it is rolled back, but a rollback does not undo everything (sequences, locks held meanwhile). Give such a reading the protection of the others. | 🟡 LOW (left for now, 2026-12-24) | Store / Rust | [T75 section](#-t75-the-protection-of-a-reading-that-declares-temporary-tables) |
+| T72 | The provenance store in Rust (`modules-rust`): built to its board, on its branch; what is left before and after its merge. | ⬜ BACKLOG | Store / Rust | [T72 section](#-t72-the-provenance-store-in-rust-what-is-left) |
+| T71 | Decommission JSweet after release 2.6.1, the last to use it: `form2.html` becomes the only page, and JSweet goes from the template library, the compiler, the archetype, `service-templates` and the build. | ⬜ BACKLOG | Template compiler / JavaScript, Archetype, Build | [T71 section](#-t71-decommission-jsweet) |
+| T70 | The page tests of the archetype (T53) cover only string, int, double, boolean and dateTime: test, and where needed support, the other types the compiler declares (long, float, decimal, date, json). | ⬜ BACKLOG | Template compiler / Archetype / Tests | [T70 section](#-t70-the-other-data-types-in-the-page-tests) |
+| T67 | What T53 left: `forms.html` and the template library still run JavaScript made by JSweet; the compiler's own JavaScript writes a float as `16`, not `16.0`; the library's JavaScript is checked by hand, not by a test. | ⬜ BACKLOG | Template compiler / JavaScript, Archetype | [T67 section](#-t67-what-t53-left-jsweet-numbers-and-a-test-of-the-librarys-javascript) |
+| T66 | The service for a one-template catalogue made with the plugin's goals stores a record but none of its relations (text identifiers written without quotes in SQL), and its Browser tab calls `search_records_for_<relation>`, which the catalogue's SQL does not define. | 🟡 MEDIUM | Service / SQL | [T66 section](#-t66-a-one-template-catalogues-service-stores-no-relations-and-its-browser-tab-fails) |
+| T65 | A JSON submission with records of several templates stores them all as records of the first one's template, or fails. | 🔴 HIGH | Service / Integrity | [T65 section](#-t65-a-json-submission-with-several-templates-stores-all-its-records-under-the-first-one) |
+| T64 | Text from a request (the relation of `live/...`, `template/.../last`, `templates/records`, and the user's name) went into SQL as it was, so a request could change the query. | 🔴 HIGH | Service / Security | [T64 section](#-t64-text-from-a-request-could-change-an-sql-query) |
+| T63 | Some classes generated in Python still cannot be imported or fail when used, and the generated JavaScript enactors use bare names; left open by T50. | ⬜ BACKLOG | Template compiler / Python, JavaScript | [T63 section](#-t63-what-t50-left-in-the-generated-python-and-javascript) |
+| T68 | pac4j 6.7.1 instead of 5.7.11, with tests of the logins; merged 2026-12-22. | 🟡 MEDIUM | Service / Security | [T68 section](#-t68-pac4j-6) |
+| T69 | ProvToolbox needs Java 21 instead of 17; merged 2026-12-22. | 🟡 MEDIUM | Build | [T69 section](#-t69-java-21) |
+| T62 | The service signs the receipt of each record (`PROV-Signature`), so that it cannot deny having stored it; what remains is the archetype's Docker files, and where the public key is published. | 🟡 MEDIUM | Service / Integrity | [T62 section](#-t62-signed-receipts-for-the-records-submitted) |
+| T61 | Explanations asked for as `text/html` come back as plain text: the template service drops the HTML option, so the plans' markup for identifiers is never produced. | 🟡 MEDIUM | Service / Explanations | [T61 section](#-t61-explanations-in-html-are-plain-text) |
+| T60 | The hash of a record is that of its CSV line, but text is escaped only for variables marked `@escape`, and an empty text is written as a missing one, so two different records can share a line and a hash. | 🟡 MEDIUM | Service / Integrity | [T60 section](#-t60-two-different-records-can-have-the-same-csv-line-and-so-the-same-hash) |
+| T59 | The service keeps the hash and `Location` of a submission per thread and never clears them, so a repeated submission can return those of an earlier request; a request with several records returns only the last hash. | 🟡 MEDIUM | Service / Integrity | [T59 section](#-t59-the-receipt-of-a-submission-can-carry-the-hash-and-location-of-an-earlier-request) |
+| T58 | The service returns a hash with each record (`PROV-Hash`), but ProvToolbox gives a client nothing to keep those hashes, nor to check its records against them later. | ⬜ BACKLOG | Service / Integrity / Clients | [T58 section](#-t58-clients-have-no-support-for-keeping-and-checking-the-hashes-they-receive) |
+| T57 | A service with explanations but no lexicon at `XPLAIN_LEXICON` starts without a warning, and each explanation request then fails with a NullPointerException (500). | ⬜ BACKLOG | Service / Explanations | [T57 section](#-t57-without-a-lexicon-every-explanation-fails-with-a-nullpointerexception) |
+| T56 | Forward, the navigator starts from an input variable of a record: from `file_init` 1, which has outputs only, it draws one box, while `forward_traversal_star` from the same output finds eight connections. | 🟡 MEDIUM | Service / Navigator | [T56 section](#-t56-the-navigator-cannot-go-forward-from-a-records-output) |
+| T55 | `SecurityConfigFactory.build` sets `javax.net.ssl.keyStore`, `trustStore` and their passwords to a file on one development machine, with its password in the source, for every service with a security configuration. | 🔴 HIGH | Service / Security | [T55 section](#-t55-securityconfigfactory-sets-the-jvms-key-store-and-trust-store-to-a-path-and-password-of-one-machine) |
+| T54 | `CompilerScript.generateScript` uses `script_dir` and `script` without checking them, so a catalogue configuration without them fails with a NullPointerException. | ⬜ BACKLOG | Template compiler | [T54 section](#-t54-the-catalogue-compiler-throws-a-nullpointerexception-when-script-or-script_dir-is-missing) |
+| T53 | `forms.html` of the archetype needs JavaScript made by JSweet, which a catalogue made with `compile-catalogue` and `prepare-webjar` does not have (`org is not defined`); `form2.html` (archetype and `service-templates`; works with prov-template-library and the book's fs catalogue) and the compiler's own JavaScript, built on the branch `claude/t53-past-javascript-9595a1`, to be merged. | 🟡 MEDIUM | Archetype / Catalogue | [T53 section](#-t53-the-archetypes-page-needs-javascript-that-a-custom-catalogue-does-not-provide) |
+| T52 | With a catalogue whose templates have no input-output connections (one template, for instance), the service writes `INSERT INTO backward_dispatch ... VALUES` with no rows, and fails at start with a syntax error. | 🟡 MEDIUM | Service / SQL | [T52 section](#-t52-the-service-fails-to-start-when-the-catalogue-has-no-dispatch-rows) |
+| T51 | `IndexedDocument.add` compares a new relation with every relation already indexed on the same entity, activity or agent, one by one with `equals`, so `provconvert -log2prov` takes 1.3 s for 1,000 runs and over 70 s for 10,000. | 🟡 MEDIUM | Core / prov-model | [T51 section](#-t51-indexeddocumentadd-takes-time-quadratic-in-the-number-of-relations-that-share-a-node) |
 | T49 | Structured values in the flow approach: `xsd:decimal`, `xsd:date` as a date, records declared once in the catalogue, and a record or a list of records as an in-JSON value, typed in the typed bean, the request and the reply. | 🟡 MEDIUM | Template compiler / Flow | [T49 section](#-t49-structured-values-decimals-dates-records-and-lists) |
 | T48 | The python tests of `prov-template-library` (`test.py`, `test2.py`) fail, with the original compiler and with this one: the Python emitter writes Java's static calls literally (`int.valueOf(...)`, 205 times in the library's generated Python, `str.concat`, `str.valueOf`, `float.valueOf`), and the tests are stale (a commented-out `Logger` import; `processorConverter`, which the overloading rename gives other names). Nothing runs them (the pom's `python.test` is commented out). The compiler module's two python tests also have a stale import in one. | ⬜ BACKLOG | Template compiler / Python / Tests | [T48 section](#-t48-the-python-tests-of-the-template-library-fail) |
 | T41 | The `flow` entry of T36 expresses one request that makes one record on a previous record of the same template. Extend it: a flow with nothing that stood, a stood record made by another template, and several records in one flow; and the compiler findings of the first application. | ⬜ BACKLOG | Template compiler / Flow | [T41 section](#-t41-the-flow-entry-expresses-more-requests) |
@@ -40,6 +68,852 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 ---
 
 ## Tasks
+
+### 🟡 T69: Java 21
+
+**Priority**: 🟡 MEDIUM.  **Category**: Build.  **Filed 2026-12-22** (Luc).
+
+**Built 2026-12-22** on the branch `pac4j-6`. The version is the property `java.release` of the root `pom.xml`, for Java, Scala
+(`scala3.release`) and Javadoc; it was 17. `prov-jsweet-candy-java` and `-js` stay on 11, for JSweet. Also: the service of the archetype
+(16 before) and the image of `docker-service-metrics`, which had a JDK 17.
+
+**Checked**: a full build with JDK 25 beside the same code built for Java 17 gives the same results in every module: 3641 unit tests
+(1 skipped, which needs a database) and the integration tests of the services, 335, no failures. On JDK 21 itself: the tests of
+prov-model, prov-jsonld and prov-n, `provconvert`, and the archetype's service, built and with a record submitted. The three Docker
+images start.
+
+**Noticed, not changed**: `StorageTest` (service-templates, and the archetype's copy) is a unit test that inserts 5 records in
+`jdbc:postgresql://localhost:5432/templates` at every build, and fails where there is no such database. No integration test of
+service-metrics is run (its `TranslateIT` has 0 tests).
+
+**Then**: pac4j 7, when it is on Maven Central. The posts of the blog say "Java 17 or later"; told to the blog's session.
+
+---
+
+### 🟡 T68: pac4j 6
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / Security.  **Filed 2026-12-22** (Luc: upgrade to a more recent pac4j, with
+tests; T64 in the first commits of the branch, a number that another task has).
+
+**Built 2026-12-22** on the branch `pac4j-6`: pac4j 6.7.1 and `jakartaee-pac4j` 8.0.4. Not 7.x, which needs Java 21 (T69)
+and is not on Maven Central yet.
+
+- *Code*: `Authenticator` and `AuthorizationGenerator` take a `CallContext`. Configuration files and `web.xml` are unchanged.
+- *Tests*, first written against 5.7.11: `KeycloakLoginTest`, `BearerTokenTest`, `GitHubLoginTest`, `KeycloakStartsLaterTest` run the
+  filters, configured as in `web.xml`, in a Tomcat 11, with a Keycloak and a GitHub imitated by `FakeProviders`.
+- *The GitHub login sends a `state`*: it did not, so a callback was accepted in a browser that had not asked for it.
+- *Spring Boot 2.7 and Netty are no longer test dependencies* of `service-templates` and of the archetype. They decided the versions of
+  libraries in the **production** war of a generated service (`nimbus-jose-jwt` 9.22, `oauth2-oidc-sdk` 9.35), with pac4j 5 too: a
+  service generated before has to remove them from its pom, or be generated again. `ServiceInvoker` uses the JDK's HTTP client.
+- *Changed by pac4j*: a token is accepted up to 60 s after it expires (clock skew), and refused before its `nbf`; the roles of a
+  Keycloak access token are read only if it has an audience (ordinary users have `account`). No `web.xml` of ours checks these roles.
+
+*Tried* on a service generated from the archetype, with Keycloak 26.0 and PostgreSQL: browser login, session, submission, receipts that
+name the user, bearer tokens, refusals.
+
+**Not done.** GitHub itself (it needs an account).
+
+---
+
+### 🟡 T75: The protection of a reading that declares temporary tables
+
+**Priority**: 🟡 LOW (left for now).  **Category**: Store / Rust.  **Filed 2026-12-23**, with the ruling of T74.
+
+**Ruled 2026-12-24: left for now.** The declaration and the rollback stay the protection (way 3), until the ticket is taken up
+again; the ways below and the question for the Java service remain open.
+
+A named reading of the Rust store is run in a read-only transaction, so that a file of the query path cannot change the store.
+Since T74, a reading that declares `-- @temporary-tables` is run in a transaction that may write, because PostgreSQL has no
+transaction that allows temporary tables only. It is rolled back at its end, so no row that it writes stays. What the
+declaration gives up all the same:
+- **What a rollback does not undo**: a sequence that the reading advances (`nextval`, `setval`), and anything a function does
+  outside the transaction (a `dblink`, a file written by a privileged function).
+- **Locks**: a reading that writes takes the locks of a write, and holds them until its end; other submissions wait meanwhile.
+- **The declaration is the query file's own**: whoever can add a file to the query path can declare it. The query path is the
+  operator's, so this is the operator's trust in its files, as in the Java service, where every query may write and commit.
+
+**Ways.**
+1. A database role for the readings, with `SELECT` and `TEMPORARY` only: the declared readings run under it (`SET LOCAL ROLE`),
+   and PostgreSQL refuses any other write. It needs the role in the installation, and the functions that the readings call
+   not to be `SECURITY DEFINER` with more rights.
+2. The catalogue's functions build their result without temporary tables (arrays, `WITH` queries, or ordinary tables filled
+   where the data changes): then no reading needs the declaration. This is for the catalogue's author, not for the store.
+3. Leave it: the declaration is explicit, and the rollback is the protection.
+
+**Also to rule**: whether the Java service should run its named queries read only too, with the same declaration, so that the
+two stores refuse the same files.
+
+**DoD.** As ruled; with (1), a test: a declared reading that inserts in an ordinary table is refused by PostgreSQL.
+
+---
+
+### 🟡 T84: Browser sign-in in the Rust server
+
+**Priority**: 🟡 IN PROGRESS (design approved 2026-12-26).  **Category**: Store / Rust, Security.  **Filed 2026-12-26**, asked for by Luc.
+
+The server checks bearer tokens only, so a person with a browser cannot use `form2.html` on a secured store. It is to sign people in itself, without a
+proxy, and by default ("By default server should have signin on"): a server without any check of who asks must then be asked for explicitly.
+
+Design, rulings S1–S8 and stages SI1–SI6: `docs/design/RUST-SIGNIN-DESIGN.md`. **Built 2026-12-26**; §9.1 says what was tested and what was not. **Left**: a trial with a
+real Keycloak, in a container.
+
+**DoD.** The stages of the design, each with its tests; the guide says how to set up the client at the issuer, and what existing set-ups have to add.
+
+---
+
+### ⬜ T83: The page form2.html on the Rust server
+
+**Priority**: ⬜ BACKLOG (not ruled).  **Category**: Store / Rust, JavaScript.  **Filed 2026-12-25**, from a trial of the page with the Rust
+server. The search of its Browser and its API tab were corrected then (the limit as a text, `openapi.json`). Left:
+
+- "Submit (csv)" is answered 415, and "Receive: CSV" 400: the server records JSON only (Q9 of the store's design, "CSV later").
+- Navigator, Slicer, Activity and Instantiater ask for addresses that the server does not have (404). The server's own
+  traversals (`/traversal/…`) answer JSON, not the drawings that Navigator and Slicer show.
+- In the table of the Browser, the links to a record (its drawing, its hash) and the check of its hash name the template by its table (`plead_transforming`), which is what a
+  search answers; the addresses take the full name (`org.….PleadTransforming`): the Rust server answers 400, and the hash is shown with a red cross though it is
+  right (seen 2026-12-26, T84). By its code (`querySimple`: a name without a dot is refused) the Java service does the same; not run there. A composite is named in full, and is not affected.
+- `TemplateManager.js` takes `$('form')`, every form of the page, where it means that of the Composer: by its code, choosing a template empties the form of the tab
+  Instantiate too (found 2026-12-26, T84; that tab not tried). `forms.html` and the pages of the compiler's demo use the same script.
+- `past-bundle.js` asks for `org/openprovenance/prov/utils/Pseudonyms.js` as soon as a template has a `@pseudonym` variable, and the JavaScript runtime has
+  no such module: the page then fails. That is step 1 of T71 (Runtime), on any server.
+
+To rule: whether the page hides what its server lacks (the server's `openapi.json` says what it has), or the server gains it.
+
+**DoD.** On the Rust server, the page offers nothing that is refused.
+
+---
+
+### ⬜ T80: The size of an element of a summary
+
+**Priority**: ⬜ BACKLOG.  **Category**: Drawing.  **Filed 2026-12-25** (found by the comparison of the Rust and Java drawings, DR9).
+
+`ProvViz.displaySize` adds the value of the attribute `sum:size` to the label of an element, for summaries. It reads `getConvertedValue()`, which is null until
+`convertValueToObject` or `setValueFromObject` has been called on the attribute, and `ProvFactory.newAttribute` calls neither: the label is then `e1 (null)`. `getValue()` would do.
+The Rust crate `prov-model` writes `(null)` as well, to agree with Java (`prov_model::dot`): change both together. Documents read from a file were not looked at.
+
+### ⬜ T79: A condition without a value
+
+**Priority**: ⬜ BACKLOG.  **Category**: Template compiler.  **Filed 2026-12-25** (found by the comparison of the Rust and Java builders, DR6).
+
+A statement of a template can depend on a variable: `wasInvalidatedBy(var:a, var:b, -, [tmpl:if = 'var:spoiled'])`. The Java builder writes `if (toBoolean(spoiled) && a!=null)`, and
+`FileBuilder.toBoolean` answers `null` for an absent value, so the condition throws a NullPointerException and the record has no document, even when the variable is optional.
+The likely fix is one word: `toBoolean` answers `false`, as its comment suggests. The Rust builders refuse such a record too, to agree with Java (`prov_model::documents::is_true`): change both together.
+The templates of `modules-rust/catalogue-tests/forms` have the case.
+
+### ⬜ T77: What T73 left: a unique value registered again
+
+**Priority**: ⬜ BACKLOG (not ruled).  **Category**: Service / Store.  **Filed 2026-12-24**, at the retirement of T73 (`DONE.md`):
+since T73, a `@unique` value registered again keeps one row of `record_index` for each principal, in the Java service
+(`TemplateQuery.registeredAgain`) and in the Rust store alike. Three things were left.
+
+- The row is added by the generated insert statement and removed after: two statements. To do it in one, the generated
+  statement (`CompilerQueryInvokerWithPrincipal.insertAccessControlSimple`) would insert the row only when the principal has
+  none; it then has to answer the identifier without the row, and it changes the generated code of every catalogue. Not done
+  for that reason. *In the Rust store, done 2026-12-25*: the row is added only when the principal has none, so that the
+  server's role needs no `DELETE`. The Java service is as it was, and its role needs it.
+- Two registrations of a new value by one principal at the same moment, on a service without transactions around a
+  submission, could each keep its row. With a transaction for each submission the second waits for the first.
+- Rows left by earlier registrations in a store in use are removed, for a principal, at that principal's next registration of
+  the value; their hash is then rewritten with the record's. No migration is written for the others.
+
+**DoD.** Each of the three is done or ruled out.
+
+---
+
+### ⬜ T72: The provenance store in Rust: what is left
+
+**Priority**: ⬜ BACKLOG (not yet ruled).  **Category**: Store / Rust.  **Filed 2026-12-23**.
+
+`modules-rust` (branch `claude/rust-provenance-store`; guide: `modules-rust/README.md`; design and board:
+`docs/design/RUST-PROVENANCE-STORE-DESIGN.md`, `RUST-PROVENANCE-STORE-BOARD.md`) is a store for the records of compiled
+templates on the Java service's own database, as a library and as a server, compared with the Java store answer by answer.
+Stages RS1 to RS11 of the board are built.
+
+**Left.**
+- The rulings asked in the design's §13: Q14 to Q24. Two are faults of the Java service: Q17 (text identifiers unquoted in the
+  SQL of relations: the cause of T66's first fault) and Q23 (T76, done).
+- What was ruled "later": CSV submissions (Q9), signed receipts (Q10), authentication (Q12).
+- ~~The export of a record as PROV (Q8)~~ and ~~`GET /live/{relation}/{id}`~~: built 2026-12-25, `docs/design/RUST-PROV-DOCUMENTS-DESIGN.md` and its board.
+- `GET /catalogue/backward-dispatch`, which the server does not offer.
+- What the board lists as not verified: the Java service's web layer was run beside the server for documents only (stage DR10); no measure under many requests at once; *pg* (its catalogue's SQL does not install).
+
+**DoD.** Each line above ruled, and built or dropped.
+### ⬜ T71: Decommission JSweet
+
+**Priority**: ⬜ BACKLOG (not yet ruled).  **Category**: Template compiler / JavaScript, Archetype, Build.  **Filed 2026-12-24**, at
+Luc's request. To be done after release 2.6.1, which is the last release to use JSweet (`RELEASES.md`); takes over item 1 of T67.
+
+**Where JSweet is now.** `forms.html` (archetype and `service-templates`) runs JavaScript made by JSweet: j4ts's `bundle.js`
+(`java.*`) and the catalogue's `js/bundle.js`, the generated client transpiled. `form2.html` (T53) runs instead on
+`js/past-bundle.js`, the JavaScript the compiler emits through PAST (`javascript_dir`), with its runtime and `TemplateManager.js`;
+the page tests (`make test.pages`) test `form2.html` only. JSweet costs the build a nested Maven run (`mvn -f pom-jsweet.xml
+jsweet:jsweet`) with `--add-opens` for `jdk.compiler`, and JSweet's own repository (`repository.jsweet.org`).
+
+**The gap to close first.** The PAST JavaScript runtime (`prov-template-compiler`, `src/main/resources/js/past/`) has `List`,
+`Map`, `StringBuilder`, `AtomicInteger` and four exceptions. The JSweet candy (`prov-jsweet-candy-java`) also gives the JavaScript
+`JsonText` (template subtypes, T36, T42), `Pseudonyms` (T31) and the CSV escaping (T60), which Python and Rust have as ports. A
+catalogue that uses them would fail in `form2.html` today; `-datatypes` and plead do not.
+
+**Fix (proposed).**
+1. **Runtime.** `JsonText`, `Pseudonyms` and the CSV escaping in `js/past/`, named in `JavaScript.RUNTIME`, and checked under node
+   against the same vectors as the other ports (`t33/escape-csv-vectors.json`, `t36/json-text-vectors.json`), in place of the
+   candy.
+2. **Pages.** `forms.html` becomes `form2.html`, in the archetype and in `service-templates` (`index.html` and links point to it);
+   the page tests (T53) keep testing it.
+3. **Archetype and `service-templates` poms.** No `org.jsweet:j4ts` webjar.
+4. **`prov-template-library`.** No `antrun-jsweet` execution, no `src/main/jsweet/pom-jsweet.xml`, no `"jsweet": true` in
+   `tp_datatypes.json`, `tp_pg.json`, `tp_plead.json`, `tp_ptm.json`; `src/main/javascript/client.test.js` (jest, on the JSweet
+   `bundle.js`) replaced by a test of the PAST JavaScript under node (T67, item 3).
+5. **Compiler.** No `makeSubPomJweet`, `addJsweetCall`, `addJSweetDependency` (`CompilerMaven`), nor their calls in
+   `ConfigProcessor`; `TemplateManager.js` is written by `JavaScriptBundle` only (`exportMiscFiles` copies it when `jsweet` is
+   set). The option `jsweet` (`TemplatesProjectConfiguration`, the schema) is still accepted for a release, ignored with a
+   warning, so that existing catalogues still build; then removed. The node runs of the JSweet bundle in the T34/T36 tests
+   (`run_client_bundle.js`, and the candy branches of `T36SubtypeTest`) go, the PAST runs stay.
+6. **Modules and build.** `prov-jsweet-candy-js` and `prov-jsweet-candy-java` out of `modules-template/pom.xml` (and the
+   repository); the `jsweet.*` and `webjars.j4ts.version` properties and the note on Java 12 out of the root pom; the commented
+   `jsweet-central` repository out of the compiler's pom.
+7. **Text.** The comments that name JSweet (the generated code's "in a way that jsweet can compile", `JsonText` and `Pseudonyms`
+   in prov-model, `CompilerSubtype`, `Constants`), the archetype's READMEs, and `.idea`.
+
+**Outside ProvToolbox.** Catalogues built elsewhere (`provenance-templates-library`, the book's) have their own JSweet steps; they
+can drop them once they ship `past-bundle.js` (`javascript_dir` and the `<js>` line of their pom).
+
+**DoD.** No JSweet anywhere in the build (`git grep -i 'jsweet\|j4ts'` finds only history: `RELEASES.md`, `DONE.md`); one page,
+`form2.html`, served as `forms.html`, and its page tests pass; the JavaScript runtime has `JsonText`, `Pseudonyms` and the CSV
+escaping, tested against the shared vectors.
+
+---
+
+### ⬜ T70: The other data types in the page tests
+
+**Priority**: ⬜ BACKLOG (not yet ruled).  **Category**: Template compiler / Archetype / Tests.  **Filed 2026-12-23**, by T53, at Luc's request.
+
+The test catalogue of the archetype's page tests (T53) starts with the five types a template can store today: `xsd:string`,
+`xsd:int`, `xsd:double` (with `@sql.type: "double precision"`), `xsd:boolean` and `xsd:dateTime`. The compiler also maps
+`xsd:long` (Long), `xsd:float` (Float), `xsd:decimal` and `xsd:date` (their text, T49) and `json` (`CompilerUtil.getClassForType`),
+but the SQL side does not: `CompilerTypeConverter.convertToMethod` knows `string`, `int`/`integer`, `double precision`,
+`timestamptz` and `boolean` only, so a template with `xsd:float` fails to compile ("Unexpected value: Float", found by T53).
+
+**Fix (proposed).** For each of long, float, decimal, date and json: its SQL type and getter in `CompilerTypeConverter`
+(`bigint`/`getObject`, `real`, `numeric`, `date`, `jsonb`...), its reading in the converters (a number given as text or not,
+T53/T67), then a template of each in the test catalogue and its cases in the page tests (Composer, CSV, JSON, hash,
+Browser, Navigator, Slicer).
+
+**DoD.** The test catalogue has a variable of every type `getClassForType` declares, and the page tests pass with them.
+
+---
+
+### ⬜ T67: What T53 left: JSweet, numbers, and a test of the library's JavaScript
+
+**Priority**: ⬜ BACKLOG (not yet ruled).  **Category**: Template compiler / JavaScript, Archetype.  **Filed 2026-12-22**, by T53.
+
+1. **JSweet is still used.** Moved to T71, which decommissions JSweet after release 2.6.1.
+2. **Floats.** A JavaScript number has no `.0`: for the library's `plead_validating`, Java writes `score_value` as `16.0` in the
+   CSV and the SQL, the JavaScript as `16`. The service reads both; a hash of the CSV line (T60) would differ.
+   In JSON, the service does not read it: `[{"isA": "...PleadValidating", ..., "score_value": 16}]` posted to
+   `provapi/statements/` fails with a 500, `Integer cannot be cast to Double`, in `Plead_validatingIntegratorBuilder.toInputs`
+   (generated); `16.5` is stored. Both pages send the form's values as they are, so `forms.html` (JSweet) and `form2.html` failed
+   alike. **JSON part done by T53**: the generated `toInputs` reads a number that is not a text through `Number`
+   (`((Number) record[i]).doubleValue()`, `intValue()`, ...; JavaScript `Number(x)`, Python `float(x)`, `int(x)`;
+   `T53JavaScriptTest.testNumbers`). Left: the `.0` of the CSV; and the Python reads a number given as a text with
+   `float.valueOf(...)`, which Python has not (the emitter's `valueOf`, T50's area).
+3. **A test of the library's JavaScript.** T53 generated the library's three catalogues with `javascript_dir` (226 modules), loaded
+   every module in node (with `require` and with `past-bundle.js`), and compared a page-like driver with the Java beans: the same
+   output but for (2). That check is by hand, from the templates the library builds; `T53JavaScriptTest` covers the compiler's
+   test catalogues only. Note (T50 session): jest is no longer installed on this machine, and the library's build reports
+   success without it, so its JavaScript tests can be missed silently.
+
+**Fix (proposed).** (1) T71. (2) The converters write a float through a helper that keeps `.0`, from the variable's type. (3) A test in
+`prov-template-library` that runs the generated JavaScript under node, as `T53JavaScriptTest` does.
+
+**DoD.** The CSV of a float is the same in Java and JavaScript; a test of the library's JavaScript.
+
+---
+
+### 🟡 T66: A one-template catalogue's service stores no relations, and its Browser tab fails
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / SQL.  **Filed 2026-12-22**, by T53.
+
+Seen with the service that the archetype generates for the plotting catalogue of the blog post "Build and share your own template
+catalogue" (one template, `org.example.Plotting`, built with `execute-ttf`, `compile-catalogue` and `prepare-webjar`; T52 worked
+around), while trying `form2.html` (T53):
+
+1. A submission is stored (its record and ids come back), but the insertion of its relations fails: the service writes
+   `__PROV_ASSOCIATION (...) VALUES (run1,'',alice,'',script1,'','org.example.Plotting',1,'assoc')`, the text identifiers without
+   quotes, and PostgreSQL answers `column "run1" does not exist` (also for the usages). The template's identifiers are texts, not
+   numbers.
+2. The Browser tab calls `search_records_for_generation(...)` (or `..._activity`, the field's default), which the catalogue's SQL
+   (`prov-template-library-plotting.sql`) does not define: `function ... does not exist`, a 500.
+3. In the Navigator, the SVG of a record fills the cells of its properties (`made`, `used_curve`) with `#000000`, so they are black.
+4. The documentation asks for `/css/provtemplate.css` at the root (404), and the drawing of the template is a broken image.
+
+**Fix (proposed).** (1) Quote, or bind, the values of the relations' insertion. (2) Generate the search functions for each base
+relation of a catalogue, or have the page offer only the relations that have one. (3, 4) To be looked into.
+
+**DoD.** For that catalogue: the relations of a submission are stored, the Browser tab lists the records, the Navigator's cells
+are readable.
+
+---
+
+### 🔴 T65: A JSON submission with several templates stores all its records under the first one
+
+**Priority**: 🔴 HIGH.  **Category**: Service / Integrity.  **Filed 2026-12-22**, found while testing T58.
+
+`TemplateLogic.processIncomingJson` takes the template (`isA`) of the first record, and uses its enactor and its variables for every record of the
+request. Submitting `[PleadTransforming, PleadFiltering]` to `provapi/statements` answers 200, and stores **two** records of `PleadTransforming`:
+the second is wrong, with no error. When the templates have different variables, the answer is 500, "The object field is null in template"
+(`[PleadTraining, PleadFiltering]`), after the first records may have been stored, as each is in a transaction of its own. The same with the service
+before this branch. Not checked: the CSV submissions, and which clients send several templates in one request.
+
+**Fix (proposed).** Take the enactor, the variables and the converters of each record from its own `isA`; refuse the request before storing anything if one
+is unknown. Decide whether a request is one transaction. The message of `BeanChecker2` should name the variable and the template.
+
+**DoD.** The two requests above store each record under its own template; a test in `StoredRecordsIT`; a query to find the records already stored wrongly.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06` (`TemplateLogic.processIncomingJson`). Each record, simple or composite, goes to the enactor of its own `isA`. All are
+looked up first: an unknown or missing template, or a composite without elements, is answered 400 and nothing is stored. *Checked* on a throwaway
+service, `StoredRecordsIT` and the requests above; the CSV submissions already looked up each record's template (read, not run). *For Luc to decide*:
+a request is still a transaction for each record, so one refused by a later check (a variable without its value) leaves the records before it in the
+store. *Left*: finding the records stored wrongly. There is no query for all catalogues: they are those of a template with nothing in the variables that it does
+not share with the template sent.
+
+**Also 2026-12-22**: a missing value is now reported as "The variable file has no value, in a record of template plead_training" (it named neither). The answer is still an error 500, not 400.
+
+**Corrected 2026-12-22**: the paragraph above says that CSV submissions already looked up each record's template. They did not: all went to the template of the first one. Now each
+goes to its own; a composite takes as many of the records that follow as its header says, or, without a count, those that follow with one template. An unknown template, or a count that does not
+agree, is answered 400 and nothing is stored. *Checked*: `EnactCsvRecordsTest`, and a throwaway service.
+
+---
+
+### 🔴 T64: Text from a request could change an SQL query
+
+**Priority**: 🔴 HIGH.  **Category**: Service / Security.  **Filed 2026-12-22**, found while doing T61.
+
+The template service put these into the text of a query without a check or a quote: the relation in `GET provapi/live/{relation}/{id}`,
+`GET provapi/template/{relation}/last/{count}.json` and `.../records/{count}.json`; `base_relation`, `from_date` and `to_date` in
+`POST provapi/templates/records`; and the name of the user who is logged in. Shown on a service of our own: `live/file(2) as search_record where
+false --/2` reached PostgreSQL with that text in the query. So whoever can send requests could change the query, for instance to leave out the
+access control. In 2.6.0 and before too. With a user named `o'brien`, every query failed.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. A relation has letters, digits and underscores only, otherwise 404 (400 for
+`templates/records`); dates and the user's name are quoted. The bodies of `templates/viz` and `templates/slice`, and the submissions, were quoted
+already. *Tests*: `RequestValuesInSqlTest`, `StoredRecordsIT` (fails on the former service).
+
+**Left.** For Luc: whether the services in use should be updated before the next release. The other modules' queries were not reviewed. Bound parameters
+(`PreparedStatement`) would be a stronger guard than quotes.
+
+---
+
+### ⬜ T63: What T50 left in the generated Python and JavaScript
+
+**Priority**: ⬜ BACKLOG (not yet ruled).  **Category**: Template compiler / Python, JavaScript.  **Filed 2026-12-22** (Luc), from T50's
+"Not done" (`DONE.md`).
+
+Checked on the library's Python as `development2_0` generates it (297 classes; catalogues `ptm`, `plead`, `pg`), by importing every
+module and looking for names that are defined nowhere:
+
+1. **Classes that cannot be imported** (4 per catalogue): `ExampleTest` (package `tools`), `Init` (`log2prov`),
+   `configurator/TableConfiguratorForTypesWithMap` (`org.openprovenance.prov.model`) and `configurator/TableConfiguratorWithMap` (the
+   `<Template>Builder` classes of the server). They need classes that exist in Java only.
+2. **`common/BeanCompleter`** has two `__init__`, for a map and for a getter: Python keeps the second, so `BeanCompleter(m)` takes the
+   map for a getter. T50 solved it for `BeanCompleter3`, with `__init2__`.
+3. **Names that are not defined**, which fail when the code is reached: `beanConverter` (`configurator/EnactorConfigurator`,
+   `client/configurator2/EnactorConfigurator2`: the lambda uses a local variable without its declaration); `builder`
+   (`configurator/CsvRecord2ObjectRecordConfigurator`); `Logger` (`client/logger/TemplateBuilders`); and in the composite of `plead`,
+   `Logger`, `throw(...)`, `toBean` (`client/common/Plead_transforming_compositeBuilder`) and `toInputs`
+   (`client/integrator/Plead_transforming_compositeIntegratorBuilder`).
+4. **JavaScript**: the enactors have the fault that T50 corrected in Python: a field used without `this` is a bare name
+   (`realiser.generic_enact(...)` in `BeanEnactor2`), and the constructor of `BeanEnactor2Composite` calls `super()`, then
+   `super_(realiser, checker)`, which is defined nowhere. Seen in a catalogue generated by 2.5.0; T50 did not change this emitter.
+   **Done by T53** (branch `claude/t53-past-javascript-9595a1`): the enactors run in node, as the rest of the JavaScript.
+
+**Fix (proposed).** (1) Do not generate these classes in Python, as T50 did for `sql/access_control`, unless a client needs one.
+(2) The constructor of T50's `BeanCompleter3`. (3) In `past/emitter/Python.java`: capture the variables of an anonymous class, write
+`throw` as `raise`, and import or qualify the static methods and `Logger`. (4) In `past/emitter/JavaScript.java`, T50's rule for a name
+that is a field or a method of the class.
+
+**DoD.** Every generated Python module imports, and none uses an undefined name, checked by a test on the compiler's test
+catalogues; `BeanCompleter` can be made from a map and from a getter; the JavaScript enactors of a test catalogue run in node.
+
+**Parts 1 to 3 built 2026-12-22**, with T48, on the branch `claude/t50-generated-python-8deb06`. (1) The four classes, and the
+client's `ExampleTest`, have no Python. (2) `BeanCompleter(m)`, and `super().__init2__(getter)` in a subclass. (3) In the Python
+emitter: a lambda written as a method (`funLambda…`) is given the local variables that it uses; an initialiser finds the methods of
+the object; `throw` is `raise`; `Logger` is imported in the method that uses it; a static method has no `cls`. *Also found*: the
+`Logger` had no `simpleBuilders`, `simpleBeanConverters`, `simpleCSvConverters` in Python, which a composite's `toBean` needs: they
+are set after the class. *Tests*: `T50PythonEnactorTest` imports every module of its three catalogues and looks for undefined names and
+Java's static methods (`t63/check_python.py`), and uses the classes above. The library's 285 modules pass the same check; its Java,
+JavaScript and TypeScript are unchanged. Files of the classes no longer generated stay in an existing `python_dir`: delete them.
+
+---
+
+### 🟡 T62: Signed receipts for the records submitted
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / Integrity.  **Filed 2026-12-22**, asked by Luc from the blog post "Has anyone changed this record?".
+
+A hash detects a change, but whoever can change the store can change the hash with it, and the service can deny the hash that a
+client kept. Section 8.3.4 of the book: a signature could serve as non-repudiable evidence that the system has received and
+persisted a record. **Done when**: a client gets a signature beside the hash, and checks it without the service.
+
+**Built 2026-12-22** on the branch `signed-receipts`, with T59 and T60, which it needs. `Accept-PROV-Signature: Ed25519` returns
+`PROV-Signature`, a JSON Web Signature of the service, the record's IRI, the user, the time and the hash. Described in
+`modules-services2/service-templates-core/RECEIPTS.md`: configuration (`receipt.key`), addresses (`signature/template/...`,
+`receipt-keys`), former keys, checking with `openssl`. All in the service, with the JDK's Ed25519: catalogues need not be compiled
+again, and the column `signature` is added to `record_index` at start. *Tests*: `ReceiptSignerTest`; and a service with PostgreSQL
+and the 0.4.0 file templates, by hand: receipts checked with `openssl`; a record and its stored hash forged together, and a
+receipt put in place of another, are both detected; a repeated submission gets the same signature; 30 clients at once.
+*With a login* (the archetype's `secure` service, `DirectBearerAuthClient`, tokens signed with a key of our own; not tried with a
+browser, Keycloak or GitHub): the receipt names the user who submitted the record, another user cannot get it (404), and a token
+signed with another key is refused (401).
+
+**Not needed** (Luc, 2026-12-22). *The submitter's signature*: `principal` is the service's word, so a user can deny a submission; a
+user who must not can sign what they submit, and give the signature as a variable of the template, a value like the others.
+*An independent time*: `iat` is the service's word too, which matters when the date is in question, or if the key is stolen (the
+thief can sign receipts with old dates), but not to show that the service contradicts itself. A client can have its receipt
+time-stamped by an authority (RFC 3161, `openssl ts`), without the service.
+
+**Not done.** (1) In a service with a login, `receipt-keys` needs one: the public key has to be published elsewhere. (2) The
+archetype's Docker files do not pass `RECEIPT_KEY`. (3) Keeping and checking receipts in clients is T58; `ReceiptSigner.verify` is there for it.
+
+**2026-12-22**, on the branch `claude/t50-generated-python-8deb06`. (2) is done: the archetype's `docker-compose.yml` passes `RECEIPT_KEY` and `RECEIPT_RETIRED_KEYS`, and
+mounts `docker.conf/keys` (git-ignored) read-only; described in its README. Checked with `docker compose config`, not by starting the
+containers. (1) is left as it is, for Luc to decide: `receipt-keys` could be left out of the login's filter, since the keys are public.
+
+---
+
+### 🟡 T61: Explanations in HTML are plain text
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / Explanations.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+`GET provapi/explanation/template/{template}/{id}` with `Accept: text/html` returns `Content-Type: text/html`, but its body is
+the same sentence as for `text/plain`, without markup. Reproduced on the service of the blog (library 0.2.0)
+with `org.openprovenance.templates.fs.FileTransforming` record 3: both give "The data file co2.svg (file:8) was transformed from
+file (file:7) with method (method:1) by agent (ag:6)."
+
+**Cause.** `TemplateService.getExplanation` passes format option 1 for HTML to `TemplateLogic.generateExplanation`, but
+`TemplateLogic.makeXplainerConfig(template, format_option)` ignores it and returns `new XplainerConfig()`, whose format option is
+0. With option 1, `callSimplenlgLibrary` would use the markup realiser, and the plans already carry markup: in
+`fs-file-derivation.json`, identifiers have `head_markup_element: span` with attributes from `markup-for-id`, that is
+`data-id="<uri>" class="provelement"`.
+
+**Second issue, to check with the fix.** The URI in `data-id` is the element's address in the service, such as
+`…/provapi/live/file/8`, and that address returns 500 ("template table name must be a composite name including '.'
+file_transforming"). Decide whether `data-id` should be a link (`<a href>`) to something that resolves, such as the record.
+
+**Fix (proposed).** Pass `format_option` into the `XplainerConfig` built by `makeXplainerConfig`; make the `live/<table>/<id>`
+addresses resolve, or point the markup at the record.
+
+**DoD.** A test asks for `text/html` and gets the plan's markup around each identifier; each identifier's address resolves.
+
+**Blog.** Once fixed, add the HTML version of the explanation to the post *From graph to plain English*
+(`provenance-blog-drafts/posts/from-graph-to-plain-english`), with its links into the store.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. *Cause, more exactly*: the format was lost when the strategy is not `template-based`, and
+in the default configuration. It is now passed to both. The addresses `live/<relation>/<id>` resolve, so `data-id` stays as it is.
+*Tests*: `ExplanationFormatTest`, `StoredRecordsIT`; and by hand, on a service with PostgreSQL, the lexicon, and a copy of the plan
+`plead-generic-responsibility` with markup: HTML has it, plain text does not, and the addresses that it gives answer 200. The plans of
+`prov-template-library` in use have no markup themselves, so their HTML is still the sentence alone. Not tried with the plans of the blog.
+
+---
+
+### 🟡 T60: Two different records can have the same CSV line, and so the same hash
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / Integrity.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+The digest of a record is SHA3-512 of `<id>,<csv line>` (`TemplateQuery.computeHash`). The line is written by the generated
+CSV converter, which escapes a text value only when the template's schema marks the variable `@escape`, and writes a missing value
+and an empty string the same way. Reported by the session that looked at signing receipts (2026-12-22): with the released
+`FileTransforming` code, two different (`filename`, `path`) pairs gave the same line, as did a missing path and an empty one.
+A hash, or a signature, of such a line covers both records, so either could be claimed.
+
+**Fix (proposed).** Escape every text value, and write an empty text differently from a missing one. This changes the hash of
+the records affected: say so in the release notes, and decide whether stored hashes are recomputed.
+
+**DoD.** A test with the pairs above gives different lines and hashes; the existing hash tests pass, or are updated with a note.
+
+**Built 2026-12-22** on the branch `signed-receipts`, in the service (`RecordCsv`), for the hash, the signature and
+`template/<template>/<id>.csv`: every text that needs quotes has them, whatever the catalogue and the compiler that made it. The
+hash of every other record is unchanged. *A missing text and an empty one keep the same line*: the store keeps a missing text as
+an empty one, so they are the same record there, and writing `""` would have changed the hash of nearly every record. *Stored
+hashes are not recomputed*: for a record with such a text stored before, `rehash` answers `check: false` with
+`check.unescaped: true`, that is, not changed since. *Tests*: `RecordCsvTest`, and a service on a store made by 2.6.0.
+
+**Not done.** The converters generated for clients still escape only the `@escape` variables, so a hash that a client computes with
+them differs for such a text, and a client that submits CSV has to escape it itself. The dashboard takes the first line of the CSV,
+so a record with a line break in a text has a red cross, as before.
+
+**Left as it is, for Luc to decide (2026-12-22).** Escaping every text in the clients' converters is a small change of the compiler, but a store
+made before would then answer `check: false` without `check.unescaped` for its records with such a text, as if they had been changed: the service
+finds their former line with the catalogue's own converter. The service would have to be told which variables were `@escape` before. A client that
+wants the hash of its record takes the line from `rehash` (`csv`), as `ReceiptBook` does (T58).
+
+**Built 2026-12-22, the clients too** on the branch `claude/t50-generated-python-8deb06`, as there is no live deployment with an older store (Luc). The generated converters escape every text, a node's
+included, marked `@escape` or not. They call `CsvText.escape`, a small class that the compiler writes into each client in Java, Python and JavaScript
+(in the package of the builders since T87; first in `org.openprovenance.prov.client`), so a client needs no other library for it. No CSV is generated in Rust. The service also took the quotes off each submitted CSV text twice, so that a text
+`"a,b"`, with its own quotes, was stored without them: fixed. *Checked*: `T60CsvEscapeTest` (the same lines from Java and Python, read back; the vectors of T33 in JavaScript and
+Python), the library's JavaScript client, and a throwaway service: texts with quotes, commas and line breaks, submitted in CSV, come back unchanged and `rehash` agrees.
+*Consequence*: with a library compiled again, `rehash` answers `check: false` without `check.unescaped` for such a text stored by 2.6.0 or before. *Unchanged*: a missing text and an empty one
+have the same line, being the same in the store.
+
+**One form only, 2026-12-27** (Luc: "Better for 2.6.1 to have only one hash model"): the service no longer recognises the former line, and `check.unescaped` is gone from `rehash` and from `ReceiptBook`. A
+record stored by 2.6.0 or before with a text that needs quotes answers `check: false` until its stored hash is computed again: T85, done (`provstore-server renew-hashes`).
+
+---
+
+### 🟡 T59: The receipt of a submission can carry the hash and `Location` of an earlier request
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / Integrity.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+From reading the code (not reproduced yet), by the session that looked at signing receipts (2026-12-22): the hash returned in
+the `PROV-Hash` header, and the `Location`, are kept in per-thread state that is never cleared. A submission repeated with the
+same `Idempotency-Key` may then get the values of an earlier request served by the same thread, possibly someone else's. A
+request with several records gets only the last record's hash.
+
+**First step.** Reproduce: two clients, the same `Idempotency-Key`, a small Tomcat thread pool. **Fix (proposed).** Compute the
+receipt from the request's own records, in request scope; return one hash per record.
+
+**DoD.** A test with repeated and concurrent submissions, each receiving the hashes of its own records, all of them.
+
+**Reproduced 2026-12-22** with 2.6.0 and one Tomcat thread: record 6 stored with a key, record 7 by another request, then the first
+submission repeated: the answer had `ID` 6, and the `Location` and hash of record 7. Two records in one request: one hash.
+
+**Built 2026-12-22** on the branch `signed-receipts` (`SubmissionReceipts`): receipts are collected for one submission and forgotten
+with it; one `PROV-Hash` header per record, in order; a repeated submission gets the receipt that the store kept; a composite has
+one receipt, its own. When they take more than 6 KB, `PROV-Receipts-Omitted: <n>` is returned instead (Tomcat refuses 8 KB of
+headers). `Location` is still that of the last record. *Tests*: `SubmissionReceiptsTest`; the case above, forty records in one
+request, and 30 clients at once, on a real service.
+
+---
+
+### ⬜ T58: Clients have no support for keeping and checking the hashes they receive
+
+**Priority**: ⬜ BACKLOG.  **Category**: Service / Integrity / Clients.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+Luc, on the post "Has anyone changed this record?": ProvToolbox provides no support for managing the digests received by a
+client that submits records to a provenance store. The post keeps one receipt in a file and compares four hashes with `make`
+targets of its own.
+
+**Scope (to decide).** In the generated clients (Java, Python, JavaScript), or a small library: ask for the hash on submission,
+keep (record, hash, time, service) somewhere the client chooses, and check a record, or all of them, against the store
+(`provapi/hash/...` and `provapi/rehash/...`). Relates to signed receipts (the design of the session of 2026-12-22: a
+`PROV-Signature` beside the hash), and to T59 and T60, which must be fixed for the receipts to be worth keeping.
+
+**DoD.** A client of the template library keeps the hashes of its submissions and reports, for each, whether the store still
+matches it; documented in the archetype.
+
+**Built in Java 2026-12-22** on the branch `claude/t50-generated-python-8deb06`: `org.openprovenance.prov.service.client.ReceiptBook`, in `prov-service-core`. It asks for the hash and the
+signature of a submission, keeps them in a file, a line of JSON for each record, and checks each record later: it computes the digest itself from the
+line that `rehash` returns, and does not rely on the verdict of the service. Described in `RECEIPTS.md` and in the archetype's Docker README.
+*Tests*: `ReceiptBookTest`, `StoredRecordsIT`. *Left*: Python and JavaScript; checking the signatures in the client; for composites, `rehash` answers 400, so
+only the hash that the service gives is compared.
+
+---
+
+### ⬜ T57: Without a lexicon, every explanation fails with a NullPointerException
+
+**Priority**: ⬜ BACKLOG.  **Category**: Service / Explanations.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+Seen with the service of the blog post "Four programs, one provenance service" (the war of the archetype in the image
+`provenance/provapi`, which has no `/etc/dictionary`): `GET provapi/explanation/template/<T>/<id>` answers 500,
+`Cannot invoke "java.util.List.isEmpty()" because the return value of "simplenlg.lexicon.Lexicon.getWords(...)" is null`, after
+`Lexical DB error: java.sql.SQLSyntaxErrorException: user lacks privilege or object not found: LEX_RECORD` in the log: HSQLDB
+creates an empty database where the lexicon should be. With `-DXPLAIN_LEXICON=/etc/dictionary/lexAccess2013.data` and the files
+mounted, the explanations work.
+
+**Fix (proposed).** Check at start-up that the lexicon exists and has its tables (open it read-only, so that HSQLDB does not create
+one); if not, log one clear error and answer explanation requests with 503 and that message.
+
+**DoD.** A service without the lexicon logs the problem once at start, and answers explanation requests with a clear error.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. `Lexicon` looks at the files of the lexicon (HSQLDB is not opened, so it creates nothing):
+one error in the log at start, and 503 with the reason for each explanation. *Tests*: `LexiconTest`; a service started without a lexicon.
+
+---
+
+### 🟡 T56: The navigator cannot go forward from a record's output
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / Navigator.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+On the store of the blog (service 2.5.0 on 7410, and 2.6.0 on 7413), `POST provapi/templates/viz/stream` with
+`direction: forward`: from `file_init` 1, variable `entity` (or `entity0`, or `activity`), the picture has one node and no edge
+(`viz.sql` stage: 0 connections). From `file_transforming` 1, variable `file`, it has six records. The SQL function
+`forward_traversal_star(1, 'file_init', 'entity')` returns eight rows from the same output. So going forward the viz takes the
+property as an input of the start record; an output, which is what "what depends on this?" starts from, gives nothing.
+
+**First step.** Decide whether this is intended. If not: forward from an output, as `forward_traversal_star` does; and if an
+input is given, say what that means in the page.
+
+**DoD.** Forward from `file_init` 1 `entity` draws the same records as `forward_traversal_star`; a test on a small store.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. Starting from an input was intended (it means: what depends on what the record made of it), and is kept.
+An output can now be the start too, in the Navigator and the Slicer: the functions `forward_traversal_star_from_input` (and `_flagged`) take
+it as `forward_traversal_star` does. The page offers both, marked `(input)` and `(output)`, with a tip on what they mean.
+*Test*: `StoredRecordsIT`, on a chain of three records of PLEAD; it fails on the former service (1 record instead of 3). Not tried on the
+store of the blog, nor the page in a browser.
+
+---
+
+### 🔴 T55: `SecurityConfigFactory` sets the JVM's key store and trust store to a path and password of one machine
+
+**Priority**: 🔴 HIGH.  **Category**: Service / Security.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+`modules-services2/service-templates-core/src/main/java/org/openprovenance/prov/service/core/SecurityConfigFactory.java`,
+lines 45 to 48 (the same in 2.5.0, 2.6.0 and `development2_0`): `System.setProperty("javax.net.ssl.keyStore",
+"/Users/luc/IdeaProjects/ProvToolbox/modules-services/docker-service-templates/docker.conf/certs/server.truststore")`, the same
+file as the trust store, and a password in clear. Found while drafting the blog post on the GitHub sign-in.
+
+Two problems. The password is in a public repository: if that store or password is used anywhere, change it. And the properties
+are global: in a container, the file does not exist, and the JVM's trust store for every HTTPS call (GitHub's `/user` API for
+bearer tokens, Keycloak) is replaced by a missing file. **Not checked**: whether bearer tokens are rejected because of it; the
+blog post's GitHub mode has not yet been run with a real token.
+
+**Fix (proposed).** Remove the four lines; if a store is needed, read its path and password from the security configuration or
+the environment, and leave the JVM's defaults alone otherwise.
+
+**DoD.** No path nor password in the source; a GitHub bearer token checked in a container with the default trust store.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. The four `System.setProperty` were inside a comment in 2.2.5, 2.5.0, 2.6.0 and since: they never ran, and no
+service trusted that file. The commented lines are removed; the `Makefile` of `docker-service-templates` takes the password from
+`KEYSTORE_PASS`, as the archetype's does. *Left*: the password, and a key for `localhost`, remain in the git history, and
+`docker-service-templates/docker.conf/certs` is still versioned: for Luc to decide. A GitHub bearer token was not tried (it needs a real one).
+
+**Also 2026-12-22** (Luc agreed): the four files of `docker-service-templates/docker.conf/certs` (a self-signed certificate for `localhost`, its key and two stores) are deleted and the folder is
+ignored; the `Makefile` makes new ones, all in that folder. The history is not rewritten: the old key and password are public, and are not to be used or trusted.
+
+---
+
+### ⬜ T54: The catalogue compiler throws a NullPointerException when `script` or `script_dir` is missing
+
+**Priority**: ⬜ BACKLOG.  **Category**: Template compiler.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+Found building the catalogue of the blog post "Build and share your own template catalogue" with the `compile-catalogue`
+goal: the configuration had no `script` nor `script_dir`, and the build stopped with a NullPointerException in
+`CompilerScript.generateScript` (`new File(configs.script_dir)`). Adding both worked around it.
+
+**Fix (proposed).** Skip the script when either is missing (or default them), and say which key is missing if one is required.
+
+**DoD.** A catalogue without them compiles, or fails with a message that names the key; a compiler test.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. Without `script` or `script_dir` there is no script, and the log says which is missing. *Test*: `T54NoScriptTest`.
+
+---
+
+### 🟡 T53: The archetype's page needs JavaScript that a custom catalogue does not provide
+
+**Priority**: 🟡 MEDIUM.  **Category**: Archetype / Catalogue.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+Found with the blog post "Build and share your own template catalogue" (catalogue `org.example.plotting`, ProvToolbox 2.6.1-SNAPSHOT):
+the service generated by the archetype for it starts (once T52 is worked around), and its page fails in the browser with
+`org is not defined`. The JavaScript is made from the catalogue's generated Java by JSweet; the compiler writes
+`target/plotting/plotting_cli/jsweet/{jsweet-pom.xml,jsweet.sh}` (which need `java12.home`), but nothing in the plugin runs them
+or puts the result in the webjar. The template library does this in its own build.
+
+**Fix (proposed).** A goal of `prov-toolbox-plugin` (or a step of `prepare-webjar`) that runs the JSweet build and adds
+`js/` to the webjar; or a page that works without the catalogue's JavaScript, with what it cannot do greyed out.
+
+**DoD.** The archetype's service for a catalogue built only with the plugin's goals shows its page, Composer and Navigator
+included; documented in the archetype.
+
+**Done (2026-12-22, branch `claude/t53-past-javascript-9595a1`, to be merged).** The second way, without JSweet: a page that runs the
+JavaScript the compiler writes itself, through PAST (`past/emitter/JavaScript.java`), in `javascript_dir`.
+
+- *How the JavaScript is made.* `SpecificationFile` calls the JavaScript generator of each class into `javascript_dir`
+  (resolved against `outputBaseDir`); nothing set it before, and much of it could not run. With T50's rules for Python: a field
+  or method of the class lineage used without `this` is `this.` (or the class's, when static); an override takes the name of the
+  method it overrides; super calls take the overload's name; a call of a functional object of a generated class is a method call;
+  `String.valueOf`/`concat`, `Integer.valueOf`... and `instanceof String`/`Number`/`Boolean` are JavaScript's; a constructor
+  stands for its overloads with default arguments (`DefaultArgumentJavascript`), or an overload becomes a method; the super
+  constructor call comes first; the Logger's static initialisers are lazy getters, and the Logger is required where it is used,
+  which breaks the cycle. `QueryInvoker2`, `BeanCompleter3`, the Logger and its interfaces, the template builders and the
+  configurators now have JavaScript; `EnactorImplementation4` has none, as in Python.
+- *What runs it.* `ConfigProcessor` writes, with it, a runtime (`past/util/List.js`, `Map.js`, `StringBuilder.js`,
+  `past/lang/AtomicInteger.js`, `past/exception/*.js`), `TemplateManager.js`, and `past-bundle.js`: every module, defined for a
+  browser with `pastDefine`, and `pastRequire` (`JavaScriptBundle`). In node, the modules are CommonJS (`NODE_PATH`).
+- *How it reaches the webjar.* Nothing new in the plugin: the catalogue's configuration sets `"javascript_dir": "target/<name>-js"`,
+  and `prepare-webjar` copies it with `<js><js><directory>${project.build.directory}/<name>-js</directory></js></js>` under `js/`.
+- *`form2.html`*, next to `forms.html` (unchanged) in the archetype's service: it loads `js/past-bundle.js` instead of j4ts's
+  `bundle.js` and `js/bundle.js`, makes the Logger with `pastRequire`, and gives `TemplateManager.js` the runtime's `List` for
+  `java.util.ArrayList`. Protected as `forms.html` in the secured modes; documented in the Docker README of the archetype.
+- *Tests.* `T53JavaScriptTest` runs the JavaScript of three test catalogues under node, with `require` and with the bundle, and
+  compares with the Java beans: the enactors (one and two templates), the composite and its queries, every module loads (no
+  access control), what the page does (builders, CSV, SQL, `record2bean`, the Logger, a composite), and the runtime. The golden
+  `RepriceFlow.js` of `T36FlowCompatTest` changed (it now requires its exception). By hand: the library's three catalogues
+  (226 modules) give the Java output but for floats (T67).
+- *In a browser.* A service from the branch's archetype for the blog's plotting catalogue, built with the plugin's goals only (T52
+  worked around in a scratch copy, as fixed on `claude/t50-generated-python-8deb06`): `forms.html` stops with `org is not defined`;
+  `form2.html` shows its menus, Composer makes the CSV and JSON of a record, submits both, and rebuilds the bean from the CSV the
+  service returns; Documentation shows the template; Navigator draws a record. No JavaScript error.
+
+- *With the usual backend (Luc: "form2 to work with PAST js, with usual Java backend").* `prov-template-library` sets
+  `"javascript_dir": "target/past-js"` in `tp_ptm.json`, `tp_plead.json` and `tp_pg.json`, and puts that folder in its webjar under
+  `js/`, next to JSweet's `bundle.js`: `js/past-bundle.js` (226 modules), the runtime, `TemplateManager.js`. So `form2.html` works
+  for any service of the library, the archetype's as well, with no setting. `service-templates` has its own `form2.html`
+  (its `forms.html` without j4ts and `js/bundle.js`, the plead Logger by `pastRequire`; protected as `forms.html` in
+  `web-with-security.xml`), with two fixes its `forms.html` lacks and the archetype's page has: a record's CSV is fetched from
+  `${service.context}`, not `http://localhost:7072/ptl`, and the lines of a composite's CSV are sent with their new lines
+  (`text()` dropped the `<br>`: "has 0 element(s), and its header says 1").
+  Tried in a browser on `service-templates` built from the branch (Tomcat and PostgreSQL in a scratch compose, plead catalogue):
+  no JSweet loaded (`org` undefined); Composer: `PleadValidating` in CSV and JSON, `PleadTransformingComposite` in CSV and JSON
+  (records stored, ids back, the bean rebuilt from the answer in the CSV Logger); Browser lists the records; Navigator draws a
+  record, its cells readable; Documentation shows the template. Only fault: a whole-number float sent in JSON (T67, 2).
+  Not tried: Slicer, Querier, Instantiate, Activity.
+
+- *With the book's fs catalogue (Luc: "I would use the fs or transport templates").* `provenance-templates-library` (repository
+  `provenance-templates`) already sets `"javascript_dir": "target/generated-js"` in its three catalogues (fs, transport, ptm); its
+  `prepare-webjar` needs one more folder under `<js>` (tried in a scratch copy; then added to Luc's checkout at his request,
+  2026-12-22, not committed there):
+
+      <js><directory>${project.build.directory}/generated-js</directory></js>
+
+  Then its webjar has `js/past-bundle.js` (302 modules; the fs, transport and ptm builders load in node). Built against the
+  branch (`-Dprov.toolbox.version=2.6.1-SNAPSHOT`), the archetype's service as `run.book.fs` makes it (context `/book`), in a
+  scratch compose. In a browser, `form2.html` (no JSweet): Composer stores `FileInit` (CSV and JSON), `FileTransforming` on
+  that file (answer in CSV, the bean rebuilt from it), `FileMerging` of two files, `FileTransformingComposite` (CSV and JSON),
+  and the relations are in the database (generation, usage, derivation, association, specialization); Browser lists the
+  records, their hashes checked; Navigator walks from `file_transforming_1` back to `file_init_1` (menus of templates and
+  properties from the builders); Slicer draws the path between them. No JavaScript error, none in the service's log (but the
+  lexicon, not configured there). Not tried: transport, Querier, Instantiater, Documentation of fs.
+
+- *Then (Luc: "Fix float cast", "Slicing, I don't see icons").* A whole-number float in JSON is read (T67, 2). Tried on `service-templates` (plead catalogue), war rebuilt: `score_value` `16`, which gave the 500, is now
+  stored as 16, like `16.5`, `"16"` and `"16.5"`. The Slicer
+  had its icons, but only when its Icons switch was on before Slice: the switch is read when a graph is drawn, and is off
+  when the page opens. The Icons switch of the Navigator and of the Slicer now redraws the graph they show (archetype's
+  `forms.html` and `form2.html`); tried on the fs service: 0 icons, 2 once switched on, 0 again.
+- *Brought up to `forms.html` (asked by the T50 session, which merged T53 into `development2_0` as 4b845eefa).* `form2.html`
+  had been copied before T28 (the Browser tab checks the hashes of the rows drawn, a `failed` verdict tried again), T60 (the
+  record read up to the first line break outside quotes, `firstCsvRecord`) and T56 (a forward search from an output in the
+  Navigator and the Slicer); the T50 session's patch, from a three-way merge, applied. With `past-bundle.js` the builders'
+  `getOutputs()` and `getInputs()` are JavaScript arrays, as with JSweet. Tried on the fs service: every hash reproduced,
+  `FileTransforming` 4 with a line break in a quoted text too (the old cut at the first line break refuses it); with the
+  record requests failing, every row shows "not checked", and a sort checks them again; the menus of a forward search list
+  inputs and outputs, marked, and the Navigator and the Slicer walk from `file_init_1`'s output `entity`.
+- *The same cut in `service-templates` (Luc agreed, 2026-12-23).* Its own `forms.html` and `form2.html` still hashed a record up to
+  its first line break; both now read it with `firstCsvRecord`. They do not have T28 or T56.
+
+- *Querier and Instantiater (Luc, 2026-12-23).* Tried in `form2.html` of the fs service (the archetype's page, line for line).
+  Neither tab uses the generated classes, and their code is the same in `forms.html`. **Querier**: the service needs
+  `TPL_QUERY_CONFIG` (a folder of `name.sql`, and `name.plotly.json` for a chart); with two queries there, the menu lists
+  them, a query gives its JSON, its table and its bar chart; a parameter takes its declared default or the value given,
+  and a value with quotes stays a value (no rows); an unknown query and bad JSON are reported. **Instantiater**: the
+  example template and bindings fill the form, and jsonld, json, provn and svg give the instantiated binaryop (the form
+  posted by a click too, `documents/r9.svg` drawn). Found on the way, in both pages or in the service:
+  - With the index `"memory"` the Instantiater always fails, 500: `ExtendedDocumentResourceIndexFactory.getIndex()`
+    returns `null`, and `ActionExpand` closes it. With Redis it works.
+  - The template's address is the page's origin plus its path (`provservice.js`, `updateRootURLInputBox`), which the
+    service fetches itself: behind a port mapping or a proxy it cannot reach it ("Connection refused", 400).
+  - The bindings menu's Clear calls `updateBindingsBoxupdateBindingsBox('')`, which does not exist.
+  - Querier: after an error the Table tab keeps the columns of the query before; a query without `.plotly.json` shows
+    a 404 in the Plot tab.
+
+- *Page tests (Luc, 2026-12-23: "the real one is the archetype", "can this be all by the docker deployment of the
+  archetype?", "new test catalogue but start with string, int, double, boolean and dateTime").* `make test.pages` in the
+  archetype's docker module (`src/test/sh/test-pages.sh`, `src/test/pages`): its own stack of the image (project
+  `tpl-pages-test`, port 18081, no login, the test queries of `src/test/pages/queries` as `TPL_QUERY_CONFIG`) and Playwright
+  1.66.1 in a container on the stack's network, the page at `http://provtemplates:8080` (`TPL_PUBLIC_URL` too), which the
+  service can reach for the Instantiater. The tests read the catalogue from the page (builders; each variable's type from its
+  bindings; shared variables from the schema), so they run on any catalogue: 18 tests, 22 with the chains below (Composer: every value of each type in
+  every template, JSON and CSV encodings, both buttons, the stored record compared, the provenance's literals, an answer in
+  CSV, the explanation, the CSV Logger; composites of three elements, a token for the shared variables; texts with line
+  breaks; Browser hashes; Navigator in each of its 7 styles; Slicer; Querier; Documentation; Activity; API; Instantiater in
+  4 formats), each failing on a JavaScript error of the page too. The test catalogue, `tp_datatypes.json` in
+  `prov-template-library` (`-datatypes`; `DtMeasuring`, `DtDeriving`, the composite `DtMeasuringComposite`; templates in
+  `src/main/templates-datatypes`, added to the webjar's templates by `src/build/add-templates.js`): `xsd:string`, `xsd:int`,
+  `xsd:double` (`double precision`), `xsd:boolean`, `xsd:dateTime` (`timestamptz`); the other types, T70. Run end to end:
+  the archetype installed, a service generated with the catalogue (context `/dt`), its war and image built, `make
+  test.pages`: 18 passed, two of them expected failures. Found and fixed: the archetype's own build replaced `${name}` and
+  `${id}` in the tests (Maven filtering; `src/test/pages` now copied as is); in `form2.html`, the Querier's table failed
+  ("Incorrect column count", the table and header of the query before kept) when a query had other columns than the one
+  before, the bindings menu's Clear (above), and the Instantiater's example template, whose folder differs between
+  `provenance-templates-library` (`templates/simple`) and `prov-template-library` (`prov/templates/generic`): its
+  address is now taken from the library's `templates/index.json`. Found, not fixed:
+  - A composite's answer gives its elements' identifiers in another order than the elements submitted (element 0 stored as
+    record 4, answered as 3): the page's links and CSV Logger pair them wrongly (expected failure in `03-composite`).
+  - An `xsd:dateTime` value is typed `xsd:string` in the provenance: the expansion types a value from its Java class,
+    `vc.getXsdType(x)`, and a date is a `String` (`StatementCompilerAction2`; expected failure in `02-composer`).
+  - A composite that shares an input variable (`"sharing": ["measuring", "operator"]`, `operator` an input) has SQL that
+    does not load: `insert_<composite>` uses `input_operator`, its parameter is `composite_operator`, and the array
+    function reads `_operator_tokens`, never made (`CompilerSqlComposer`); the service does not start. The test catalogue
+    shares `measuring` only.
+  - The documentation fragment links `../css/provtemplate.css` (`CompilerDocumentation`), out of the service's context once
+    in the page (404).
+  - `GET provapi/resources/...` of a missing resource answers 200 with "Resource ... not found".
+  - The form cannot leave an optional boolean empty (a checkbox, `false`), nor put a line break in a text (an input).
+- *Chains (Luc, 2026-12-23: "test catalogue to be such that it allows recursive queries on longer chains").* In the test
+  catalogue a derived value is a measurement too (`DtDeriving`'s output `derived` in table `measurement`, `msr:`), so it can
+  be derived again, and a new template, `DtCombining`, makes a measurement from two (`first`, `second`: chains that branch
+  and join; a string, a double, a boolean and a date as its values). `05-chains` (4 tests) finds in the catalogue a template
+  that takes its own output (a link), one that joins two (a join) and one that starts a chain, makes the records through
+  the API, and walks them with the service's recursive queries: a chain of 21 records, the Navigator backward from its end,
+  forward from its start and both ways from its middle; the Navigator's bounds (max depth, max nodes), the walk cut to the
+  nearest records and the notice said, none when the chain fits; the Slicer between the chain's ends, between two of its
+  middle records, and "No path found within these bounds" with a depth of 3; a lattice of 42 records, each joining the two
+  before (paths from its top to its root growing as Fibonacci's numbers, about 10^8), each record drawn once by the
+  Navigator both ways and the Slicer, in about 150 ms each. The query `ancestors` of `src/test/pages/queries` (any
+  catalogue: `backwardtraversal_star` from a record's output, within a depth) gives the same records in the Querier. The
+  identifiers the tests give their records' inputs are now 1000000 + i, no record of a run, so that their records link to
+  none and the walks find only the chains' (with derived values as measurements, `100 + i` had linked the Composer's
+  records into the lattice). The Querier asks for every query's chart (`query.plot/<name>`), and the browser logs the 404
+  of a query without one as an error: ignored by the tests. Run: 22 passed, the two expected failures above.
+- *Activity (Luc, 2026-12-23: "have you checked the load metrics / charts returned by ps?").* The Activity test had checked
+  one count (`ps.records` in the last hour, above 0) and that a chart was drawn. `06-activity` replaces it: a known load
+  through the API (four messages of one record, one of three, two that fail, a template the service has not), then
+  `provapi/activity/summary.json`: `ps.statements`, `ps.records` and `ps.statements.failed` grown by it exactly in the hour,
+  day and week (at least by it in the minute), minute ≤ hour ≤ day ≤ week, last seen within the minute; `series.json` of
+  each window: steps of its width (10 s, 1 min, 30 min, 6 h), aligned, adding up to the summary's counts. In the page, for
+  each window: its table is the service's summary (every kind and count, its description, "s ago"), its chart a stacked
+  bar per step of the window for each kind, dense, adding up to the series, with its title and legend; paused, it asks
+  nothing; resumed, every second as its field says, with a new record counted; hidden, it stops. Found and fixed: the
+  chart's legend was drawn over its title in every window (`form2.html`, `renderActivitySeries`: the title at the top of
+  the chart, the legend under it); the test now checks they are apart, and failed on the old page.
+
+**Left.** The plugin-only catalogue's service faults, T66 (relations not stored, Browser tab, black cells); JSweet, the `.0` of
+floats and a test of the library's JavaScript, T67; the other data types in the page tests, T70; the faults found above and
+before (the in-memory index, the template address behind a proxy, the Querier's table after an error).
+
+---
+
+### 🟡 T52: The service fails to start when the catalogue has no dispatch rows
+
+**Priority**: 🟡 MEDIUM.  **Category**: Service / SQL.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+`TemplateQuery.generateClearAndPopulateBackwardDispatch` (`TemplateQuery.java`, about line 5189 on `development2_0`) always
+appends `INSERT INTO backward_dispatch (...) VALUES`, then the rows. With none, PostgreSQL answers `syntax error at end of input`,
+from `generateTraversalMethods`, and the service does not start. Found with the one-template catalogue of the blog post "Build and
+share your own template catalogue".
+
+**Fix (proposed).** Write the `INSERT` only when there are rows (keep `CREATE TABLE`, `TRUNCATE` and the indexes).
+
+**DoD.** A service for a one-template catalogue starts, and its traversals return nothing rather than failing; a test of the
+generated SQL with no rows.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. No `INSERT` without rows, for `backward_dispatch` and for `predecessor_table`, which had the same fault.
+*Tests*: `BackwardDispatchRowsTest` (two new cases); the SQL generated for no rows was run on PostgreSQL, and the traversals return nothing.
+Not tried by starting a service with a catalogue of one template.
+
+---
+
+### 🟡 T51: `IndexedDocument.add` takes time quadratic in the number of relations that share a node
+
+**Priority**: 🟡 MEDIUM.  **Category**: Core / prov-model.  **Filed 2026-12-22**, from the blog posts of the book launch (`provenance-blog-drafts`).
+
+Measured for the blog post "What does provenance cost?" (`provconvert` 2.6.1-SNAPSHOT, `-log2prov` with the `Plotting`
+template of post 20): 1,000 lines 1.24 to 1.37 s (0.4 s of which to start), 2,500 lines 4.0 s, 5,000 lines 16.5 s, 10,000 lines
+70.6 and 77.8 s; PROV-JSON output the same as PROV-N. Every run uses the same curve, configuration and agent, so the lists of
+relations on those nodes grow with the log. A thread dump shows `Used.equals` and `WasAttributedTo.equals` (through
+`getIndexedAttributes`) under `IndexedDocument.add` (`IndexedDocument.java`, lines 597, 609, 703) from `IndexedDocument.doAction`.
+
+**Fix (proposed).** Look relations up in a hash set (or map) keyed on the relation, alongside the per-node lists; check that
+`hashCode` agrees with `equals` for the vanilla relations, attributes included.
+
+**DoD.** 10,000 lines in about ten times the time of 1,000; the merge gives the same document as before on the library's
+tests.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. An equal relation has the same nodes, so a new one is compared only with those of the same effect, cause,
+id, and activity (delegation) or plan (association): no need of `hashCode`. *Measured* with `provconvert -log2prov` and `PleadTransforming`, one agent
+and one method for all the lines: 10,000 lines 0.9 s instead of 25.5 s, 1,000 lines 0.6 s instead of 1.0 s, and the same file, byte for byte. The
+102 readable documents of the library and of the tests give the same merge, in the same order. *Tests*: `IndexedDocumentTest` (two new). *Left*: relations
+with the same nodes and no id, which differ by their attributes or times only, are still compared with one another. Not measured with `Plotting`.
+
+---
 
 ### 🟡 T49: Structured values: decimals, dates, records and lists
 
@@ -80,7 +954,13 @@ default) gives the request and reply classes Jackson's annotations: a field whos
 
 **Found on the way, and fixed by T38**: with the original compiler the library's three `LocalEnactor.py` (pg, ptm, plead) had `super().unknown(BeanLocalEnactor3(...), List())`; they now have `super().__init__(...)`. No other difference in the generated Python.
 
+**Since then**: T50 writes `String.concat` as `+` and `String.valueOf` as `str(...)`; the `int.valueOf` and `float.valueOf` calls remain.
+
 **Not run by the build**: the library pom's `python.test` execution is commented out, so nothing ever ran them since the PAST emitter replaced the earlier Python writer. **Proposed**: (a) map the Java static calls the library's templates use in the Python emitter (`Integer.valueOf` → `int(...)`, `Double.valueOf`/`Float.valueOf` → `float(...)`, `String.valueOf` → `str(...)`, `String.concat` → `+`), with a test that compiles and imports the generated Python; (b) update the tests (the imports, the overload names), or retire them; (c) decide whether `python.test` runs in the library's build. Related: T33 (fixed): the shape is now `None if record[5] is None else int.valueOf(...)`. **Not done**: any of it.
+
+**Built 2026-12-22** with T63: (a) `Integer.valueOf(x)` and `Long.valueOf(x)` are `int(x)`, `Double` and `Float` `float(x)`, and
+`Boolean.valueOf(x)` compares the text with `true`; (b) the four scripts are corrected and pass; (c) the library's build runs its two
+scripts from a JUnit test, `PythonTest`, which does nothing when python3 is not installed; the commented `python.test` is removed.
 
 ---
 
@@ -314,6 +1194,12 @@ has no mapping for a static runtime call.
   (the Python files of `CompilerTest`'s catalogue are in it; Rust and jsweet output are not generated by either).
   A reader of a `cbindings` file outside the compiler (the webjar copies it verbatim, with the `@inJson` entries).
 
+**Checked 2026-12-22** on the branch `claude/t50-generated-python-8deb06`: the project schema through `ajv`, not done at stage 2, on the 45 catalogues found on this machine. It had faults, now fixed: only the *first*
+template of a catalogue was checked (`"items": [...]` describes the elements by position; the same for `sharing`, `search` and others); `@type` could be any text; `interfaces` of a simple template was
+refused, though the compiler reads it; `script`, `script_dir`, `jsweet`, `jsonschema` and `documentation` were required, though the compiler does without. No catalogue that was valid is now
+refused; the blog's catalogues are now valid. `CatalogueSchemaTest` fails with the earlier schema. Still refused, as before: two catalogues in an old format, and one whose `sql.tables` have no
+`created_at` (whether the compiler needs it was not looked at).
+
 ---
 
 
@@ -340,6 +1226,12 @@ one per image output, overlapping where the cores allow.
 
 **DoD.** The png and svg of one document come from one `dot` run; `validate-ttf` starts one process per batch; the timing
 harness of T29 (a `BatchExecutor` subclass timing tasks and serialisers) shows the ttf time as the necessary `dot` runs.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`, the first three points. The formats with one layout (png, svg) come from one run of `dot` (`LayoutSerialiser` in
+prov-model, implemented by prov-dot's `ProvSerialiser`, grouped by the tasks' `BatchExecutor`); `validate-ttf` runs `ajv` once; `ProvToDot` waits for
+`dot`, reads its messages, and **reports its failure**, where one got an empty file. *Checked*: the tasks files `ttf-generic.json` and `ttf-pg.json` make 8 runs
+instead of 13, with identical images; `DotRunTest`; `ajv` with three files, one of them invalid. *Not checked*: the timings on provenance-templates-library,
+and the plugin's goals in a build. The last two points are as they were.
 
 ---
 
@@ -377,6 +1269,14 @@ failed check should be shown (and retried), not left blank.
 **DoD.** With ~2,000 records listed, every row on screen gets its tick or cross in headless Chromium without the book
 script's recheck, the page sends at most a page's worth of checks per draw, and a failed check is visible as such.
 
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`: the hashes are checked when their rows are drawn, one request for each row of the page; a check that failed
+shows an orange question mark, and the next draw tries it again. With a limit, the list is of the *latest* records (`TemplateQuery`: the query grouped
+and limited without an order). A record with a line break in a text is read to its end, where it had a cross before. *Checked* in the built-in browser
+(Chromium), with the page's functions in a small page and 2,000 records: 10 requests for the first page instead of 2,000; the record changed in the
+store has a cross, the others a tick; with the requests failing, ten question marks, and ten ticks once they work. *Not checked*: the whole dashboard, and
+the book's service. *Left*: the hashes of before 2026-05-01 that are not reproduced (not looked at: it needs the book's store), and the composite rows.
+**For the book's scripts**: `getRecordAsCsv` is gone, and with it the need for `waitForHashVerdicts`.
+
 ---
 
 ### 🟡 T26: log2prov cannot read composite template records
@@ -404,6 +1304,13 @@ builder). Still open here: a FileBuilder for composites, the composite `toBean`'
 proxy calls it with an `Object[]`), the literal `\n` in composite records.
 DoD: a log of `packing_composite` records round-trips through `-log2prov` to the same PROV as the composite's expansion.
 
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. There is no builder for a composite, as its provenance is that of its elements: the generated `Init` declares each composite
+(`FileBuilder.registerComposite`: qualified name, short name, template of the elements), so its slot is gone, and log2prov takes its record for a header and reads the elements' records
+as any others. The generated Java and Python clients write real line breaks between the records; logs with the literal `\n` of earlier clients are still read, and the service splits
+both forms. *Checked*: `T26CompositeLogTest` (t50's composite, not `packing_composite`): the elements logged by a composite, and logged by themselves, give the same documents, one for
+each element; `CompositeCsvLinesTest`. The hash of a composite's elements is that of each element's line, without separators, so it does not change. *Not checked*: the transport
+catalogue; the SQL and kernel outputs of log2prov on a composite log.
+
 ---
 
 ### ⬜ T21: Bindings files in yaml format
@@ -412,6 +1319,12 @@ DoD: a log of `packing_composite` records round-trips through `-log2prov` to the
 **In TODO.md by 2026-05-24.**
 
 Accept bindings files in yaml format, update schema validation, and add -bindingsformat option to template instantiation, update service instantiation page, change chapter 5 book entry.
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. Bindings in yaml are read by `provconvert` (`-bindformat yaml`, an option that existed and did nothing; by default
+the extension `.yaml` or `.yml` decides), by the tasks files (extension), and by the translator's instantiation form (what does not start with `{` is
+taken for yaml; the page says so). `validate-bindings` converts them to JSON for `ajv`. A key with an at sign must be quoted: `"@id": ex:a`. *Checked*:
+`BindingsFormatTest`; the same document from both formats, on the command line and from the service. The service stored, and served as `/bindings`,
+bindings without their variables, in either format: also fixed. *Left*: the compiler's `cbindings` are JSON only; **chapter 5 of the book** (Luc).
 
 ---
 
@@ -442,6 +1355,12 @@ public class CsvConfigurator4Outputs implements TableConfigurator {
 }
 ```
 
+**Looked at 2026-12-22, not built; to be closed if Luc agrees.** The form above compiles, but with an *unchecked* warning for each method of each configurator (a plain method that
+implements a generic one). What it would remove is few casts: those in the generated configurators (`((XBuilder) builder)...`, `((XBean) o)`) come from `Function<Object,String>`, the
+common type that the dispatcher's maps need. What it would lose is the check of `Logger.initializeBeanTable(TableConfigurator<T>)`: with a type for each method nothing ties the
+map's type to the configurator, and in a trial a `Map<String,String>` filled with functions was accepted by the compiler and failed with a `ClassCastException` when read. It would
+also break the hand-written configurators of the users' projects (`implements TableConfigurator<...>`).
+
 ---
 
 ### ⬜ T3: script.sh points to the proper library
@@ -450,6 +1369,11 @@ public class CsvConfigurator4Outputs implements TableConfigurator {
 **In TODO.md by 2026-04-15.**
 
 script.sh in prov-template-compiler needs to point to the proper library
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`. The script named three jars, of which `<name>-<version>.jar` never exists (that project has only modules). It now names the
+two there are, says which one is missing, and takes other jars from `TEMPLATE_LIBRARY`, for a catalogue compiled into a library with its own name
+(as `prov-template-library`); `PROVCONVERT` can be set too. It uses bash, which its arrays need. *Checked*: `T54NoScriptTest`, with a stand-in for
+`provconvert`.
 
 ---
 
@@ -466,6 +1390,11 @@ __PROV_DELEGATION (delegate, delegate_rel, responsible, responsible_rel, activit
 (,'agent',,'agent',1517,'activity','plead_filtering',152,'--0--');
 ```
 
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`: no row of `__PROV_DELEGATION` when the record has no delegate or no responsible (`RelationMapping`); before, a row with
+a null. An end that is not a variable of the template is still written as null. The other relations are as they were. *Tests*: `DelegationRowsTest`.
+*Left*: the rows already in the stores: `DELETE FROM __PROV_DELEGATION WHERE delegate IS NULL OR responsible IS NULL` removes them, but also those of the
+templates with an agent that is not a variable.
+
 ---
 
 ### ⬜ T5: PC1FullTest in prov-dot
@@ -474,6 +1403,8 @@ __PROV_DELEGATION (delegate, delegate_rel, responsible, responsible_rel, activit
 **In TODO.md by 2026-04-15.**
 
 PC1FullTest.java in prov-dot no longer working
+
+**Works, 2026-12-22**: the test passes as it is, with graphviz 14.1.5 and JDK 25 (its drawings were not looked at). For Luc to retire.
 
 ---
 
@@ -484,6 +1415,8 @@ PC1FullTest.java in prov-dot no longer working
 
 upgrade scala version
 
+**Done already**: `pom.xml` has Scala 3.9.0, the latest LTS (noted 2026-12-22). For Luc to retire.
+
 ---
 
 ### ⬜ T7: templateIT fails with Mongo
@@ -492,6 +1425,10 @@ upgrade scala version
 **In TODO.md by 2026-04-15.**
 
 templateIT fails when service is usign mongo.
+
+**Works, 2026-12-22**: the test is `InstantiaterIT` now. It passes, and the 159 tests of `TranslateIT` too, on the translator service with MongoDB 6.0
+and Redis 8, in containers made for the test. On the way: **`mongo_port` was ignored**, and the port always 27017; fixed on the branch `claude/t50-generated-python-8deb06`. The unit tests of
+`prov-storage-mongodb` write to `localhost:27017`, whatever is there: not run, and not changed.
 
 ---
 
@@ -545,3 +1482,9 @@ Caused by: java.lang.ClassCastException: class java.lang.Long cannot be cast to 
     at org.quartz.core.JobRunShell.run(JobRunShell.java:202) ~[quartz-2.3.2.jar:?]
 
 ```
+
+**Built 2026-12-22** on the branch `claude/t50-generated-python-8deb06`, two causes. (1) The entry of the original template was not put back in the index with its storage id (`ActionExpand`): with
+Redis, the job found it empty and left the document in the store, which is the file of this task. (2) The threads of the requests and the job shared one
+Redis connection, hence the `ClassCastException` and the time-outs: each operation now takes one from the pool. *Checked*: the translator service with
+Redis, MongoDB and a deletion after 4 s: one entry and one document stayed before, none after; `RedisConcurrencyIT` (needs `-Dtest.redis.port`) fails
+before and passes after. *Left*: what earlier versions did not delete is still in the stores.

@@ -43,6 +43,7 @@ public class StorageSetup extends org.openprovenance.prov.service.translation.st
 
         MongoGenericResourceStorage<ValidationReport> reportStorage= new MongoGenericResourceStorage<>(
                 mongoHost,
+                configuration.mongo_port,
                 mongoDbName,
                 ActionValidate.REPORT_KEY,
                 mapper,
@@ -52,7 +53,7 @@ public class StorageSetup extends org.openprovenance.prov.service.translation.st
 
         utilsConfig.genericResourceStorageMap.put(ActionValidate.REPORT_KEY, reportStorage);
 
-        MongoAsciiBlobStorage matrixStorage= new MongoAsciiBlobStorage(mongoHost, mongoDbName, ActionValidate.MATRIX_KEY);
+        MongoAsciiBlobStorage matrixStorage= new MongoAsciiBlobStorage(mongoHost, configuration.mongo_port, mongoDbName, ActionValidate.MATRIX_KEY);
         ServiceShutdownListener.registerForShutdown(matrixStorage::close);
         utilsConfig.genericResourceStorageMap.put(ActionValidate.MATRIX_KEY, matrixStorage);
 

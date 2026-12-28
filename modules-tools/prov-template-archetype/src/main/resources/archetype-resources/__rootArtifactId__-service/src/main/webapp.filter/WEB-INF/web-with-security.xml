@@ -87,6 +87,11 @@
   </filter-mapping>
   <filter-mapping>
     <filter-name>OidcFilter</filter-name>
+    <url-pattern>/form2.html</url-pattern>
+    <dispatcher>REQUEST</dispatcher>
+  </filter-mapping>
+  <filter-mapping>
+    <filter-name>OidcFilter</filter-name>
     <url-pattern>/expander.html</url-pattern>
     <dispatcher>REQUEST</dispatcher>
   </filter-mapping>

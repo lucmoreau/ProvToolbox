@@ -75,7 +75,9 @@ public class RelationMapping {
             case PROV_ASSOCIATION:
                 return composeQueryAssociation(template, id, record, relation, foreignTables, rels);
             case PROV_DELEGATION:
-                return composeQueryDelegation(template, id, record, relation, foreignTables, rels);
+                // nobody acts on behalf of nobody: no row without a delegate and a responsible (T4)
+                rels.values().removeIf(ends -> isEmpty(record, ends.get(0)) || isEmpty(record, ends.get(1)));
+                return rels.isEmpty() ? null : composeQueryDelegation(template, id, record, relation, foreignTables, rels);
             case PROV_SPECIALIZATION:
                 return composeQuerySpecialization(template, id, record, relation, foreignTables, rels);
             case PROV_MEMBERSHIP:
@@ -320,6 +322,11 @@ public class RelationMapping {
         };
 
         return composeQuery_wdf;
+    }
+
+    /** Whether the record gives no value to this variable; false for an end which is not a variable (-1). */
+    private boolean isEmpty(Object[] record, Integer in) {
+        return in != null && in != -1 && (record[in] == null || record[in].toString().isEmpty());
     }
 
     private String getEntryIfNotMinus1(Object[] record, Integer in) {

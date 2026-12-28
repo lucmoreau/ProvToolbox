@@ -16,6 +16,7 @@ import org.openprovenance.prov.template.compiler.common.Constants;
 import org.openprovenance.prov.template.compiler.configuration.*;
 import org.openprovenance.prov.template.compiler.expansion.CompilerBuilderInterface;
 import org.openprovenance.prov.template.compiler.expansion.CompilerExpansionBuilder;
+import org.openprovenance.prov.template.compiler.expansion.RustDocumentWriter;
 import org.openprovenance.prov.template.compiler.expansion.CompilerTypeManagement;
 import org.openprovenance.prov.template.compiler.expansion.CompilerTypedRecord;
 import org.openprovenance.prov.template.compiler.integration.CompilerIntegrator;
@@ -176,6 +177,10 @@ public class ConfigProcessor implements Constants {
 
         try {
             configs = objectMapper.readValue(new File(addBaseDirIfRelative(template_builder, inputBaseDir)), TemplatesProjectConfiguration.class);
+            // RS3: the descriptor of this catalogue, collected as its templates are generated
+            catalogueDescriptor = new CatalogueDescriptor(compilerUtil, (key, schema) -> compilerQueryInvoker.sqlConversionFor(key, schema, schema.getTemplate()));
+            compilerCommon.catalogueDescriptor = catalogueDescriptor;
+            compilerExpansionBuilder.rustDocuments.clear();
 
             // Output directories from the catalogue are relative to the project being
             // generated, not to the current working directory: in a multi-module reactor
@@ -304,6 +309,13 @@ public class ConfigProcessor implements Constants {
             generateJSonSchemaEnd(configs, cli_src_dir);
 
             generateSQLEnd(configs, cli_src_dir);
+            // RS3: the catalogue's descriptor, beside its SQL script; and in the Rust sources, with the link from each bean of inputs to its outputs
+            if (configs.sqlFile!=null && catalogueDescriptor!=null && !catalogueDescriptor.isEmpty()) {
+                catalogueDescriptor.write(configs, cli_src_dir +"/../resources");
+                if (configs.rust_dir!=null) catalogueDescriptor.writeRust(configs, locations, configs.rust_dir, java.nio.file.Path.of(cli_src_dir + "/../resources", configs.sqlFile));
+            }
+            // DR5: the documents of any template of the catalogue, in Rust
+            if (!compilerExpansionBuilder.rustDocuments.isEmpty()) RustDocumentWriter.writeCatalogue(configs.rust_dir, compilerExpansionBuilder.rustDocuments);
             generateDocumentationEnd(configs, cli_src_dir);
             generateTurtleEnd(configs, cli_src_dir);
             generatePrivacyRegister(cli_webjar_dir);
@@ -512,6 +524,9 @@ public class ConfigProcessor implements Constants {
         if (configs.turtle!=null) new CompilerTurtle(compilerUtil).generateTurtle(configs, cli_src_dir +"/../resources", compilerFlow.getModels());
     }
 
+    /** RS3: the descriptor of the catalogue being compiled. */
+    private CatalogueDescriptor catalogueDescriptor;
+
     public void generateSQLEnd(TemplatesProjectConfiguration configs, String cli_src_dir) {
         if (configs.sqlFile!=null) compilerSQL.generateSQLEnd(configs.sqlFile, cli_src_dir +"/../resources", getReferencedSqlTables());
     }
@@ -586,6 +601,12 @@ public class ConfigProcessor implements Constants {
 
         SpecificationFile logger=compilerLogger.generateLogger(configs, locations, LOGGER + DOT_JAVA_EXTENSION, getInputOutputMaps());
         logger.save();
+
+        for (String aPackage : compilerCommon.getCsvTextPackages()) {
+            writeCsvText(locations.convertToDirectory(cli_src_dir, aPackage), aPackage, "java");
+            if (configs.python_dir != null) writeCsvText(configs.python_dir + "/" + aPackage.replace('.', '/'), aPackage, "py");
+            if (configs.javascript_dir != null) writeCsvText(configs.javascript_dir + "/" + aPackage.replace('.', '/'), aPackage, "js");
+        }
 
         SpecificationFile intface=compilerLogger.generateBuilderInterface(configs, openprovenance_dir, locations, BUILDER_INTERFACE );
         intface.save();
@@ -858,7 +879,16 @@ public class ConfigProcessor implements Constants {
 
         SpecificationFile.finalizeCodeGeneration();
 
-        compileRustProject(configs.rust_dir, configs.name,configs.version);
+        // T53: the runtime of the generated JavaScript, and the bundle that a page loads
+        if (configs.javascript_dir != null) {
+            org.openprovenance.prov.template.compiler.past.emitter.JavaScriptBundle.write(configs.javascript_dir);
+        }
+
+        if (configs.rust_crate != null) {   // RS2: a library crate of this catalogue, where rust_dir says; cargo is not run
+            org.openprovenance.prov.template.compiler.past.emitter.RustProjectGenerator.writeLibraryCrate(configs.rust_dir, configs.rust_crate, configs.version, configs.rust_store_api, configs.rust_prov_model, configs.rust_store_server);
+        } else {
+            compileRustProject(configs.rust_dir, configs.name,configs.version);
+        }
 
     }
 
@@ -1102,6 +1132,7 @@ public class ConfigProcessor implements Constants {
 
 
                 if (configs.sqlFile!=null) compilerSQL.generateSQLInsertFunction(jsonschema + SQL_INTERFACE, templateName, templateFullyQualifiedName, locations, consistsOf, cli_src_dir + "/../sql", bindingsSchema, sharing, getInputOutputMaps(), configs.search);
+                if (catalogueDescriptor!=null) catalogueDescriptor.composite(templateName, templateFullyQualifiedName, catalogueDescriptor.outputsClass(configs, locations, templateName, templateFullyQualifiedName), consistsOf, sharing, templateName + LINKER_SUFFIX);   // RS3
 
                 SimpleTemplateCompilerConfig config = new SimpleTemplateCompilerConfig();
                 config.name = compositeBeanNameClass;
@@ -1257,4 +1288,20 @@ public class ConfigProcessor implements Constants {
         cp.processTemplateGenerationConfig(args[0],inputBaseDir, cbindingsBaseDir, outputBaseDir, templatePath, pf);
     }
 
+
+    /**
+     * T60: writes the class that escapes the texts of a record in CSV, which the generated builders call, next to them: a client needs no other library for it.
+     * T87: in the package of the builders, not in org.openprovenance.prov.client: JSweet makes an object org for a class there, which hides the org of the
+     * candy, and with it org.openprovenance.prov.utils.Pseudonyms.
+     */
+    static void writeCsvText(String directory, String aPackage, String extension) {
+        String file = CSV_TEXT + "." + extension;
+        try (java.io.InputStream in = ConfigProcessor.class.getResourceAsStream("/client/" + file)) {
+            java.nio.file.Path dir = java.nio.file.Files.createDirectories(java.nio.file.Path.of(directory));
+            String text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            java.nio.file.Files.writeString(dir.resolve(file), text.replace("${PACKAGE}", aPackage));
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
 }

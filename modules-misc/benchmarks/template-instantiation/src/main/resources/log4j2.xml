@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- No logging: a log line would be I/O inside the measured path. -->
+<Configuration status="OFF">
+    <Loggers>
+        <Root level="OFF"/>
+    </Loggers>
+</Configuration>

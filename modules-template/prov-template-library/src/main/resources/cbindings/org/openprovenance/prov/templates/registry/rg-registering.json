@@ -1,0 +1,53 @@
+{
+    "var": {
+        "registering": [
+            {
+                "@id": "act:*",
+                "@type": "xsd:int",
+                "@documentation": "The activity of registering",
+                "@input": "false",
+                "@output": "true",
+                "@sql.table": "activity"
+            }
+        ],
+        "item": [
+            {
+                "@id": "itm:*",
+                "@type": "xsd:int",
+                "@documentation": "The item registered: an item is registered once, and registering it again answers with the first registration",
+                "@input": "compulsory",
+                "@examplar": 17,
+                "@output": "false",
+                "@sql.table": "item",
+                "@unique": true
+            }
+        ],
+        "registrar": [
+            {
+                "@id": "ag:*",
+                "@type": "xsd:int",
+                "@documentation": "The person who registers",
+                "@input": "compulsory",
+                "@sql.table": "agent"
+            }
+        ],
+        "label": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:string",
+                    "@documentation": "A label for the item",
+                    "@input": "optional",
+                    "@sql.type": "nullableTEXT"
+                }
+            ]
+        ]
+    },
+    "context": {
+        "ag": "${PROV_API}/live/agent/",
+        "act": "${PROV_API}/live/activity/",
+        "itm": "${PROV_API}/live/item/"
+    },
+    "template": "rg_registering",
+    "@documentation": "The registration of an item, which is registered once: a test catalogue with a unique variable (T73)."
+}

@@ -23,6 +23,7 @@ import org.openprovenance.prov.template.compiler.common.BeanDirection;
 import org.openprovenance.prov.template.compiler.common.Constants;
 import org.openprovenance.prov.template.compiler.configuration.SimpleTemplateCompilerConfig;
 import org.openprovenance.prov.template.compiler.configuration.TemplatesProjectConfiguration;
+import org.openprovenance.prov.template.compiler.past.CastExpression;
 import org.openprovenance.prov.template.compiler.past.Expression;
 import org.openprovenance.prov.template.compiler.past.PastFactory;
 import org.openprovenance.prov.template.compiler.past.type.ClassName;
@@ -760,6 +761,25 @@ public class CompilerUtil {
         }
     }
 
+
+    /**
+     * T53: the value of a variable of a template, of declared type cl, from an element of an array of objects that is not a
+     * string: a number of the declared type, from any number, through {@code ((Number) value).doubleValue()},
+     * {@code intValue()}, ..., since a record read from JSON has 16 (an Integer) for a float; a cast for another type.
+     */
+    public Expression fromRecordValue(Class<?> cl, ClassName pastType, Expression value) {
+        String accessor = (cl == null) ? null : switch (cl.getName()) {
+            case "java.lang.Integer" -> "intValue";
+            case "java.lang.Long" -> "longValue";
+            case "java.lang.Float" -> "floatValue";
+            case "java.lang.Double" -> "doubleValue";
+            default -> null;
+        };
+        if (accessor == null) {
+            return CastExpression.CAST(pastType, value);
+        }
+        return METHOD_CALL(CastExpression.CAST(ClassName.NUMBER, value), accessor, List.of());
+    }
 
     public String getConverterForDeclaredType(Class cl) {
         if (cl != null) {

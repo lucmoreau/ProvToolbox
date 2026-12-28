@@ -1,0 +1,2 @@
+{ "trace": { "type": "bar", "x": "column::relation", "y": "column::records", "name": "records" },
+  "layout": { "title": { "text": "Records per table" } } }

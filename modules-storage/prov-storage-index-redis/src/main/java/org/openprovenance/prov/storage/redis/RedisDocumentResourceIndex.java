@@ -9,6 +9,7 @@ import redis.clients.jedis.Jedis;
 
 import java.text.DateFormat;
 import java.util.*;
+import java.util.function.Function;
 
 import redis.clients.jedis.JedisPool;
 import redis.clients.jedis.JedisPoolConfig;
@@ -32,7 +33,6 @@ public class RedisDocumentResourceIndex implements ResourceIndex<DocumentResourc
     final DateFormat dateFormat = DateFormat.getDateInstance(DateFormat.DEFAULT, loc);
 
 
-    protected final Jedis client;
     private final JedisPool pool;
     // whether this instance owns the pool: closing an owner also closes the pool,
     // stopping the commons-pool eviction timer, so that no pool thread outlives the
@@ -56,23 +56,25 @@ public class RedisDocumentResourceIndex implements ResourceIndex<DocumentResourc
 
     private RedisDocumentResourceIndex(JedisPool pool, boolean poolOwner) {
         this.pool=pool;
-        this.client=pool.getResource();
         this.poolOwner=poolOwner;
     }
 
-    private RedisDocumentResourceIndex(JedisPool pool, Jedis client) {
-        this.pool=pool;
-        this.client=client;
-        this.poolOwner=false;
+    public RedisDocumentResourceIndex getIndex() {
+        return new RedisDocumentResourceIndex(pool, false);
     }
 
-    public RedisDocumentResourceIndex getIndex() {
-        return new RedisDocumentResourceIndex(pool, pool.getResource());
+    /**
+     * Uses a connection of the pool, for one operation: an index is used by several threads at the same time (those of the
+     * requests, and that of the job which deletes resources), and a connection cannot be (T8).
+     */
+    <R> R withClient(Function<Jedis, R> operation) {
+        try (Jedis client = pool.getResource()) {
+            return operation.apply(client);
+        }
     }
 
     @Override
     public void close() {
-        client.close();
         if (poolOwner) {
             pool.close();
         }
@@ -96,7 +98,7 @@ public class RedisDocumentResourceIndex implements ResourceIndex<DocumentResourc
 */
     @Override
     public DocumentResource get(String key) {
-        List<String> values=client.hmget(key, myKeys());
+        List<String> values=withClient(client -> client.hmget(key, myKeys()));
         Map<String,String> m=new HashMap<>();
         for (int i=0; i<myKeys().length; i++) {
             final String value = values.get(i);
@@ -114,7 +116,7 @@ public class RedisDocumentResourceIndex implements ResourceIndex<DocumentResourc
     public void put(String key, DocumentResource dr) {
         logger.debug("put " + key );
         RedisDocumentResource rdr=(RedisDocumentResource)dr;
-        client.hmset(key,rdr.getMap());
+        withClient(client -> client.hmset(key,rdr.getMap()));
 
     }
 
@@ -122,13 +124,13 @@ public class RedisDocumentResourceIndex implements ResourceIndex<DocumentResourc
     @Override
     public void remove(String key) {
         //client.hdel(key,myKeys());
-        Long n=client.del(key);
+        Long n=withClient(client -> client.del(key));
         logger.debug("removed " + key + " " + n);
     }
 
     @Override
     public String newId() {
-        Long count=client.hincrBy(FIELD_VISIBLE_ID, FIELD_VISIBLE_ID,1);
+        Long count=withClient(client -> client.hincrBy(FIELD_VISIBLE_ID, FIELD_VISIBLE_ID,1));
         return "r"+count;
     }
 

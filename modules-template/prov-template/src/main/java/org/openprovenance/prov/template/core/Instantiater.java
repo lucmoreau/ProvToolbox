@@ -119,7 +119,7 @@ public class Instantiater {
 
     private void warnAboutUnusedBindingsVariables(Bindings bindings, String templateFilename, String bindingsFilename, Set<String> freeVariables) {
         if (!displayUnusedBindings) return;
-        Set<String> allBindingsVars= bindings.var.keySet();
+        Set<String> allBindingsVars= new HashSet<>(bindings.var.keySet()); // a copy: the bindings are the caller's
         allBindingsVars.removeAll(freeVariables);
         if (!allBindingsVars.isEmpty()) {
             List<String> sorted=new LinkedList<>(allBindingsVars);

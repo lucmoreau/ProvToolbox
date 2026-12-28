@@ -4,11 +4,11 @@
     <parent>
         <artifactId>modules-template</artifactId>
         <groupId>org.openprovenance.prov</groupId>
-        <version>2.6.0</version>
+        <version>2.6.1</version>
     </parent>
 
     <artifactId>prov-template-library</artifactId>
-    <version>2.6.0</version>
+    <version>2.6.1</version>
 
     <name> |---- PROV-TEMPLATE-LIBRARY</name>
 
@@ -16,27 +16,27 @@
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-n</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
         </dependency>
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-model</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
         </dependency>
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-interop</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
         </dependency>
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-template-compiler</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
         </dependency>
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-template</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
             <classifier>template-library</classifier>
             <type>zip</type>
         </dependency>
@@ -112,6 +112,20 @@
                             </arguments>
                         </configuration>
                     </execution>
+                    <!-- T53: the datatypes catalogue's templates, written by hand, join the folder unpacked from prov-template -->
+                    <execution>
+                        <id>add-datatypes-templates</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>node</executable>
+                            <arguments>
+                                <argument>src/build/add-templates.js</argument>
+                                <argument>${project.basedir}/src/main/templates-datatypes</argument>
+                                <argument>${project.build.directory}/${mini.template.library.folder}/templates</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
                     <execution>
 <!--                        <id>compile-template-plead</id>-->
                         <phase>generate-sources</phase>
@@ -173,28 +187,46 @@
                         </configuration>
                     </execution>
 
-
-                    <!--
-
+                    <!-- T53: a variable of each data type, for the page tests of the archetype (T70: the other types) -->
                     <execution>
-                        <id>python.test</id>
-                        <phase>test</phase>
-                        <goals>
-                            <goal>exec</goal>
-                        </goals>
+                        <id>compile-template-datatypes</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>exec</goal></goals>
                         <configuration>
-                            <executable>python3</executable>
-                            <workingDirectory>${project.basedir}/src/test/python</workingDirectory>
+                            <executable>java</executable>
                             <arguments>
-                                <argument>test.py</argument>
+                                <argument>-classpath</argument>
+                                <classpath />
+                                <argument>org.openprovenance.prov.template.compiler.ConfigProcessor</argument>
+                                <argument>src/main/resources/config/tp_datatypes.json</argument>
+                                <argument>${project.basedir}</argument>
+                                <argument>${project.basedir}/src/main/resources/cbindings</argument>
+                                <argument>${project.basedir}</argument>
+                                <argument>${project.build.directory}/${mini.template.library.folder}/templates</argument>
                             </arguments>
-                            <environmentVariables>
-                                <PYTHONPATH>${project.build.directory}/generated-python:${project.basedir}/src/main/python:$PYTHONPATH</PYTHONPATH>
-                            </environmentVariables>
                         </configuration>
                     </execution>
 
--->
+                    <!-- T73: a unique variable, for the tests of a value registered again. Its template is read where it is written:
+                         it does not join the folder of templates that the page form2.html lists -->
+                    <execution>
+                        <id>compile-template-registry</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>java</executable>
+                            <arguments>
+                                <argument>-classpath</argument>
+                                <classpath />
+                                <argument>org.openprovenance.prov.template.compiler.ConfigProcessor</argument>
+                                <argument>src/main/resources/config/tp_registry.json</argument>
+                                <argument>${project.basedir}</argument>
+                                <argument>${project.basedir}/src/main/resources/cbindings</argument>
+                                <argument>${project.basedir}</argument>
+                                <argument>${project.basedir}/src/main/templates-registry</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
                 </executions>
 
             </plugin>
@@ -309,6 +341,12 @@
                                 </resource>
                                 <resource>
                                     <directory>${project.build.directory}/${package.name}/${package.name.cli}/src/main/js</directory>
+                                    <targetPath>${meta-inf.webjars}/js</targetPath>
+                                </resource>
+                                <!-- T53: the catalogues' JavaScript made by the template compiler (javascript_dir), with its runtime,
+                                     TemplateManager.js and past-bundle.js, for the page form2.html, which needs no JSweet -->
+                                <resource>
+                                    <directory>${project.build.directory}/past-js</directory>
                                     <targetPath>${meta-inf.webjars}/js</targetPath>
                                 </resource>
                                 <resource>

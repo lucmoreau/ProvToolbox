@@ -71,11 +71,11 @@ public class StorageSetup {
         final String mongoDbName = configuration.dbname;
         // each storage owns a MongoClient: close them (connection pools and server
         // monitor threads) when the web application stops
-        MongoDocumentResourceStorage documentStorage = new MongoDocumentResourceStorage(mongoHost, mongoDbName);
+        MongoDocumentResourceStorage documentStorage = new MongoDocumentResourceStorage(mongoHost, configuration.mongo_port, mongoDbName);
         ServiceShutdownListener.registerForShutdown(documentStorage::close);
-        MongoNonDocumentResourceStorage nonDocumentStorage = new MongoNonDocumentResourceStorage(mongoHost, mongoDbName);
+        MongoNonDocumentResourceStorage nonDocumentStorage = new MongoNonDocumentResourceStorage(mongoHost, configuration.mongo_port, mongoDbName);
         ServiceShutdownListener.registerForShutdown(nonDocumentStorage::close);
-        MongoBindingsResourceStorage bindingsStorage = new MongoBindingsResourceStorage(mongoHost, mongoDbName, JsonMapper.builderWithJackson2Defaults().build());
+        MongoBindingsResourceStorage bindingsStorage = new MongoBindingsResourceStorage(mongoHost, configuration.mongo_port, mongoDbName, JsonMapper.builderWithJackson2Defaults().build());
         ServiceShutdownListener.registerForShutdown(bindingsStorage::close);
         utilsConfig.storageManager=documentStorage;
         utilsConfig.nonDocumentResourceStorage=nonDocumentStorage;

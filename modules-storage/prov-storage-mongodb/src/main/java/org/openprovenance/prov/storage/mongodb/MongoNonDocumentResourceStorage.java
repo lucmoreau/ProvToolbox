@@ -39,9 +39,13 @@ public class MongoNonDocumentResourceStorage implements NonDocumentResourceStora
     }
 
     public MongoNonDocumentResourceStorage(String host, String dbname) {
+        this(host, Constants.DEFAULT_PORT, dbname);
+    }
+
+    public MongoNonDocumentResourceStorage(String host, int port, String dbname) {
 
 
-        this.mongoClient = MongoClients.create(new ConnectionString("mongodb://" + host + ":27017"));
+        this.mongoClient = MongoClients.create(new ConnectionString("mongodb://" + host + ":" + port));
         MongoDatabase db = mongoClient.getDatabase(dbname);
 
         this.db=db;

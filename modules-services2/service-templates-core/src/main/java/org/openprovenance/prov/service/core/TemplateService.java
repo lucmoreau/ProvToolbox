@@ -25,6 +25,7 @@ import org.openprovenance.prov.model.Document;
 import org.openprovenance.prov.model.QualifiedName;
 import org.openprovenance.prov.model.interop.CatalogueDispatcherInterface;
 import org.openprovenance.prov.model.interop.PrincipalManager;
+import org.openprovenance.prov.service.core.dispatch.EnactorException;
 import org.openprovenance.prov.service.core.readers.*;
 import org.openprovenance.prov.service.security.pac.RoleAuthorizationGenerator;
 import org.openprovenance.prov.service.security.pac.SecurityConfiguration;
@@ -162,7 +163,14 @@ public class TemplateService {
     }
 
 
-    protected static final ThreadLocal<Map<String,String>> headerInfo = new ThreadLocal<>().withInitial(HashMap::new);
+    /** The file of the private key that signs receipts (see {@link ReceiptSigner}), if {@code receipt.key} is not configured. */
+    public static final String RECEIPT_KEY = "RECEIPT_KEY";
+    /** The files of its retired public keys, if {@code receipt.retired.keys} is not configured. */
+    public static final String RECEIPT_RETIRED_KEYS = "RECEIPT_RETIRED_KEYS";
+    /** The principal of a request without a login. */
+    static final String UNKNOWN_PRINCIPAL = "nil";
+    /** Signs the receipts of the records submitted; null if the service is not configured to. */
+    protected final ReceiptSigner receiptSigner;
 
     public TemplateService(PostService ps) {
         this.pf = new org.openprovenance.prov.vanilla.ProvFactory();
@@ -229,6 +237,7 @@ public class TemplateService {
         }
 
         storageInitialize(conn, sqlInitializer);
+        this.receiptSigner = receiptSigner(conn);
 
         this.activity = newActivityLogger(jdbcURL);
         ActivityLogger.setShared(this.activity);
@@ -243,9 +252,33 @@ public class TemplateService {
         if (securityConfiguration != null) {
             this.queryTemplate.setReaders(securityConfiguration.getReaders());
         }
+        // T57: logged at start; without its lexicon, each explanation would fail, but the service does everything else
+        Lexicon.problem();
         this.templateLogic=new TemplateLogicWithConfig(pf,queryTemplate, this.queryTemplate.getShortNames(), this.catalogueDispatcher, principalManager, utils, om, nlgXplanLibary, nlgPlanSelection, nlgXplanStrategy);
+        this.templateLogic.setReceiptSigner(receiptSigner);
 
 
+    }
+
+    /** The signer of the receipts, null without a key. A key that cannot be used is fatal: a service that was asked to
+     *  sign must not store records without a receipt. */
+    private ReceiptSigner receiptSigner(Connection conn) {
+        String key = configured("receipt.key", RECEIPT_KEY);
+        try {
+            ReceiptSigner signer = ReceiptSigner.make(provAPI, key, configured("receipt.retired.keys", RECEIPT_RETIRED_KEYS));
+            if (signer != null && conn != null) storage.executeStatements(conn, TemplateQuery.ADD_SIGNATURE_COLUMN);
+            logger.info("signed receipts: " + (signer == null ? "none (no receipt.key)" : signer.keySet()));
+            return signer;
+        } catch (SQLException | RuntimeException e) {
+            Fatal.exit(FATAL_SERVICE, "the receipts cannot be signed with the key " + key, e, 1);
+            return null;
+        }
+    }
+
+    /** A value of the template configuration, else of the environment, else null. */
+    private String configured(String name, String variable) {
+        Object value = templateConfiguration.get(name);
+        return value != null ? value.toString() : getSystemOrEnvironmentVariableOrDefault(variable, null);
     }
 
     static class TemplateLogicWithConfig extends TemplateLogic {
@@ -262,26 +295,15 @@ public class TemplateService {
         }
 
         @Override
-        public @NonNull XplainerConfig makeXplainerConfig() {
-            System.out.println("calling new XplainerConfig, library: " + nlgXplanLibrary);
-            System.out.println("calling new XplainerConfig, selection: " + nlgXplanSelection);
-            System.out.println("calling new XplainerConfig, strategy: " + nlgXplanStrategy);
-
-            return new XplainerConfig(nlgXplanLibrary, nlgXplanSelection, nlgXplanStrategy,0);
+        public @NonNull XplainerConfig makeXplainerConfig(int format_option) {
+            return new XplainerConfig(nlgXplanLibrary, nlgXplanSelection, nlgXplanStrategy, format_option);
         }
 
         @Override
         public @NonNull XplainerConfig makeXplainerConfig(String template, int format_option) {
-            System.out.println("calling new XplainerConfig, library: " + nlgXplanLibrary);
-            System.out.println("calling new XplainerConfig, selection: " + nlgXplanSelection);
-            System.out.println("calling new XplainerConfig, strategy: " + nlgXplanStrategy);
-
-            if (Objects.equals(nlgXplanStrategy, "template-based")) {
-                System.out.println("using template " + template);
-                return new XplainerConfig(nlgXplanLibrary, List.of(template), nlgXplanStrategy, format_option);
-            } else {
-                return new XplainerConfig(nlgXplanLibrary, nlgXplanSelection, nlgXplanStrategy, format_option);
-            }
+            return new XplainerConfig(nlgXplanLibrary,
+                    Objects.equals(nlgXplanStrategy, "template-based") ? List.of(template) : nlgXplanSelection,
+                    nlgXplanStrategy, format_option);
         }
     }
 
@@ -400,6 +422,7 @@ public class TemplateService {
         principalManager.setPrincipal(principalAsPreferredUsername);
 
         String headerAcceptProvHash=headers.getHeaderString(HTTP_HEADER_ACCEPT_PROV_HASH);
+        String headerAcceptProvSignature=headers.getHeaderString(HTTP_HEADER_ACCEPT_PROV_SIGNATURE);
 
         logger.debug("post statements id: principal " + principal);
 
@@ -438,6 +461,8 @@ public class TemplateService {
         }
 
         List<Object> result;
+        List<SubmissionReceipts.Receipt> receipts;
+        SubmissionReceipts.begin();
         try {
             if (documentOrCsv.csv!=null) {
                 result=templateLogic.processIncomingCsv(documentOrCsv.csv,acceptHeader);
@@ -450,31 +475,29 @@ public class TemplateService {
         } catch (TemplateLogic.ReshapedResendException e) {
             activity.count(KIND_STATEMENTS_FAILED);
             return utils.composeResponseError(Response.Status.CONFLICT, e.getMessage(), e);
+        } catch (TemplateLogic.UnknownTemplateException | EnactorException e) {
+            activity.count(KIND_STATEMENTS_FAILED);
+            return utils.composeResponseBadRequest(e.getMessage(), e);
         } catch (RuntimeException e) {
             activity.count(KIND_STATEMENTS_FAILED);
             throw e;
         } finally {
             submissionKeyManager.clearSubmissionKey();
+            receipts = SubmissionReceipts.end();
         }
         activity.count(KIND_STATEMENTS);
         activity.count(KIND_RECORDS, result.size());
-        String hash= (headerAcceptProvHash==null)?null:headerInfo.get().get(HTTP_HEADER_CONTENT_PROV_HASH);
-        String location= headerInfo.get().get(HTTP_HEADER_LOCATION);
         switch (acceptHeader) {
             case MEDIA_TEXT_CSV:
-                return ServiceUtils
+                return addReceipts(ServiceUtils
                         .composeResponseOK(templateLogic.streamOutRecordsToCSV(result))
-                        .type(MEDIA_TEXT_CSV)
-                        .header(HTTP_HEADER_CONTENT_PROV_HASH, hash)
-                        .location((location==null)?null:URI.create(location))
+                        .type(MEDIA_TEXT_CSV), receipts, headerAcceptProvHash, headerAcceptProvSignature)
                         .build();
             case APPLICATION_VND_KCL_PROV_TEMPLATE_JSON:
                 StreamingOutput promise= out -> om.writeValue(out,result);
-                return ServiceUtils
+                return addReceipts(ServiceUtils
                         .composeResponseOK(promise)
-                        .type(APPLICATION_VND_KCL_PROV_TEMPLATE_JSON)
-                        .header(HTTP_HEADER_CONTENT_PROV_HASH, hash)
-                        .location((location==null)?null:URI.create(location))
+                        .type(APPLICATION_VND_KCL_PROV_TEMPLATE_JSON), receipts, headerAcceptProvHash, headerAcceptProvSignature)
                         .build();
         }
         return utils.composeResponseBadRequest("unknown accept header " + request.getHeader(HttpHeaders.ACCEPT), new UnsupportedOperationException(request.getHeader(HttpHeaders.ACCEPT)));
@@ -505,7 +528,7 @@ public class TemplateService {
         if (extension.equals("csv")) {
             List<Object> ll=new LinkedList<>();
             for (Object[] record: records) {
-                String csv= catalogueDispatcher.getCsvConverter().get(template).apply(record);
+                String csv= RecordCsv.line(catalogueDispatcher.getCsvConverter(), record); // the line that the hash covers
                 ll.add(csv);
                 ll.add("\n");
             }
@@ -642,7 +665,7 @@ public class TemplateService {
 
 
     public String getPrincipalAsPreferredUsername(Principal principal) {
-        if (principal==null) return "nil";
+        if (principal==null) return UNKNOWN_PRINCIPAL;
         String principalAsPreferredUsername= principal.getName();
         UserProfile profile = RoleAuthorizationGenerator.getProfile(principal.getName());
         if (profile!=null) {
@@ -752,6 +775,14 @@ public class TemplateService {
         String headerAcceptExplanation=headers.getHeaderString(HTTP_HEADER_ACCEPT_PROV_EXPLANATION);
         if (headerAcceptExplanation==null || headerAcceptExplanation.isEmpty()) {
             headerAcceptExplanation="default";
+        }
+
+        String lexiconProblem = Lexicon.problem();
+        if (lexiconProblem != null) {
+            return Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                    .type(MediaType.TEXT_PLAIN_TYPE)
+                    .entity("Explanations are not available: " + lexiconProblem + "\n")
+                    .build();
         }
 
         Principal principal = request.getUserPrincipal();
@@ -903,11 +934,22 @@ public class TemplateService {
 
         logger.info("getTemplatesRecords " + searchConfig);
 
+        try {
+            TemplateQuery.relationName(searchConfig.base_relation);
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).type(MediaType.TEXT_PLAIN).build();
+        }
+
         Principal principal = request.getUserPrincipal();
         String principalAsPreferredUsername = getPrincipalAsPreferredUsername(principal);
 
 
-        List<TemplateQuery.RecordEntry2> records = queryTemplate.queryTemplatesRecords(searchConfig, principalAsPreferredUsername, true);
+        List<TemplateQuery.RecordEntry2> records;
+        try {
+            records = queryTemplate.queryTemplatesRecords(searchConfig, principalAsPreferredUsername, true);
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).type(MediaType.TEXT_PLAIN).build();
+        }
 
         CSVFormat csvFileFormat = CSVFormat.DEFAULT.withHeader();
         StreamingOutput promise= out -> {
@@ -1067,7 +1109,7 @@ public class TemplateService {
     }
 
     @GET
-    @Path("/live/{relation}/{id:\\d+}{extension:(\\.\\w+)?}")
+    @Path("/live/{relation:\\w+}/{id:\\d+}{extension:(\\.\\w+)?}")
     @Tag(name = "template")
     @Produces({ MEDIA_APPLICATION_JSONLD, MEDIA_TEXT_PROVENANCE_NOTATION, MEDIA_IMAGE_SVG_XML })
     @Consumes({MEDIA_APPLICATION_JSON})
@@ -1086,10 +1128,15 @@ public class TemplateService {
 
         //logger.info("accept header " + headers.getAcceptableMediaTypes());
 
-        List<TemplateQuery.RecordEntry2> ll=templateLogic.generateLiveNode(relation, id, principalAsPreferredUsername);
+        List<TemplateQuery.RecordEntry2> ll;
+        try {
+            ll=templateLogic.generateLiveNode(relation, id, principalAsPreferredUsername);
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).type(MediaType.TEXT_PLAIN).build();
+        }
         TableKeyList tableKeyList=new TableKeyList();
         ll.forEach(e -> tableKeyList.key.add(new TableKey() {{
-            isA=e.table_name;
+            isA=queryTemplate.getLongNames().getOrDefault(e.table_name, e.table_name); // T61: queries take the template's full name
             ID=e.key;
         }}));
 
@@ -1168,6 +1215,38 @@ public class TemplateService {
     }
 
     @GET
+    @Path("/signature/template/{template}/{id}")
+    @Tag(name = "template")
+    @Produces({ MEDIA_APPLICATION_JOSE })
+    @Operation(summary = "The signed receipt of a record, as returned in PROV-Signature when it was submitted",
+            responses = { @ApiResponse(responseCode = "200", description = "a JSON Web Signature, in compact form"),
+                          @ApiResponse(responseCode = "404", description = "no receipt: not signed, or not submitted by this user") })
+    public Response getSignature(@Context HttpServletRequest request,
+                                 @Parameter(name = "template", description = "template name", required = true) @PathParam("template") String fullyQualifiedName,
+                                 @Parameter(name = "id", description = "record id", required = true) @PathParam("id") Integer id) {
+        String signature = (receiptSigner == null) ? null
+                : queryTemplate.retrieveSignature(fullyQualifiedName, id, getPrincipalAsPreferredUsername(request.getUserPrincipal()));
+        if (signature == null) return Response.status(Response.Status.NOT_FOUND).build();
+        return Response.ok(signature).type(MEDIA_APPLICATION_JOSE).build();
+    }
+
+    @GET
+    @Path("/receipt-keys")
+    @Tag(name = "template")
+    @Produces({ MEDIA_APPLICATION_JWK_SET })
+    @Operation(summary = "The public keys, current and retired, that check the signed receipts of this service",
+            responses = { @ApiResponse(responseCode = "200", description = "a JSON Web Key Set"),
+                          @ApiResponse(responseCode = "404", description = "this service does not sign") })
+    public Response getReceiptKeys() {
+        if (receiptSigner == null) return Response.status(Response.Status.NOT_FOUND).build();
+        StreamingOutput promise = out -> om.writeValue(out, receiptSigner.keySet());
+        return Response.ok(promise).type(MEDIA_APPLICATION_JWK_SET).build();
+    }
+
+    public static final String MEDIA_APPLICATION_JOSE = "application/jose";
+    public static final String MEDIA_APPLICATION_JWK_SET = "application/jwk-set+json";
+
+    @GET
     @Path("/rehash/template/{template}/{id}")
     @Tag(name = "template")
     @Produces({ MEDIA_APPLICATION_JSON})
@@ -1207,7 +1286,7 @@ public class TemplateService {
     }
 
     @GET
-    @Path("/template/{relation}/last/{count}.json")
+    @Path("/template/{relation:\\w+}/last/{count}.json")
     @Tag(name = "template")
     @Produces({ MEDIA_APPLICATION_JSON })
     public Response getLastNrecordsIds(@Context HttpServletResponse response,
@@ -1235,7 +1314,7 @@ public class TemplateService {
     }
 
     @GET
-    @Path("/template/{relation}/records/{count}.json")
+    @Path("/template/{relation:\\w+}/records/{count}.json")
     @Tag(name = "template")
     @Produces({ MEDIA_APPLICATION_JSON, MEDIA_TEXT_PLAIN })
     public Response getLastNrecords(@Context HttpServletResponse response,

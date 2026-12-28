@@ -1,6 +1,7 @@
 package org.openprovenance.prov.service.security.pac;
 
 import org.pac4j.core.authorization.generator.AuthorizationGenerator;
+import org.pac4j.core.context.CallContext;
 import org.pac4j.core.profile.CommonProfile;
 import org.pac4j.core.profile.UserProfile;
 
@@ -32,9 +33,7 @@ public class GitHubProfiles {
     /** Rewrites the profile produced by pac4j's GitHubClient into the form above. */
     public static class PrincipalGenerator implements AuthorizationGenerator {
         @Override
-        public Optional<UserProfile> generate(org.pac4j.core.context.WebContext context,
-                                              org.pac4j.core.context.session.SessionStore sessionStore,
-                                              UserProfile gitHubProfile) {
+        public Optional<UserProfile> generate(CallContext context, UserProfile gitHubProfile) {
             String login = (String) gitHubProfile.getAttribute(LOGIN);
             return Optional.of(profile(gitHubProfile.getId(), login, gitHubProfile.getAttributes(), gitHubProfile.getClientName()));
         }

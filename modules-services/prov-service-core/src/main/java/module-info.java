@@ -1,4 +1,5 @@
 module prov.service.core {
+    requires transitive java.net.http;
     requires tools.jackson.core;
     requires tools.jackson.databind;
     requires io.swagger.v3.oas.annotations;

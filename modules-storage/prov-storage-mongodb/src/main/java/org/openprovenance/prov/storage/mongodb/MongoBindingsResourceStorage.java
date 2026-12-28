@@ -19,8 +19,12 @@ public class MongoBindingsResourceStorage extends MongoGenericResourceStorage<Bi
         super(dbname,COLLECTION_BINDINGS, mapper, Bindings.class, BindingsWrapper::new);
     }
     public MongoBindingsResourceStorage(String host, String dbname, ObjectMapper mapper) {
+        this(host, Constants.DEFAULT_PORT, dbname, mapper);
+    }
 
-        super(host, dbname,COLLECTION_BINDINGS, mapper, Bindings.class, BindingsWrapper::new);
+    public MongoBindingsResourceStorage(String host, int port, String dbname, ObjectMapper mapper) {
+
+        super(host, port, dbname,COLLECTION_BINDINGS, mapper, Bindings.class, BindingsWrapper::new);
     }
 
 }

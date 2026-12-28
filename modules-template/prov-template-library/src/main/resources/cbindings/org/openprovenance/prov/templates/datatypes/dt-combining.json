@@ -1,0 +1,101 @@
+{
+    "var": {
+        "combined": [
+            {
+                "@id": "msr:*",
+                "@type": "xsd:int",
+                "@documentation": "The measurement combined from the two: a measurement too",
+                "@input": "false",
+                "@output": "true",
+                "@sql.table": "measurement"
+            }
+        ],
+        "first": [
+            {
+                "@id": "msr:*",
+                "@type": "xsd:int",
+                "@documentation": "The first measurement combined",
+                "@input": "compulsory",
+                "@output": "false",
+                "@sql.table": "measurement",
+                "@examplar": 21
+            }
+        ],
+        "second": [
+            {
+                "@id": "msr:*",
+                "@type": "xsd:int",
+                "@documentation": "The second measurement combined",
+                "@input": "compulsory",
+                "@output": "false",
+                "@sql.table": "measurement",
+                "@examplar": 22
+            }
+        ],
+        "combining": [
+            {
+                "@id": "act:*",
+                "@type": "xsd:int",
+                "@documentation": "The activity of combining",
+                "@input": "false",
+                "@output": "true",
+                "@sql.table": "activity"
+            }
+        ],
+        "operation": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:string",
+                    "@documentation": "How they are combined (sum, mean, ...)",
+                    "@input": "compulsory",
+                    "@examplar": "mean",
+                    "@sql.type": "nullableTEXT"
+                }
+            ]
+        ],
+        "weight": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:double",
+                    "@documentation": "The weight of the first",
+                    "@input": "optional",
+                    "@examplar": 0.5,
+                    "@sql.type": "double precision"
+                }
+            ]
+        ],
+        "exact": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:boolean",
+                    "@documentation": "Whether the combination is exact",
+                    "@input": "optional",
+                    "@examplar": true
+                }
+            ]
+        ],
+        "combined_at": [
+            [
+                {
+                    "@value": "*",
+                    "@type": "xsd:dateTime",
+                    "@documentation": "When they were combined",
+                    "@input": "optional",
+                    "@examplar": "2026-12-23T12:00:00Z",
+                    "@sql.type": "timestamptz"
+                }
+            ]
+        ]
+    },
+    "context": {
+        "ag": "${PROV_API}/live/agent/",
+        "act": "${PROV_API}/live/activity/",
+        "smp": "${PROV_API}/live/sample/",
+        "msr": "${PROV_API}/live/measurement/"
+    },
+    "template": "dt_combining",
+    "@documentation": "A measurement combined from two measurements: chains that branch and join (T53 page tests)."
+}

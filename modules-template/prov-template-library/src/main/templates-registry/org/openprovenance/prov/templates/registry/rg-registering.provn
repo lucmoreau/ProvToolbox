@@ -1,0 +1,14 @@
+document
+bundle vargen:view
+prefix vargen <http://openprovenance.org/vargen#>
+prefix tmpl <http://openprovenance.org/ns/tmpl#>
+prefix var <http://openprovenance.org/var#>
+prefix rg <https://openprovenance.org/ns/registry#>
+
+agent(var:registrar,[prov:type = 'rg:Registrar', prov:type = 'prov:Person'])
+entity(var:item,[prov:type = 'rg:Item', rg:label = 'var:label'])
+activity(var:registering,-,-,[prov:type = 'rg:Registering'])
+used(var:registering,var:item,-)
+wasAssociatedWith(var:registering,var:registrar,-)
+endBundle
+endDocument

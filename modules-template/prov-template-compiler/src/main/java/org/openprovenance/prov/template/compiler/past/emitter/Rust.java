@@ -138,11 +138,235 @@ public class Rust implements Emitter<StringBuilder> {
     private boolean currentEmittingTraitDefaultBody = false; // True when inside a trait's default method body
     private String currentMethodFirstParamName = null;      // Raw name of the first param when MutableFirstParam
     private Set<String> currentMethodRefParamNames = new HashSet<>(); // Raw names of &T ref params in current MutableFirstParam method
+    /** Raw names of the parameters of the method being emitted that are references ({@code &T}, {@code &str}): passing one on where a reference is wanted needs no further {@code &}. */
+    private Set<String> currentMethodBorrowedParams = new HashSet<>();
+    /** Raw names of what the method being emitted owns: its parameters taken by value, and its local variables made by a constructor. */
+    private Set<String> currentMethodOwnedNames = new HashSet<>();
+    /** True while emitting a method annotated {@link AbsentText}: a text field of the receiver that it passes on stays an Option. */
+    private boolean currentMethodAbsentText;
+    /** The statement of the method's body being emitted (one of its own, not one nested in it), and those that follow it; null outside a body. */
+    private Statement currentBodyStatement;
+    private List<Statement> currentFollowingStatements;
     /** True while emitting a method that returns null on some path (T46): it returns an Option, and its other returns are wrapped in Some(...). */
     private boolean currentMethodReturnsNullable = false;
     /** True while emitting a getter whose body returns a field of self that is an Option<T>: it returns the Option (T47). */
     private boolean currentMethodReturnsSelfOptionValue = false;
     private TypeName currentMethodReturnType = null;         // Declared return type of the current method (for convertWithType in RETURN handler)
+    /** True while emitting a method that can fail in Rust (RS2b): it returns a Result, its returns are wrapped in Ok(...), and the fallible calls it makes are followed by ?. */
+    private boolean currentMethodFallible = false;
+    /** The names of the parameters of the method being written. */
+    private Set<String> currentMethodParamNames = new HashSet<>();
+
+    /** RS2b: the error of a method that records a bean. Any error can be boxed into it, and it can cross threads. */
+    public static final String FALLIBLE_ERROR = "Box<dyn std::error::Error + Send + Sync>";
+
+    /**
+     * RS2b: the methods that can fail in Rust, though their Java and JavaScript counterparts throw: the methods that record a bean,
+     * {@code process(XInputs) -> XOutputs} of InputOutputProcessor, of TemplateInvoker and of every class that implements them, and
+     * TemplateInvoker's {@code generic_post_and_return}, by which they reach a store. In Rust they return {@code Result<_, }{@value #FALLIBLE_ERROR}{@code >}.
+     */
+    static boolean isFallible(Method method) {
+        if (method.returnType == null) return false;
+        if (org.openprovenance.prov.template.compiler.common.Constants.GENERIC_POST_AND_RETURN.equals(method.name)) return true;
+        return "process".equals(method.name)
+                && method.parameters != null && method.parameters.size() == 1
+                && endsWith(method.parameters.get(0).type, "Inputs")
+                && endsWith(method.returnType, "Outputs");
+    }
+
+    private static boolean endsWith(TypeName type, String suffix) {
+        return type instanceof ClassName && ((ClassName) type).simpleName != null && ((ClassName) type).simpleName.endsWith(suffix);
+    }
+
+    /** RS2b: a call of a method that {@link #isFallible}: known by its name, its one argument (a bean of inputs) and what it returns (a bean of outputs). */
+    private static boolean isFallibleCall(MethodCall mc) {
+        if (mc.operatorKind == MethodCall.MethodCallKind.CONSTRUCTOR_CALL || mc.methodName == null) return false;
+        if (org.openprovenance.prov.template.compiler.common.Constants.GENERIC_POST_AND_RETURN.equals(mc.methodName)) return true;
+        return "process".equals(mc.methodName)
+                && mc.arguments != null && mc.arguments.size() == 1
+                && endsWith(mc.arguments.get(0).inferredType, "Inputs")
+                && (mc.inferredType == null || endsWith(mc.inferredType, "Outputs"));
+    }
+
+    private String fallibleReturn(Method method, String rustType) {
+        return fallible(method) ? "Result<" + rustType + ", " + FALLIBLE_ERROR + ">" : rustType;
+    }
+
+    // ---- the methods that refuse (review C3, C4) --------------------------------------------------------------------
+
+    /** What a method's body holds outside its closures: whether it throws, and the calls it makes. Kept by method, since a class is emitted by an emitter of its own. */
+    private static final Map<Method, Object[]> BODY_FACTS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    private static Object[] bodyFacts(Method method) {
+        Object[] facts = BODY_FACTS.get(method);
+        if (facts == null) {
+            boolean[] throwsOutside = {false};
+            List<MethodCall> calls = new ArrayList<>();
+            collectFacts(method.body, throwsOutside, calls);
+            facts = new Object[]{throwsOutside[0], calls};
+            BODY_FACTS.put(method, facts);
+        }
+        return facts;
+    }
+
+    private static void collectFacts(Object node, boolean[] throwsOutside, List<MethodCall> calls) {
+        if (node == null || node instanceof LambdaExpression || node instanceof Class) return;   // a closure's refusals are its own
+        if (node instanceof Collection) {
+            for (Object o : (Collection<?>) node) collectFacts(o, throwsOutside, calls);
+            return;
+        }
+        if (!(node instanceof Statement)) return;
+        if (node instanceof ThrowStatement) throwsOutside[0] = true;
+        if (node instanceof MethodCall) calls.add((MethodCall) node);
+        for (java.lang.Class<?> c = node.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                if (f.getName().equals("inferredType") || f.getName().equals("annotation")) continue;
+                try {
+                    f.setAccessible(true);
+                    Object value = f.get(node);
+                    if (value instanceof Statement || value instanceof Collection) collectFacts(value, throwsOutside, calls);
+                } catch (IllegalAccessException | RuntimeException e) {
+                    // a node that cannot be read holds nothing this emitter writes
+                }
+            }
+        }
+    }
+
+    private Set<Method> refusingMethods;
+    private final Map<String, List<Method>> refusalCandidates = new HashMap<>();   // "Class.method/arity" and "method/arity"
+    private int refusingRegistrySize = -1;
+    private Class refusingFor;
+
+    private static boolean annotatedFallible(Method method) {
+        return method.annotation != null && method.annotation.stream().anyMatch(a -> a instanceof org.openprovenance.prov.template.compiler.past.annotations.Fallible);
+    }
+
+    /** A method that may be made to return a Result because its body refuses: it gives a value, and belongs to no trait (a trait's declaration and its implementations must agree). */
+    private boolean mayRefuse(Class clazz, Method method) {
+        return method.returnType != null && !isVoidType(method.returnType) && method.body != null
+                && !clazz.isInterface && !clazz.modifiers.contains(Modifier.ABSTRACT)
+                && !method.modifiers.contains(Modifier.ABSTRACT)
+                && !isInterfaceImplementation(method) && !hasPhantomTypeVariable(method);
+    }
+
+    /**
+     * The methods that refuse, of the classes this emitter knows and of the class it is writing: those annotated
+     * {@code rust:@Fallible}, those of a plain class whose body throws outside a closure, and those of a plain class that
+     * call one of them.
+     */
+    private Set<Method> refusingMethods() {
+        if (refusingMethods != null && refusingRegistrySize == classRegistry.size() && refusingFor == currentClass) return refusingMethods;
+        List<Class> classes = new ArrayList<>(classRegistry.values());
+        if (currentClass != null && classes.stream().noneMatch(c -> c == currentClass)) classes.add(currentClass);
+        Set<Method> refusing = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        refusalCandidates.clear();
+        for (Class c : classes) {
+            for (Method m : c.methods) {
+                int arity = m.parameters == null ? 0 : m.parameters.size();
+                refusalCandidates.computeIfAbsent(toPascalCase(c.name) + "." + m.name + "/" + arity, k -> new ArrayList<>()).add(m);
+                refusalCandidates.computeIfAbsent(m.name + "/" + arity, k -> new ArrayList<>()).add(m);
+                if (m.returnType != null && !isVoidType(m.returnType) && (annotatedFallible(m) || (mayRefuse(c, m) && ((Boolean) bodyFacts(m)[0] || callsRefusingRuntime(m))))) refusing.add(m);
+            }
+        }
+        refusingMethods = refusing;
+        refusingRegistrySize = classRegistry.size();
+        refusingFor = currentClass;
+        boolean changed = !refusing.isEmpty();
+        while (changed) {
+            changed = false;
+            for (Class c : classes) {
+                for (Method m : c.methods) {
+                    if (refusing.contains(m) || !mayRefuse(c, m)) continue;
+                    @SuppressWarnings("unchecked") List<MethodCall> calls = (List<MethodCall>) bodyFacts(m)[1];
+                    for (MethodCall call : calls) {
+                        if (refuses(call, c)) {
+                            refusing.add(m);
+                            changed = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return refusing;
+    }
+
+    /** True when the body calls, outside a closure, a function of the Rust runtime that returns a Result. */
+    private static boolean callsRefusingRuntime(Method m) {
+        @SuppressWarnings("unchecked") List<MethodCall> calls = (List<MethodCall>) bodyFacts(m)[1];
+        for (MethodCall call : calls) {
+            if (call.operatorKind == MethodCall.MethodCallKind.STATIC_METHOD_CALL && call.className instanceof ClassName && call.methodName != null) {
+                RustRuntimeCalls.Spec runtime = RustRuntimeCalls.lookup(((ClassName) call.className).simpleName, call.methodName);
+                if (runtime != null && runtime.unwrap()) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when every method this call can mean, seen from a method of {@code owner}, refuses. */
+    private boolean refuses(MethodCall mc, Class owner) {
+        if (mc.operatorKind == MethodCall.MethodCallKind.CONSTRUCTOR_CALL || mc.operatorKind == MethodCall.MethodCallKind.OBJECT_ACCESSOR
+                || mc.operatorKind == MethodCall.MethodCallKind.FUNCTIONAL_INTERFACE_CALL || mc.methodName == null) return false;
+        if (refusingMethods == null || refusingMethods.isEmpty()) return false;
+        int arity = mc.arguments == null ? 0 : mc.arguments.size();
+        String className = null;
+        boolean known = true;
+        if (mc.operatorKind == MethodCall.MethodCallKind.STATIC_METHOD_CALL) {
+            className = mc.className instanceof ClassName ? ((ClassName) mc.className).simpleName : null;
+        } else if (mc.operatorKind == MethodCall.MethodCallKind.SUPER_METHOD_CALL) {
+            className = owner != null && owner.superclass instanceof ClassName ? ((ClassName) owner.superclass).simpleName : null;
+        } else if (mc.object == null || (mc.object instanceof Variable && ("this".equals(((Variable) mc.object).name) || "self".equals(((Variable) mc.object).name)))) {
+            className = owner == null ? null : owner.name;
+        } else if (mc.object.inferredType instanceof ClassName) {
+            className = ((ClassName) mc.object.inferredType).simpleName;
+        } else {
+            known = false;
+        }
+        List<Method> candidates = null;
+        if (className != null) {
+            Class c = classRegistry.get(toPascalCase(className));
+            if (c == null && owner != null && toPascalCase(owner.name).equals(toPascalCase(className))) c = owner;
+            if (c == null) known = false;
+            for (int depth = 0; c != null && depth < 20 && candidates == null; depth++) {
+                candidates = refusalCandidates.get(toPascalCase(c.name) + "." + mc.methodName + "/" + arity);
+                c = c.superclass instanceof ClassName ? classRegistry.get(toPascalCase(((ClassName) c.superclass).simpleName)) : null;
+            }
+            if (candidates == null && known) return false;
+        }
+        if (candidates == null) candidates = refusalCandidates.get(mc.methodName + "/" + arity);   // the receiver's class is not known: by name
+        if (candidates == null || candidates.isEmpty()) return false;
+        boolean any = false;
+        for (Method m : candidates) {
+            if (!sameArgumentClasses(m, mc)) continue;
+            if (!refusingMethods.contains(m)) return false;
+            any = true;
+        }
+        return any;
+    }
+
+    /** False when an argument of the call is known to be of another class than the method's parameter: another overload is meant. */
+    private static boolean sameArgumentClasses(Method m, MethodCall mc) {
+        if (mc.arguments == null || m.parameters == null) return true;
+        for (int i = 0; i < mc.arguments.size() && i < m.parameters.size(); i++) {
+            TypeName a = mc.arguments.get(i).inferredType;
+            TypeName p = m.parameters.get(i).type;
+            if (a instanceof ClassName && p instanceof ClassName && ((ClassName) a).simpleName != null
+                    && !((ClassName) a).simpleName.equals(((ClassName) p).simpleName)) return false;
+        }
+        return true;
+    }
+
+    /** True when this method returns a Result in Rust: one that records a bean ({@link #isFallible}), or one that refuses. */
+    private boolean fallible(Method method) {
+        return isFallible(method) || (method.returnType != null && refusingMethods().contains(method));
+    }
+
+    /** True when this call, made in the class being written, is of a method that refuses. */
+    private boolean refusingCall(MethodCall mc) {
+        refusingMethods();
+        return refuses(mc, currentClass);
+    }
     /**
      * "TraitName.methodName" pairs for all methods carrying MutableFirstParam — shared across
      * all emitter instances via RustCodeGenerator.  Scoped by trait name to avoid false matches
@@ -387,7 +611,7 @@ public class Rust implements Emitter<StringBuilder> {
             } else if (noSerialization) {
                 sb.append("#[derive(Debug, Clone)]\n");
             } else {
-                sb.append("#[derive(Debug, Clone, Serialize, Deserialize)]\n");
+                sb.append("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\n");
             }
         }
 
@@ -503,6 +727,11 @@ public class Rust implements Emitter<StringBuilder> {
             if (!method.modifiers.contains(Modifier.STATIC)
                     && !isInterfaceImplementation(method)
                     && !superclassAbstractMethods.contains(method.name)) {
+                // a method of the struct's own, generic in a type that none of its parameters has, cannot be written in Rust,
+                // and nothing generated calls it (its call sites read the getter or the map themselves): it is left out, where
+                // it used to be a body of unimplemented!(). A trait's method of that kind stays: the trait requires it.
+                if (!method.modifiers.contains(Modifier.ABSTRACT) && hasPhantomTypeVariable(method)
+                        && method.body != null && !method.body.isEmpty()) continue;
                 emitMethod(method, sb);
             }
         }
@@ -513,6 +742,16 @@ public class Rust implements Emitter<StringBuilder> {
         }
 
         sb.append("}\n\n");
+
+        // new() without parameters is also the type's Default
+        if (clazz.constructors.isEmpty() && !emitDefaultConstructorParameters) {
+            sb.append("impl").append(typeParamDecl(clazz)).append(" Default for ")
+                    .append(toPascalCase(clazz.name)).append(typeParamArgs(clazz)).append(" {\n");
+            sb.append(INDENT).append("fn default() -> Self {\n");
+            sb.append(INDENT).append(INDENT).append("Self::new()\n");
+            sb.append(INDENT).append("}\n");
+            sb.append("}\n\n");
+        }
 
         // Static methods and associated functions
         List<Method> staticMethods = clazz.methods.stream()
@@ -743,8 +982,12 @@ public class Rust implements Emitter<StringBuilder> {
         return sb;
     }
 
+    // clippy::too_many_arguments: a processor takes one argument for each variable of its template
+    private static final String RUST_DIRECTIVES = "#![allow(dead_code, unused_variables, unused_imports, unused_mut, clippy::too_many_arguments)]\n";
+
     private void insertRustDirectives(StringBuilder sb) {
-        sb.insert(0,"#![allow(dead_code, unused_variables, unused_imports, unused_mut)]\n\n");
+        // once: a trait's file passes here twice (emitTrait, then emit)
+        if (sb.indexOf(RUST_DIRECTIVES) != 0) sb.insert(0, RUST_DIRECTIVES + "\n");
     }
 
     private void declareImports(String x, StringBuilder sb) {
@@ -776,6 +1019,36 @@ public class Rust implements Emitter<StringBuilder> {
             }
         }
 
+        emitTraitMethodSignature(method, sb);
+
+        // For abstract class traits: if the method has a body (non-abstract concrete method),
+        // emit a default implementation.  Interface traits always get just `;`.
+        // @Override methods are NOT emitted here — they belong in impl InterfaceName for ConcreteType blocks.
+        boolean hasBody = !method.modifiers.contains(Modifier.ABSTRACT)
+                && !isInterfaceImplementation(method)
+                && method.body != null && !method.body.isEmpty();
+        if (hasBody) {
+            sb.append(" {\n");
+            currentMethodIsMutable = modifiesSelf(method) || consumesSelf(method) || implementsStatefulTrait(method);
+            currentEmittingTraitDefaultBody = true;
+            currentMethodFallible = fallible(method);
+            currentMethodParamNames = new HashSet<>();
+            if (method.parameters != null) for (Parameter p : method.parameters) currentMethodParamNames.add(p.name);
+            for (int i = 0; i < method.body.size(); i++) {
+                Statement stmt = method.body.get(i);
+                boolean isLast = (i == method.body.size() - 1);
+                emitStatement(stmt, INDENT + INDENT, isLast, sb);
+            }
+            currentEmittingTraitDefaultBody = false;
+            currentMethodFallible = false;
+            sb.append(INDENT).append("}\n\n");
+        } else {
+            sb.append(";\n\n");
+        }
+    }
+
+    /** The signature of a trait's method, without what follows it: its body, or a semicolon. */
+    private void emitTraitMethodSignature(Method method, StringBuilder sb) {
         String traitMethodAltName = findAltNameForDeclaration(method);
         String traitMethodName = (traitMethodAltName != null) ? traitMethodAltName : method.name;
         sb.append(INDENT).append("fn ").append(sanitizeName(toSnakeCase(traitMethodName)));
@@ -831,6 +1104,7 @@ public class Rust implements Emitter<StringBuilder> {
                 // The trait declaration and the impl must agree on the lifetime parameter.
                 String rustParamType = (mutableFirst && i == 0)
                         ? "&'a mut " + convertTypeToRustParam(param.type)
+                        : absentText(method) && isStringType(param.type) ? "Option<&str>"
                         : convertTypeToRustTraitParam(param.type);
                 sb.append(sanitizeName(toSnakeCase(param.name)))
                         .append(": ")
@@ -851,30 +1125,11 @@ public class Rust implements Emitter<StringBuilder> {
             } else if (rustReturnType(method) != null) {
                 imports.addAll(rustReturnType(method).imports);
                 sb.append(" -> ").append(rustReturnType(method).rustType);
+            } else if (maybeAbsent(method)) {
+                sb.append(" -> Option<").append(convertTypeToRust(method.returnType)).append(">");
             } else {
-                sb.append(" -> ").append(convertTypeToRust(method.returnType));
+                sb.append(" -> ").append(fallibleReturn(method, convertTypeToRust(method.returnType)));
             }
-        }
-
-        // For abstract class traits: if the method has a body (non-abstract concrete method),
-        // emit a default implementation.  Interface traits always get just `;`.
-        // @Override methods are NOT emitted here — they belong in impl InterfaceName for ConcreteType blocks.
-        boolean hasBody = !method.modifiers.contains(Modifier.ABSTRACT)
-                && !isInterfaceImplementation(method)
-                && method.body != null && !method.body.isEmpty();
-        if (hasBody) {
-            sb.append(" {\n");
-            currentMethodIsMutable = modifiesSelf(method) || consumesSelf(method) || implementsStatefulTrait(method);
-            currentEmittingTraitDefaultBody = true;
-            for (int i = 0; i < method.body.size(); i++) {
-                Statement stmt = method.body.get(i);
-                boolean isLast = (i == method.body.size() - 1);
-                emitStatement(stmt, INDENT + INDENT, isLast, sb);
-            }
-            currentEmittingTraitDefaultBody = false;
-            sb.append(INDENT).append("}\n\n");
-        } else {
-            sb.append(";\n\n");
         }
     }
 
@@ -886,11 +1141,84 @@ public class Rust implements Emitter<StringBuilder> {
                 .anyMatch(a -> a instanceof OverrideAnnotation);
     }
 
+    /** The last statement of a body, comments aside (the place of the generator's code is written after the statements); null if there is none. */
+    private static Statement lastStatement(List<Statement> body) {
+        for (int i = body.size() - 1; i >= 0; i--) if (!(body.get(i) instanceof Comment)) return body.get(i);
+        return null;
+    }
+
+    private static boolean maybeAbsent(Method method) {
+        return method.annotation != null && method.annotation.stream().anyMatch(a -> a instanceof MaybeAbsent);
+    }
+
+    /** A text field of the object itself that has an initialiser: a String, and not an Option of it. */
+    private boolean isOwnTextField(Expression expression) {
+        return expression instanceof Variable && ((Variable) expression).field == Variable.VariableKind.FIELD_VARIABLE && !isOptionField(((Variable) expression).name)
+                && currentClass != null && currentClass.fields.stream().anyMatch(f -> f.name.equals(((Variable) expression).name) && !f.modifiers.contains(Modifier.STATIC) && isStringType(f.type));
+    }
+
+    /** The definition of an interface that is generated, or null. */
+    private Class definitionOf(TypeName intfce) {
+        final TypeName name = intfce instanceof ParameterizedType ? ((ParameterizedType) intfce).rawType : intfce;
+        if (!(name instanceof ClassName)) return null;
+        final Class definition = classRegistry.get(toPascalCase(((ClassName) name).simpleName));
+        return definition != null && definition.isInterface ? definition : null;
+    }
+
+    /**
+     * An interface that a catalogue's configuration names and that nothing generates (java.io.Serializable, or an interface of the
+     * application's): it exists in Java only, and Rust has no trait for it. No method of the class is said to implement it.
+     */
+    private boolean isAbsentFromRust(TypeName intfce, Class clazz) {
+        return !classRegistry.isEmpty() && definitionOf(intfce) == null && clazz.methods.stream().noneMatch(this::isInterfaceImplementation);
+    }
+
+    /**
+     * The methods of a trait that are methods of the struct itself, and are not marked as overriding (the accessors of a bean, for an
+     * interface that the catalogue declares): the trait's method calls the struct's, which remains usable without importing the trait.
+     */
+    private void emitMethodsOfTheStruct(TypeName intfce, Class clazz, StringBuilder sb) {
+        final Class definition = definitionOf(intfce);
+        if (definition == null) return;
+        for (Method required : definition.methods) {
+            final int count = required.parameters == null ? 0 : required.parameters.size();
+            final Method own = clazz.methods.stream().filter(m -> m.name.equals(required.name) && !isInterfaceImplementation(m)
+                    && !m.modifiers.contains(Modifier.STATIC) && (m.parameters == null ? 0 : m.parameters.size()) == count).findFirst().orElse(null);
+            if (own == null) continue;
+            if (required.parameters != null) for (Parameter p : required.parameters) addTypeImport(p.type);
+            if (required.returnType != null) addTypeImport(required.returnType);
+            emitTraitMethodSignature(required, sb);
+            final String field = optionFieldSetBy(own);
+            if (field != null) {   // the struct's setter takes a value; the trait's takes an Option, as Java's takes null, and None removes the value
+                final Parameter value = required.parameters.get(0);
+                sb.append(" {\n").append(INDENT).append(INDENT).append("self.").append(sanitizeName(toSnakeCase(field))).append(" = ").append(sanitizeName(toSnakeCase(value.name)))
+                        .append(isStringType(value.type) ? ".map(str::to_string)" : "").append(";\n").append(INDENT).append("}\n\n");
+                continue;
+            }
+            sb.append(" {\n").append(INDENT).append(INDENT).append("Self::").append(sanitizeName(toSnakeCase(required.name))).append("(self");
+            if (required.parameters != null) for (Parameter p : required.parameters) sb.append(", ").append(sanitizeName(toSnakeCase(p.name)));
+            sb.append(")\n").append(INDENT).append("}\n\n");
+        }
+    }
+
+    /** The name of the field that a method assigns its only parameter to, if this is all it does and the field is an Option; or null. */
+    private String optionFieldSetBy(Method method) {
+        final Statement last = method.body == null ? null : lastStatement(method.body);
+        if (!(last instanceof Assignment) || method.parameters == null || method.parameters.size() != 1
+                || method.body.stream().filter(s -> !(s instanceof Comment)).count() != 1) return null;
+        final Assignment assignment = (Assignment) last;
+        if (!(assignment.leftHandExpression instanceof Variable) || !(assignment.value instanceof Variable)) return null;
+        final Variable field = (Variable) assignment.leftHandExpression;
+        return field.field == Variable.VariableKind.FIELD_VARIABLE && isOptionField(field.name)
+                && ((Variable) assignment.value).name.equals(method.parameters.get(0).name) ? field.name : null;
+    }
+
     /**
      * Emit trait implementations for a struct
      */
     private void emitTraitImplementations(Class clazz, StringBuilder sb) {
         for (TypeName intfce : clazz.interfaces) {
+            if (isAbsentFromRust(intfce, clazz)) continue;
             String traitName = convertInterfaceToTrait(intfce);
             //System.out.println("addTraintImport for " + intfce + " "  + traitName);
             addTraitImport(intfce);
@@ -906,6 +1234,7 @@ public class Rust implements Emitter<StringBuilder> {
                     emitMethod(method, true, sb);
                 }
             }
+            emitMethodsOfTheStruct(intfce, clazz, sb);
 
             sb.append("}\n\n");
         }
@@ -1177,6 +1506,16 @@ public class Rust implements Emitter<StringBuilder> {
      * The original name is used to derive both the file name (snake_case) and the Rust type name (PascalCase),
      * preserving underscores before digits (e.g., Inputs_1 -> inputs_1 for file, Inputs1 for type).
      */
+    /** RS5: the name in Rust of the method {@code process} that takes a bean of the given class: Rust has no overloading. */
+    public static String processMethodName(String beanClassName) {
+        return "process_" + toSnakeCase(beanClassName);
+    }
+
+    /** RS3: the Rust path of the type generated for a class of a package: {@code crate::<package>::<file>::<Type>}. */
+    public static String rustPath(String packageName, String className) {
+        return "crate::" + packageName.replace(".", "::") + "::" + toSnakeCase(className) + "::" + toPascalCase(className);
+    }
+
     private String buildModulePath(String packageName, String originalName) {
         String fileName = toSnakeCase(originalName);
         String rustTypeName = toPascalCase(originalName);
@@ -1442,8 +1781,12 @@ public class Rust implements Emitter<StringBuilder> {
         sb.append(INDENT).append("}\n\n");
 
         // Add to_json method
-        sb.append(INDENT).append("/// Converts to JSON string\n");
+        sb.append(INDENT).append("/// This value as JSON text, on one line.\n");
         sb.append(INDENT).append("pub fn to_json(&self) -> Result<String, serde_json::Error> {\n");
+        sb.append(INDENT).append(INDENT).append("serde_json::to_string(self)\n");
+        sb.append(INDENT).append("}\n\n");
+        sb.append(INDENT).append("/// This value as JSON text, indented for a reader.\n");
+        sb.append(INDENT).append("pub fn to_json_pretty(&self) -> Result<String, serde_json::Error> {\n");
         sb.append(INDENT).append(INDENT).append("serde_json::to_string_pretty(self)\n");
         sb.append(INDENT).append("}\n\n");
 
@@ -1543,7 +1886,11 @@ public class Rust implements Emitter<StringBuilder> {
             String fieldName = sanitizeName(toSnakeCase(field.name));
             sb.append(INDENT).append(INDENT).append(INDENT).append(fieldName).append(": ");
             if (fieldValues.containsKey(fieldName)) {
-                sb.append(fieldValues.get(fieldName));
+                if (fieldValues.get(fieldName).equals(fieldName)) {
+                    sb.setLength(sb.length() - 2);   // the field takes the variable of its name: `x`, not `x: x`
+                } else {
+                    sb.append(fieldValues.get(fieldName));
+                }
             } else if (field.initialiser != null) {
                 sb.append(convertWithType(field.initialiser, field.type));
             } else {
@@ -1680,9 +2027,15 @@ public class Rust implements Emitter<StringBuilder> {
         currentMethodConsumesSelf = consumesSelf(method);
         currentMethodReturnType = method.returnType;
         currentMethodReturnsNullable = returnsNull(method);
+        currentMethodFallible = fallible(method);
         currentMethodReturnsSelfOptionValue = false;
         currentMethodFirstParamName = null;
         currentMethodRefParamNames = new HashSet<>();
+        currentMethodBorrowedParams = new HashSet<>();
+        currentMethodOwnedNames = new HashSet<>();
+        currentMethodParamNames = new HashSet<>();
+        if (method.parameters != null) for (Parameter p : method.parameters) currentMethodParamNames.add(p.name);
+        currentMethodAbsentText = absentText(method);
         if (!method.modifiers.contains(Modifier.STATIC)) {
             sb.append("&");
             currentMethodIsMutable = currentMethodConsumesSelf || modifiesSelf(method) || implementsStatefulTrait(method);
@@ -1730,8 +2083,14 @@ public class Rust implements Emitter<StringBuilder> {
                     if (addMutBinding) {
                         sb.append("mut ");
                     }
-                    sb.append(snakeName).append(": ")
-                            .append(inTrait ? convertTypeToRustTraitParam(paramType) : convertTypeToRustParam(paramType));
+                    String rustParamType = inTrait && absentText(method) && isStringType(paramType) ? "Option<&str>"
+                            : inTrait ? convertTypeToRustTraitParam(paramType) : convertTypeToRustParam(paramType);
+                    sb.append(snakeName).append(": ").append(rustParamType);
+                    if (rustParamType.startsWith("&")) {
+                        currentMethodBorrowedParams.add(param.name);
+                    } else if (!rustParamType.startsWith("impl ") && !rustParamType.startsWith("Option<&") && !rustParamType.startsWith("mut ")) {
+                        currentMethodOwnedNames.add(param.name);
+                    }
                     // Track which params are &T references so .clone() can be appended when their
                     // fields are read (non-Copy field access through a shared reference requires clone).
                     if (currentMethodMutableFirstParam && inTrait && i > 0) {
@@ -1758,12 +2117,12 @@ public class Rust implements Emitter<StringBuilder> {
                 boolean returnsOptionFieldRef = false;
                 currentMethodReturnsSelfOptionValue = false;
                 if (!currentMethodConsumesSelf && method.body != null && !method.body.isEmpty()) {
-                    Statement lastStmt = method.body.get(method.body.size() - 1);
+                    Statement lastStmt = lastStatement(method.body);
                     if (lastStmt instanceof Return) {
                         Expression retExpr = ((Return) lastStmt).expression;
                         if (retExpr instanceof Variable && ((Variable) retExpr).field == Variable.VariableKind.FIELD_VARIABLE
                                 && isOptionField(((Variable) retExpr).name)
-                                && !isKnownTrait(method.returnType) && !isList(method.returnType) && !isMap(method.returnType)) {
+                                && !isKnownTrait(method.returnType) && (maybeAbsent(method) || !isList(method.returnType) && !isMap(method.returnType))) {
                             // a getter of a field that is an Option<T> (a role accessor, T47): it returns the Option, as Java's null is None
                             currentMethodReturnsSelfOptionValue = true;
                         } else if (isSelfOptionFieldAccess(retExpr)) {
@@ -1805,13 +2164,13 @@ public class Rust implements Emitter<StringBuilder> {
                     sb.append(" -> Box<dyn std::any::Any>");
                 } else if (rustReturnType(method) != null) {
                     imports.addAll(rustReturnType(method).imports);
-                    sb.append(" -> ").append(rustReturnType(method).rustType);
+                    sb.append(" -> ").append(fallibleReturn(method, rustReturnType(method).rustType));
                 } else if (currentMethodReturnsSelfOptionValue) {
                     sb.append(" -> Option<").append(convertTypeToRust(method.returnType)).append(">");
                 } else if (currentMethodReturnsNullable) {
-                    sb.append(" -> Option<").append(convertTypeToRust(method.returnType)).append(">");
+                    sb.append(" -> ").append(fallibleReturn(method, "Option<" + convertTypeToRust(method.returnType) + ">"));
                 } else {
-                    sb.append(" -> ").append(convertTypeToRust(method.returnType));
+                    sb.append(" -> ").append(fallibleReturn(method, convertTypeToRust(method.returnType)));
                 }
             }
         }
@@ -1835,11 +2194,22 @@ public class Rust implements Emitter<StringBuilder> {
             if (method.body != null && !method.body.isEmpty()) {
                 for (int i = 0; i < method.body.size(); i++) {
                     Statement statement = method.body.get(i);
-                    boolean isLastStatement = (i == method.body.size() - 1);
+                    boolean isLastStatement = statement == lastStatement(method.body);
+                    currentBodyStatement = statement;
+                    currentFollowingStatements = method.body.subList(i + 1, method.body.size());
                     emitStatement(statement, INDENT + INDENT, isLastStatement, sb);
+                    // a local variable made by a constructor is owned by the method from here on
+                    if (statement instanceof Definition && ((Definition) statement).leftHandExpression instanceof Variable
+                            && ((Definition) statement).value instanceof MethodCall
+                            && ((MethodCall) ((Definition) statement).value).operatorKind == MethodCall.MethodCallKind.CONSTRUCTOR_CALL) {
+                        currentMethodOwnedNames.add(((Variable) ((Definition) statement).leftHandExpression).name);
+                    }
                 }
+                currentBodyStatement = null;
+                currentFollowingStatements = null;
             }
         }
+        currentMethodFallible = false;
 
         sb.append(INDENT).append("}\n\n");
     }
@@ -2401,10 +2771,15 @@ public class Rust implements Emitter<StringBuilder> {
                     rhs = "Some(" + rhs + ")";
                 }
 
-                sb.append(sanitizeName(toSnakeCase(convertLH(assignment.leftHandExpression))))
-                        .append(" = ")
-                        .append(rhs)
-                        .append(";\n");
+                String compound = compoundAssignment(assignment);
+                if (compound != null) {
+                    sb.append(compound).append(";\n");
+                } else {
+                    sb.append(sanitizeName(toSnakeCase(convertLH(assignment.leftHandExpression))))
+                            .append(" = ")
+                            .append(rhs)
+                            .append(";\n");
+                }
 
                 if (postDecrement != null) {
                     sb.append(indent)
@@ -2465,6 +2840,8 @@ public class Rust implements Emitter<StringBuilder> {
                 if (currentMethodReturnsSelfOptionValue && ret.expression instanceof Variable
                         && !(currentMethodReturnType != null && isPrimitiveType(currentMethodReturnType))) {
                     retExpr = retExpr + ".clone()";   // self is borrowed
+                } else if (isOwnTextField(ret.expression) && !retExpr.endsWith(".clone()") && !retExpr.endsWith(".to_string()")) {
+                    retExpr = retExpr + ".clone()";   // the same, for a text that is never absent (isA)
                 } else if (currentMethodReturnsNullable && !(ret.expression instanceof Constant && ((Constant) ret.expression).constantType == Constant.ConstantType.NULL)) {
                     retExpr = "Some(" + retExpr + ")";
                 } else if (currentMethodReturnType != null && "Box<dyn std::any::Any>".equals(convertTypeToRust(currentMethodReturnType))
@@ -2506,6 +2883,11 @@ public class Rust implements Emitter<StringBuilder> {
                     } else {
                         retExpr += ".as_ref().unwrap()";
                     }
+                }
+                if (currentMethodFallible) {   // RS2b
+                    // a fallible call returned as it is: its Result is the method's (the error type is the same), not Ok(x?)
+                    retExpr = retExpr.endsWith("?") && ret.expression instanceof MethodCall && (isFallibleCall((MethodCall) ret.expression) || refusingCall((MethodCall) ret.expression))
+                            ? retExpr.substring(0, retExpr.length() - 1) : "Ok(" + retExpr + ")";
                 }
                 // MutableFirstParam: return &'a mut T directly — no clone needed.
                 // (The returned reference carries lifetime 'a, same as the first parameter.)
@@ -2558,7 +2940,18 @@ public class Rust implements Emitter<StringBuilder> {
                         emitStatement(thenStmt, indent + INDENT, sb);
                     }
                 }
-                if (!ifs.elseBlock.isEmpty()) {
+                if (ifs.elseBlock.size() == 1 && ifs.elseBlock.get(0) instanceof IfStatement) {
+                    // else { if c { } }: written else if c { }
+                    StringBuilder nested = new StringBuilder();
+                    emitStatement(ifs.elseBlock.get(0), indent, nested);
+                    String text = nested.toString();
+                    if (text.startsWith(indent + "if ")) {
+                        sb.append(indent).append("} else ").append(text.substring(indent.length()));
+                        break;
+                    }
+                    sb.append(indent).append("} else {\n");
+                    emitStatement(ifs.elseBlock.get(0), indent + INDENT, sb);
+                } else if (!ifs.elseBlock.isEmpty()) {
                     sb.append(indent)
                             .append("} else {\n");
                     for (Statement elseStmt : ifs.elseBlock) {
@@ -2666,6 +3059,16 @@ public class Rust implements Emitter<StringBuilder> {
                         && ((MethodCall) throwStmt.expression).arguments.size() == 1) {
                     // throw new X(message): a panic with the message (T46; the exception is unchecked in Java, so a panic here)
                     Expression message = ((MethodCall) throwStmt.expression).arguments.get(0);
+                    if (currentMethodFallible) {
+                        // in a method that refuses (review C4), the refusal is its answer: the caller decides what to do with it
+                        String text = message instanceof Constant && ((Constant) message).constantType == Constant.ConstantType.STRING
+                                ? "\"" + ((Constant) message).value.toString().replace("\\", "\\\\").replace("\"", "\\\"") + "\".into()"
+                                : "format!(\"{}\", " + convert(message) + ").into()";
+                        sb.append(indent).append(isLastStatement ? "Err(" + text + ")\n" : "return Err(" + text + ");\n");
+                        ClassName thrown = (ClassName) throwStmt.expression.inferredType;
+                        if (thrown != null) imports.remove(buildModulePath(thrown.packge, thrown.simpleName));
+                        break;
+                    }
                     sb.append(indent).append("panic!(");
                     if (message instanceof Constant && ((Constant) message).constantType == Constant.ConstantType.STRING) {
                         sb.append("\"").append(((Constant) message).value.toString().replace("\\", "\\\\").replace("\"", "\\\"")
@@ -2726,8 +3129,9 @@ public class Rust implements Emitter<StringBuilder> {
                     if (field.initialiser == null) {
                         // This is an Option<T> field
                         if (isStringType(fieldType)) {
-                            // Option<String> → &str: processor trait methods take &str (not Option<&str>)
-                            return "self." + sanitizeName(toSnakeCase(ve.name)) + ".as_deref().unwrap_or_default()";
+                            // Option<String> → Option<&str> where the method says a text can be absent (a processor's variables);
+                            // otherwise &str, the empty text for an absent one
+                            return "self." + sanitizeName(toSnakeCase(ve.name)) + (currentMethodAbsentText ? ".as_deref()" : ".as_deref().unwrap_or_default()");
                         } else {
                             // Option<i32> etc. — pass by value (Copy)
                             return "self." + sanitizeName(toSnakeCase(ve.name));
@@ -3103,7 +3507,10 @@ public class Rust implements Emitter<StringBuilder> {
                                 .collect(Collectors.joining(", ")));
                     }
                     result.append("| ");
+                    boolean enclosingFallibleSimple = currentMethodFallible;
+                    currentMethodFallible = false;   // RS2b
                     result.append(convertStatementForClosure(le.body.get(0)));
+                    currentMethodFallible = enclosingFallibleSimple;
                     return result.toString();
                 }
 
@@ -3134,11 +3541,14 @@ public class Rust implements Emitter<StringBuilder> {
                             .collect(Collectors.joining(", ")));
                 }
                 result.append("| {\n");
+                boolean enclosingFallible = currentMethodFallible;
+                currentMethodFallible = false;   // RS2b: a closure's returns are its own, not the method's
                 for (int i = 0; i < le.body.size(); i++) {
                     Statement s = le.body.get(i);
                     boolean isLast = (i == le.body.size() - 1);
                     emitStatement(s, INDENT + INDENT + INDENT, isLast, result);
                 }
+                currentMethodFallible = enclosingFallible;
                 result.append(INDENT + INDENT + "}");
                 return result.toString();
             }
@@ -3224,6 +3634,10 @@ public class Rust implements Emitter<StringBuilder> {
                 String rightStr = isOtherBeanFieldAccess(bo.right)
                         ? convert(bo.right) + ".unwrap_or_default()"
                         : convert(bo.right);
+                if ("==".equals(bo.op) && bo.right instanceof Constant && Boolean.FALSE.equals(((Constant) bo.right).value)) {
+                    return leftStr.matches("[A-Za-z0-9_.:&()\\[\\]\"\\s,]*") && !leftStr.contains(" as ") && balanced(leftStr) && !topLevelSpace(leftStr)
+                            ? "!" + leftStr : "!(" + leftStr + ")";
+                }
                 return leftStr + " " + bo.op + " " + rightStr;
             }
 
@@ -3346,6 +3760,17 @@ public class Rust implements Emitter<StringBuilder> {
     }
 
     private String convertMethodCall(MethodCall mc) {
+        String call = convertMethodCall0(mc);
+        // RS2b: in a method that can fail, the failure of a call that can fail is this method's
+        if (currentMethodFallible && isFallibleCall(mc)) return call + "?";
+        if (refusingCall(mc)) {
+            // where the caller cannot refuse (a closure, a trait's method), the refusal stops it, with its message, as before
+            return currentMethodFallible ? call + "?" : call + ".unwrap_or_else(|e| panic!(\"{}\", e))";
+        }
+        return call;
+    }
+
+    private String convertMethodCall0(MethodCall mc) {
         StringBuilder result = new StringBuilder();
         switch (mc.operatorKind) {
             case CONSTRUCTOR_CALL -> {
@@ -3617,7 +4042,8 @@ public class Rust implements Emitter<StringBuilder> {
                     // We always emit .clone() here — it is a no-op for Copy types and
                     // required (E0507) for non-Copy types such as Option<String>.
                     if (currentMethodMutableFirstParam
-                            && currentMethodRefParamNames.contains(((Variable) mc.object).name)) {
+                            && currentMethodRefParamNames.contains(((Variable) mc.object).name)
+                            && !(mc.inferredType != null && METHOD_REGISTRY.isCopy(mc.inferredType))) {   // an Option<i32> is copied
                         result.append(".clone()");
                     }
                     // Primitive self-fields are stored as Option<T> in the struct.
@@ -3737,7 +4163,7 @@ public class Rust implements Emitter<StringBuilder> {
                                 // that the ref-param field-access rule would otherwise add.
                                 result.append(convertVecElementRef((MethodCall) arg, false));
                             } else {
-                                result.append("&").append(convert(arg));
+                                result.append(borrowed(arg));
                             }
                         } else if (traitParams != null && i < traitParams.size()) {
                             TypeName paramType = traitParams.get(i).type;
@@ -3746,7 +4172,7 @@ public class Rust implements Emitter<StringBuilder> {
                             boolean isStructParam = !isPrimitiveType(paramType) && !isStringType(paramType)
                                     && !isList(paramType) && !isMap(paramType) && !isKnownTrait(paramType);
                             if (isStructParam) {
-                                result.append("&").append(convert(arg));
+                                result.append(borrowed(arg));
                             } else {
                                 ArgTreatment treatment = (opVarSpec != null)
                                         ? opVarSpec.argTreatment(i) : ArgTreatment.PASS_BY_VALUE;
@@ -3798,7 +4224,8 @@ public class Rust implements Emitter<StringBuilder> {
                         result.append(runtime.borrowed(i) ? "&" : "").append(convert(mc.arguments.get(i)));
                     }
                     result.append(")");
-                    if (runtime.unwrap()) result.append(".unwrap()");
+                    // in a method that refuses, what the runtime refuses (a text that is no JSON, a value of another kind) is the method's refusal
+                    if (runtime.unwrap()) result.append(currentMethodFallible ? "?" : ".unwrap()");
                     return result.toString();
                 }
                 result.append(className).append("::").append(sanitizeName(toSnakeCase(mc.methodName))).append("(");
@@ -4054,7 +4481,7 @@ public class Rust implements Emitter<StringBuilder> {
                 boolean isStruct = (ty == null)
                         || (!isPrimitiveType(ty) && !isStringType(ty) && !isList(ty) && !isMap(ty));
                 if (isStruct) {
-                    return "&" + sanitizeName(toSnakeCase(ve.name));
+                    return (currentMethodBorrowedParams.contains(ve.name) ? "" : "&") + sanitizeName(toSnakeCase(ve.name));
                 }
             }
         }
@@ -4214,12 +4641,14 @@ public class Rust implements Emitter<StringBuilder> {
             case CLONE -> {
                 String base = convertCallArg(arg);
                 if (arg.inferredType != null && METHOD_REGISTRY.isCopy(arg.inferredType)) yield base;
+                if (movable(arg)) yield base;
                 yield base + ".clone()";
             }
             case BOX_CLONE -> {
                 String base = convertCallArg(arg);
                 if (arg.inferredType != null && METHOD_REGISTRY.isCopy(arg.inferredType))
                     yield "Box::new(" + base + ")";
+                if (movable(arg)) yield "Box::new(" + base + ")";
                 yield "Box::new(" + base + ".clone())";
             }
         };
@@ -4280,6 +4709,13 @@ public class Rust implements Emitter<StringBuilder> {
      */
     private String convertOptionArg(Expression arg) {
         if (isLocalFieldAccessProducingOption(arg)) {
+            MethodCall access = (MethodCall) arg;
+            if (currentMethodFallible && currentMethodParamNames.contains(((Variable) access.object).name)) {
+                // review C3: a value the caller did not give is a refusal, not the end of the program
+                TypeName of = access.object.inferredType;
+                String what = of instanceof ClassName && ((ClassName) of).simpleName != null ? toPascalCase(((ClassName) of).simpleName) : ((Variable) access.object).name;
+                return convert(arg) + ".ok_or(\"" + what + " has no " + access.methodName + "\")?";
+            }
             return convert(arg) + ".unwrap()";
         }
         // an Option field of self, which is borrowed: passed as a copy (T46)
@@ -4562,7 +4998,148 @@ public class Rust implements Emitter<StringBuilder> {
     }
 
     private List<String> convert(Comment c) {
-        return List.of(String.format(c.format.replace("$L", "%s").replace("$N", "%s"), c.objects).split("\n"));
+        List<String> lines = new ArrayList<>();
+        for (String line : String.format(c.format.replace("$L", "%s").replace("$N", "%s"), c.objects).split("\n")) {
+            String doc = rustDocLine(line);
+            if (doc != null) lines.add(doc);
+        }
+        return lines;
+    }
+
+    /**
+     * A line of a PAST comment, written for Javadoc, as a line of Rust documentation: {@code @param x: text} is a list item,
+     * {@code @return} of a type left as a placeholder says nothing the signature does not and is left out, as is the
+     * placeholder {@code TODO doc.}; HTML entities are the characters. Null when the line is left out.
+     */
+    static String rustDocLine(String line) {
+        String t = line.trim();
+        if (t.equals("TODO doc.")) return null;
+        if (t.startsWith("@return")) {
+            String rest = t.substring("@return".length()).trim();
+            if (rest.isEmpty() || rest.contains("$T") || rest.contains("&lt;")) return null;
+            return "Returns " + unescapeHtml(rest);
+        }
+        if (t.startsWith("@param ")) {
+            String rest = t.substring("@param ".length()).trim();
+            int end = 0;
+            while (end < rest.length() && (Character.isLetterOrDigit(rest.charAt(end)) || rest.charAt(end) == '_')) end++;
+            if (end == 0) return unescapeHtml(line);   // @param <T> ...: left as written
+            String text = rest.substring(end).trim();
+            if (text.startsWith(":")) text = text.substring(1).trim();
+            return "- `" + rest.substring(0, end) + "`" + (text.isEmpty() ? "" : ": " + unescapeHtml(text));
+        }
+        return unescapeHtml(line);
+    }
+
+    private static boolean absentText(Method method) {
+        return method.annotation != null && method.annotation.stream().anyMatch(a -> a instanceof AbsentText);
+    }
+
+    /** This argument where a reference is wanted: {@code &arg}, or the argument itself when it is a parameter that is already a reference. */
+    private String borrowed(Expression arg) {
+        if (arg instanceof Variable && ((Variable) arg).field == Variable.VariableKind.LOCAL_VARIABLE
+                && currentMethodBorrowedParams.contains(((Variable) arg).name)) {
+            return convert(arg);
+        }
+        return "&" + convert(arg);
+    }
+
+    /**
+     * True when this argument can be given away (moved) where Java shares a reference, so that no copy is made of it:
+     * a value just made by a constructor or returned by a process method, which nothing else holds; or a variable that the method owns (see
+     * {@link #currentMethodOwnedNames}), used once in a statement of the method's body that is neither a loop nor a
+     * condition nor holds a lambda, and not used by any statement after it.
+     */
+    private boolean movable(Expression arg) {
+        while (arg instanceof CastExpression) arg = ((CastExpression) arg).expression;
+        if (arg instanceof MethodCall && ((MethodCall) arg).operatorKind == MethodCall.MethodCallKind.CONSTRUCTOR_CALL) return true;
+        // what a process method returns is a bean it made, unless it is one that returns the bean it was given to fill
+        if (arg instanceof MethodCall && ((MethodCall) arg).methodName != null
+                && ((MethodCall) arg).methodName.startsWith(org.openprovenance.prov.template.compiler.common.Constants.PROCESS_METHOD_NAME)
+                && (((MethodCall) arg).operatorKind == MethodCall.MethodCallKind.OBJECT_METHOD_CALL
+                        || ((MethodCall) arg).operatorKind == MethodCall.MethodCallKind.OPERATOR_VARIABLE)
+                && !calledMethodHasMutableFirstParam((MethodCall) arg)) return true;
+        if (!(arg instanceof Variable) || currentBodyStatement == null) return false;
+        Variable v = (Variable) arg;
+        if (v.field != Variable.VariableKind.LOCAL_VARIABLE || !currentMethodOwnedNames.contains(v.name)) return false;
+        Statement st = currentBodyStatement;
+        boolean simple = st instanceof Assignment || st instanceof Definition || st instanceof Return || st instanceof MethodCall;
+        if (!simple || mentions(st, v.name) != 1) return false;
+        for (Statement later : currentFollowingStatements) {
+            if (mentions(later, v.name) > 0) return false;
+        }
+        return true;
+    }
+
+    /**
+     * How many times a variable of this name occurs in a PAST tree, walked through the fields of its nodes; a tree that
+     * holds a lambda or an anonymous class counts as many (what they do with the variable is not followed).
+     */
+    private static int mentions(Object node, String name) {
+        if (node == null) return 0;
+        if (node instanceof Variable) return ((Variable) node).name.equals(name) ? 1 : 0;
+        if (node instanceof LambdaExpression || node instanceof Class) return 1000;
+        if (node instanceof Collection) {
+            int n = 0;
+            for (Object o : (Collection<?>) node) n += mentions(o, name);
+            return n;
+        }
+        if (!(node instanceof Statement) && !(node instanceof Parameter)) return 0;   // a type, a text, an annotation: no variable in it
+        int n = 0;
+        for (java.lang.Class<?> c = node.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                if (f.getName().equals("inferredType") || f.getName().equals("annotation")) continue;
+                try {
+                    f.setAccessible(true);
+                    Object value = f.get(node);
+                    if (value instanceof Statement || value instanceof Collection || value instanceof Parameter || value instanceof Class) {
+                        n += mentions(value, name);
+                    }
+                } catch (IllegalAccessException | RuntimeException e) {
+                    return 1000;   // a node that cannot be read: assume the variable is used
+                }
+            }
+        }
+        return n;
+    }
+
+    /** {@code v = v + e} of a local variable, as {@code v += e} ({@code -} and {@code *} alike); null for any other assignment. */
+    private String compoundAssignment(Assignment assignment) {
+        if (!(assignment.leftHandExpression instanceof Variable) || !(assignment.value instanceof BinaryOp)) return null;
+        Variable v = (Variable) assignment.leftHandExpression;
+        BinaryOp bo = (BinaryOp) assignment.value;
+        if (v.field != Variable.VariableKind.LOCAL_VARIABLE || !(bo.left instanceof Variable)) return null;
+        Variable left = (Variable) bo.left;
+        if (left.field != Variable.VariableKind.LOCAL_VARIABLE || !left.name.equals(v.name)) return null;
+        if (!List.of("+", "-", "*").contains(bo.op)) return null;
+        if (!(bo.right instanceof Constant) || !(((Constant) bo.right).value instanceof Integer)) return null;   // not text: + on text is format!
+        return sanitizeName(toSnakeCase(convertLH(assignment.leftHandExpression))) + " " + bo.op + "= " + convert(bo.right);
+    }
+
+    /** True when the brackets of this text close in the order they open. */
+    private static boolean balanced(String s) {
+        int depth = 0;
+        for (char ch : s.toCharArray()) {
+            if (ch == '(' || ch == '[') depth++;
+            if (ch == ')' || ch == ']') { depth--; if (depth < 0) return false; }
+        }
+        return depth == 0;
+    }
+
+    /** True when this text has a space outside its brackets: an expression that a prefix operator would not cover whole. */
+    private static boolean topLevelSpace(String s) {
+        int depth = 0;
+        for (char ch : s.toCharArray()) {
+            if (ch == '(' || ch == '[') depth++;
+            if (ch == ')' || ch == ']') depth--;
+            if (ch == ' ' && depth == 0) return true;
+        }
+        return false;
+    }
+
+    private static String unescapeHtml(String s) {
+        return s.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
     }
 
     // ---- Type-category helpers (Phase 2: delegate to METHOD_REGISTRY) -----------------------
@@ -4759,7 +5336,7 @@ public class Rust implements Emitter<StringBuilder> {
         return METHOD_REGISTRY.rustName(typeName);
     }
 
-    Map<String, String> methodNameConversion = new HashMap<>() {{
+    static final Map<String, String> methodNameConversion = new HashMap<>() {{
         put("add", "push");
         put("size", "len");
         put("isEmpty", "is_empty");
@@ -4771,7 +5348,22 @@ public class Rust implements Emitter<StringBuilder> {
         put("getAndDecrement", "fetch_sub");
     }};
 
-    private String sanitizeName(String name) {
+    /** DR5: the name in Rust of the field of a bean that holds a variable. */
+    public static String fieldName(String variable) {
+        return sanitizeName(toSnakeCase(variable));
+    }
+
+    /** DR5: the name of the file, without its extension, and of the module, of a generated class. */
+    public static String moduleName(String className) {
+        return toSnakeCase(className);
+    }
+
+    /** DR5: the name in Rust of a generated class. */
+    public static String typeName(String className) {
+        return toPascalCase(className);
+    }
+
+    private static String sanitizeName(String name) {
         if (name == null) return "unknown";
         // Registry-driven method name translation (replaces methodNameConversion, Phase 3).
         RustMethodSpec spec = METHOD_REGISTRY.resolveMethodGlobal(name);
@@ -4794,7 +5386,7 @@ public class Rust implements Emitter<StringBuilder> {
         return name;
     }
 
-    private boolean isRustKeyword(String name) {
+    static boolean isRustKeyword(String name) {
         return List.of("as", "break", "const", "continue", "crate", "else", "enum", "extern",
                         "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod",
                         "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct",
@@ -4804,7 +5396,7 @@ public class Rust implements Emitter<StringBuilder> {
                 .contains(name);
     }
 
-    private String toSnakeCase(String name) {
+    private static String toSnakeCase(String name) {
         if (name == null || name.isEmpty()) return name;
 
         // Convert camelCase to snake_case
@@ -4824,7 +5416,7 @@ public class Rust implements Emitter<StringBuilder> {
         return result.toString();
     }
 
-    private String toPascalCase(String name) {
+    private static String toPascalCase(String name) {
         if (name == null || name.isEmpty()) return name;
 
         // Convert snake_case or camelCase to PascalCase

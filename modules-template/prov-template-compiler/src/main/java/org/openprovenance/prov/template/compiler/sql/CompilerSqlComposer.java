@@ -350,6 +350,9 @@ public class CompilerSqlComposer {
         return sb.toString();
     }
 
+    /** RS1: the position of an element in the array of a composite, and the names used to read it. */
+    static final String ORDINAL_VAR = "_ord", ELEMENT_VAR = "_r", ELEMENT_ALIAS = "_e";
+
     private String localId(String key) {
         return "_" + key + "_id";
     }
@@ -415,7 +418,10 @@ public class CompilerSqlComposer {
                                                 table_tokens(key)),
                         (x, y) -> y,
                         () -> new LinkedHashMap<String, Function<PrettyPrinter, ?>>() {{
-                            put(Constants.INPUT_TABLE, pp -> QueryBuilder.select("*").apply(pp).from("unnest (" + Constants.RECORDS_VAR + ")"));
+                            // RS1: each element keeps its position in the array (the two set-returning functions advance together),
+                            // so that the records are inserted, linked and answered in the order of the elements
+                            put(Constants.INPUT_TABLE, pp -> QueryBuilder.select("(" + ELEMENT_ALIAS + "." + ELEMENT_VAR + ").*", ELEMENT_ALIAS + "." + ORDINAL_VAR).apply(pp)
+                                    .from("(SELECT unnest (" + Constants.RECORDS_VAR + ") AS " + ELEMENT_VAR + ", generate_subscripts (" + Constants.RECORDS_VAR + ", 1) AS " + ORDINAL_VAR + ") " + ELEMENT_ALIAS));
                         }}));
 
 
@@ -450,7 +456,7 @@ public class CompilerSqlComposer {
                         .selectExp(insertColumns.toArray(ARRAY_OF_STRING))
                         .from((pp) -> shared
                                         .stream()
-                                        .reduce(QueryBuilder.select(makeArray(shared.stream().map(theColumn->table_token_id_pairs(theColumn)+".id" + " AS " + localId(theColumn)).collect(Collectors.toList()),
+                                        .reduce(QueryBuilder.select(makeArray(shared.stream().map(theColumn->table_token_id_pairs(theColumn)+".id" + " AS " + localId(theColumn)).collect(Collectors.toCollection(() -> new LinkedList<>(List.of(ORDINAL_VAR)))),
                                                         QueryBuilder.functionCall(  "insert_" + finalTemplateName, theArguments, Constants.ARECORD_VAR))).apply(pp).from(Constants.INPUT_TABLE),
                                                 (qb, s)  // (BiFunction<QueryBuilder, String, QueryBuilder>)
                                                         -> qb.join((pp1) -> QueryBuilder.select(getId(table_tokens(s)), getToken(table_tokens(s)))
@@ -459,8 +465,10 @@ public class CompilerSqlComposer {
                                                         .on(s, "=", getToken(table_token_id_pairs(s))),
                                                 (qb1,qb2) -> { //(BinaryOperator<QueryBuilder>)
                                                     throw new UnsupportedOperationException();
-                                                }),
+                                                })
+                                        .orderBy(ORDINAL_VAR),   // RS1: inserted in the order of the elements
                                 "inserted_rows")
+                        .orderBy(ORDINAL_VAR)                    // RS1: and answered in that order
                         .bodyEnd("");
 
 

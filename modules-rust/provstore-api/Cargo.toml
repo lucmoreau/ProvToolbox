@@ -1,0 +1,12 @@
+[package]
+name = "provstore-api"
+description = "What a crate of compiled provenance templates and a provenance store share: the trait of a recordable bean, and the catalogue descriptor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

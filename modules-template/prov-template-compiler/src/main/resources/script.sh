@@ -1,13 +1,26 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # ${COMMENTS}
 # file generated automatically by provconvert -templatebuilder <file>
 # source code in modules-template/prov-template-compiler/src/main/resources/script.sh
 
 
 
-export CLASSPATH_PREFIX=$HOME/.m2/repository/${GROUP}/${NAME}/${VERSION}/${NAME}-${VERSION}.jar:$HOME/.m2/repository/${GROUP}/${NAME}_l2p/${VERSION}/${NAME}_l2p-${VERSION}.jar:$HOME/.m2/repository/${GROUP}/${NAME}_cli/${VERSION}/${NAME}_cli-${VERSION}.jar
+# the generated library: its two jars, in the local Maven repository. TEMPLATE_LIBRARY names other ones, for a catalogue
+# which is compiled into a library with another name or version (jars or folders of classes, separated by colons)
+REPO=$HOME/.m2/repository/${GROUP}
+if [ -z "$TEMPLATE_LIBRARY" ]; then
+  TEMPLATE_LIBRARY=$REPO/${NAME}_l2p/${VERSION}/${NAME}_l2p-${VERSION}.jar:$REPO/${NAME}_cli/${VERSION}/${NAME}_cli-${VERSION}.jar
+fi
+IFS=: read -ra LIBRARIES <<< "$TEMPLATE_LIBRARY"
+for library in "${LIBRARIES[@]}"; do
+  if [ ! -e "$library" ]; then
+    echo "no template library $library: install it, or name it in TEMPLATE_LIBRARY" >&2
+    exit 1
+  fi
+done
+export CLASSPATH_PREFIX=$TEMPLATE_LIBRARY${CLASSPATH_PREFIX:+:$CLASSPATH_PREFIX}
 
-PROVCONVERT=./provconvert
+PROVCONVERT=${PROVCONVERT:-./provconvert}
 
 POSITIONAL=()
 

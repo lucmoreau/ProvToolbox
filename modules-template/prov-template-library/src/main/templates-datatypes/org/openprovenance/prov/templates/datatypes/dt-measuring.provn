@@ -1,0 +1,18 @@
+document
+bundle vargen:view
+prefix vargen <http://openprovenance.org/vargen#>
+prefix tmpl <http://openprovenance.org/ns/tmpl#>
+prefix var <http://openprovenance.org/var#>
+prefix dt <https://openprovenance.org/ns/datatypes#>
+
+agent(var:operator,[prov:type = 'dt:Operator', prov:type = 'prov:Person'])
+entity(var:sample,[prov:type = 'dt:Sample'])
+entity(var:measurement,[prov:type = 'dt:Measurement', dt:note = 'var:note', dt:quantity = 'var:quantity', dt:reading = 'var:reading', dt:valid = 'var:valid', dt:takenAt = 'var:taken_at'])
+activity(var:measuring,-,-,[prov:type = 'dt:Measuring', tmpl:startTime = 'var:start', tmpl:endTime = 'var:end'])
+used(var:measuring,var:sample,-)
+wasGeneratedBy(var:measurement,var:measuring,-)
+wasDerivedFrom(var:measurement, var:sample, var:measuring, -, -)
+wasAssociatedWith(var:measuring,var:operator,-)
+wasAttributedTo(var:measurement, var:operator)
+endBundle
+endDocument

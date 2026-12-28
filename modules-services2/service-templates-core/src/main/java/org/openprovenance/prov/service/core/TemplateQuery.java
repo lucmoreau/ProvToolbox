@@ -25,7 +25,10 @@ import org.postgresql.util.PGobject;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import org.openprovenance.prov.model.exception.UncheckedException;
+
 import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.*;
@@ -43,6 +46,25 @@ import static org.openprovenance.prov.template.compiler.sql.QueryBuilder.unquote
 public class TemplateQuery {
     // declare logger
     private static final Logger logger = LogManager.getLogger(TemplateQuery.class);
+    /** The fields that hold the texts of the traversal functions installed when the store starts, in the order they are installed. */
+    static final List<String> TRAVERSAL_TEXTS = List.of("backwardtraversal_star_flagged", "forward_traversal_star_flagged", "traversal_star_entity_capped",
+            "forward_traversal_star_from_input_bounded", "backward_traversal_star_from_output_bounded", "slice_traversal_star_bounded", "traversal_star_wrappers_flagged");
+
+    /**
+     * The text of traversal functions that does not depend on the catalogue: a file of {@code src/main/sql/traversal}, a resource
+     * of this module. The files are the one source of this SQL: this store installs them when it starts, and so does any other
+     * store over the same database schema.
+     */
+    static String traversalText(String name) {
+        String resource = "/traversal/" + name + ".sql";
+        try (java.io.InputStream in = TemplateQuery.class.getResourceAsStream(resource)) {
+            if (in == null) throw new IllegalStateException("no resource " + resource);
+            return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
     public static final String PARAM_ID = "__param_id";
     public static final String PARAM_PROPERTY = "__param_property";
     public static final String PARAM_TEMPLATE = "__param_template";
@@ -1965,81 +1987,7 @@ public class TemplateQuery {
     // (template, property) says which rows, and therefore which id space.  The
     // rows are collected once and handed to *_roots as one root; an entity no
     // row holds yields no edge.
-    String traversal_star_entity_capped = """
-            DROP FUNCTION IF EXISTS public.backwardtraversal_star_entity(integer, text, text, integer[]);
-            DROP FUNCTION IF EXISTS public.forward_traversal_star_entity(integer, text, text, integer[]);
-            DROP FUNCTION IF EXISTS public.backwardtraversal_star_entity(integer, text, text, integer[], integer);
-            DROP FUNCTION IF EXISTS public.forward_traversal_star_entity(integer, text, text, integer[], integer);
-
-            CREATE OR REPLACE FUNCTION public.backwardtraversal_star_entity(
-                __param_entity              integer,
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text
-            )
-            LANGUAGE plpgsql
-            STABLE
-            AS $function$
-            DECLARE
-                __roots integer[];
-            BEGIN
-                EXECUTE format('SELECT array_agg(id) FROM %I WHERE %I = $1',
-                               __param_template, __param_property)
-                    INTO __roots
-                    USING __param_entity;
-                IF __roots IS NULL THEN RETURN; END IF;
-                RETURN QUERY
-                SELECT * FROM backwardtraversal_star_roots(
-                    __roots, __param_template, __param_property,
-                    __param_selected_relations, __param_max_depth, __param_max_nodes);
-            END;
-            $function$;
-
-            CREATE OR REPLACE FUNCTION public.forward_traversal_star_entity(
-                __param_entity              integer,
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text
-            )
-            LANGUAGE plpgsql
-            STABLE
-            AS $function$
-            DECLARE
-                __roots integer[];
-            BEGIN
-                EXECUTE format('SELECT array_agg(id) FROM %I WHERE %I = $1',
-                               __param_template, __param_property)
-                    INTO __roots
-                    USING __param_entity;
-                IF __roots IS NULL THEN RETURN; END IF;
-                RETURN QUERY
-                SELECT * FROM forward_traversal_star_roots(
-                    __roots, __param_template, __param_property,
-                    __param_selected_relations, __param_max_depth, __param_max_nodes);
-            END;
-            $function$;
-
-            """;
+    String traversal_star_entity_capped = traversalText("traversal_star_entity_capped");
 
     // backwardtraversal_star_roots_flagged — the bounded breadth-first walk of
     // backwardtraversal_star_bfs, reporting whether a bound CUT it (nextgen
@@ -2066,228 +2014,7 @@ public class TemplateQuery {
     // and its _flagged twin are the roots functions on one row.  Supersedes
     // backwardtraversal_star_bfs (kept above, unwired) and repeats its DROPs.
     // A max_depth below 1 returns no edge (recursiveQuery6's own behaviour).
-    String backwardtraversal_star_flagged = """
-            DROP FUNCTION IF EXISTS public.backwardtraversal_star(integer, text, text);
-            DROP FUNCTION IF EXISTS public.backwardtraversal_star(integer, text, text, integer[]);
-            DROP FUNCTION IF EXISTS public.backwardtraversal_star(integer, text, text, integer[], integer);
-            DROP FUNCTION IF EXISTS public.backwardtraversal_star_roots(integer[], text, text, integer[]);
-            DROP FUNCTION IF EXISTS public.backwardtraversal_star_roots(integer[], text, text, integer[], integer);
-
-            CREATE OR REPLACE FUNCTION public.backwardtraversal_star_roots_flagged(
-                __param_ids                 integer[],
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text,
-                truncated    boolean
-            )
-            LANGUAGE plpgsql
-            STABLE
-            AS $function$
-            DECLARE
-                f_id   integer[];  f_tpl text[];  f_prop text[];   -- the layer last reached
-                v_id   integer[];  v_tpl text[];  v_prop text[];   -- every triple reached so far
-                n_id   integer[];  n_tpl text[];  n_prop text[];   -- the next layer
-                __layer     integer := 0;                          -- last layer filled (roots = 0)
-                __exhausted boolean := false;                      -- the frontier ran out, no bound did
-                __budget    boolean := false;                      -- max_nodes stopped the walk
-                __room      integer;
-            BEGIN
-                IF __param_max_depth IS NOT NULL AND __param_max_depth < 1 THEN RETURN; END IF;
-                SELECT array_agg(root), array_agg(__param_template), array_agg(__param_property)
-                  INTO f_id, f_tpl, f_prop
-                  FROM (SELECT DISTINCT root FROM unnest(__param_ids) AS root WHERE root IS NOT NULL) s;
-                IF f_id IS NULL THEN RETURN; END IF;
-                v_id := f_id;  v_tpl := f_tpl;  v_prop := f_prop;
-
-                -- ── Phase 1: breadth-first node search (backwardtraversal_star_bfs) ──
-                WHILE __param_max_depth IS NULL OR __layer < __param_max_depth - 1 LOOP
-                    IF __param_max_nodes IS NOT NULL AND cardinality(v_id) >= __param_max_nodes THEN
-                        __budget := true; EXIT;
-                    END IF;
-                    SELECT array_agg(c.id   ORDER BY c.tpl, c.id, c.prop),
-                           array_agg(c.tpl  ORDER BY c.tpl, c.id, c.prop),
-                           array_agg(c.prop ORDER BY c.tpl, c.id, c.prop)
-                      INTO n_id, n_tpl, n_prop
-                      FROM (SELECT DISTINCT bt.out_id AS id, bt.out_template AS tpl, bt.out_property AS prop
-                              FROM unnest(f_id, f_tpl, f_prop) AS r(id, tpl, prop)
-                              JOIN predecessor_table pt
-                                ON  pt.template = r.tpl
-                                AND pt.output   = r.prop
-                                AND (
-                                    __param_selected_relations IS NULL
-                                    OR pt.rel = ANY(__param_selected_relations)
-                                )
-                              CROSS JOIN LATERAL backwardTraversal(r.id, r.tpl, pt.input) AS bt
-                             WHERE pt.input IS NOT NULL
-                               AND NOT (bt.out_id = r.id AND bt.out_template = r.tpl)) c
-                     WHERE NOT EXISTS (
-                               SELECT 1
-                                 FROM unnest(v_id, v_tpl, v_prop) AS v(id, tpl, prop)
-                                WHERE v.id = c.id AND v.tpl = c.tpl AND v.prop = c.prop);
-                    IF n_id IS NULL THEN __exhausted := true; EXIT; END IF;
-                    IF __param_max_nodes IS NOT NULL
-                       AND cardinality(v_id) + cardinality(n_id) > __param_max_nodes THEN
-                        -- the layer crosses the budget: take its first triples, in
-                        -- (template, id, column) order, up to the budget, and stop
-                        __room := __param_max_nodes - cardinality(v_id);
-                        v_id := v_id || n_id[1:__room];  v_tpl := v_tpl || n_tpl[1:__room];
-                        v_prop := v_prop || n_prop[1:__room];
-                        __budget := true; EXIT;
-                    END IF;
-                    v_id := v_id || n_id;  v_tpl := v_tpl || n_tpl;  v_prop := v_prop || n_prop;
-                    f_id := n_id;          f_tpl := n_tpl;          f_prop := n_prop;
-                    __layer := __layer + 1;
-                END LOOP;
-
-                -- ── Phase 2: edge emission, and the cut ─────────────────────────────
-                -- Every edge of a reached triple — except, when the node budget stopped
-                -- the walk, edges to a producer triple it did not reach (so a budget
-                -- bounds the nodes DRAWN, not only those expanded).  The walk was cut iff
-                -- such an edge was dropped, or it stopped at a bound and a rim triple (a
-                -- kept edge's producer the walk did not reach) has an edge of its own.
-                RETURN QUERY
-                WITH e_all AS (
-                    SELECT DISTINCT
-                        bt.in_id, bt.in_template, bt.in_property,
-                        bt.out_id, bt.out_template, bt.out_property
-                    FROM
-                        unnest(v_id, v_tpl, v_prop) AS r(id, tpl, prop)
-                        JOIN predecessor_table pt
-                            ON  pt.template = r.tpl
-                            AND pt.output   = r.prop
-                            AND (
-                                __param_selected_relations IS NULL
-                                OR pt.rel = ANY(__param_selected_relations)
-                            )
-                        CROSS JOIN LATERAL backwardTraversal(r.id, r.tpl, pt.input) AS bt
-                    WHERE
-                        pt.input IS NOT NULL
-                        -- Self-loops (virtual-output fix) are never valid in a provenance graph.
-                        AND NOT (bt.in_id = bt.out_id AND bt.in_template = bt.out_template)
-                ),
-                e AS (
-                    SELECT * FROM e_all
-                    WHERE  NOT __budget
-                       OR  EXISTS (SELECT 1
-                                     FROM unnest(v_id, v_tpl, v_prop) AS v(id, tpl, prop)
-                                    WHERE v.id = e_all.out_id AND v.tpl = e_all.out_template
-                                      AND v.prop = e_all.out_property)
-                ),
-                cut AS (
-                    SELECT (SELECT count(*) FROM e_all) > (SELECT count(*) FROM e)
-                        OR ((NOT __exhausted) AND EXISTS (
-                        SELECT 1
-                          FROM (SELECT DISTINCT e.out_id, e.out_template, e.out_property FROM e) rim
-                          JOIN predecessor_table pt
-                            ON  pt.template = rim.out_template
-                            AND pt.output   = rim.out_property
-                            AND (
-                                __param_selected_relations IS NULL
-                                OR pt.rel = ANY(__param_selected_relations)
-                            )
-                          CROSS JOIN LATERAL backwardTraversal(rim.out_id, rim.out_template, pt.input) AS bt
-                         WHERE pt.input IS NOT NULL
-                           AND NOT (bt.out_id = rim.out_id AND bt.out_template = rim.out_template)
-                           AND NOT EXISTS (
-                                   SELECT 1
-                                     FROM unnest(v_id, v_tpl, v_prop) AS v(id, tpl, prop)
-                                    WHERE v.id = rim.out_id AND v.tpl = rim.out_template
-                                      AND v.prop = rim.out_property)
-                    )) AS t
-                )
-                SELECT e.in_id, e.in_template, e.in_property,
-                       e.out_id, e.out_template, e.out_property, cut.t
-                FROM   e, cut;
-            END;
-            $function$;
-
-            CREATE OR REPLACE FUNCTION public.backwardtraversal_star_roots(
-                __param_ids                 integer[],
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text
-            )
-            LANGUAGE sql
-            STABLE
-            AS $function$
-            SELECT f.in_id, f.in_template, f.in_property, f.out_id, f.out_template, f.out_property
-            FROM   backwardtraversal_star_roots_flagged(
-                       __param_ids, __param_template, __param_property,
-                       __param_selected_relations, __param_max_depth, __param_max_nodes) AS f
-            $function$;
-
-            CREATE OR REPLACE FUNCTION public.backwardtraversal_star(
-                __param_id                  integer,
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text
-            )
-            LANGUAGE sql
-            STABLE
-            AS $function$
-            SELECT *
-            FROM   backwardtraversal_star_roots(
-                       ARRAY[__param_id], __param_template, __param_property,
-                       __param_selected_relations, __param_max_depth, __param_max_nodes)
-            $function$;
-
-            CREATE OR REPLACE FUNCTION public.backwardtraversal_star_flagged(
-                __param_id                  integer,
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text,
-                truncated    boolean
-            )
-            LANGUAGE sql
-            STABLE
-            AS $function$
-            SELECT *
-            FROM   backwardtraversal_star_roots_flagged(
-                       ARRAY[__param_id], __param_template, __param_property,
-                       __param_selected_relations, __param_max_depth, __param_max_nodes)
-            $function$;
-
-            """;
+    String backwardtraversal_star_flagged = traversalText("backwardtraversal_star_flagged");
 
     // forward_traversal_star_roots_flagged — the exact transpose of
     // backwardtraversal_star_roots_flagged.  The rim is every consumer triple
@@ -2299,254 +2026,7 @@ public class TemplateQuery {
     // forward_traversal_star, its _flagged twin and _nodes are the roots
     // functions on one row.  Supersedes forward_traversal_star_bfs (kept above,
     // unwired) and repeats its DROPs.
-    String forward_traversal_star_flagged = """
-            DROP FUNCTION IF EXISTS public.forward_traversal_star(integer, text, text);
-            DROP FUNCTION IF EXISTS public.forward_traversal_star(integer, text, text, integer[]);
-            DROP FUNCTION IF EXISTS public.forward_traversal_star(integer, text, text, integer[], integer);
-            DROP FUNCTION IF EXISTS public.forward_traversal_star_roots(integer[], text, text, integer[]);
-            DROP FUNCTION IF EXISTS public.forward_traversal_star_roots(integer[], text, text, integer[], integer);
-            DROP FUNCTION IF EXISTS public.forward_traversal_star_nodes(integer, text, text, integer[]);
-
-            CREATE OR REPLACE FUNCTION public.forward_traversal_star_roots_flagged(
-                __param_ids                 integer[],
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text,
-                truncated    boolean
-            )
-            LANGUAGE plpgsql
-            STABLE
-            AS $function$
-            DECLARE
-                f_id   integer[];  f_tpl text[];  f_prop text[];   -- the layer last reached
-                v_id   integer[];  v_tpl text[];  v_prop text[];   -- every triple reached so far
-                n_id   integer[];  n_tpl text[];  n_prop text[];   -- the next layer
-                __layer     integer := 0;                          -- last layer filled (roots = 0)
-                __exhausted boolean := false;                      -- the frontier ran out, no bound did
-                __budget    boolean := false;                      -- max_nodes stopped the walk
-                __room      integer;
-            BEGIN
-                IF __param_max_depth IS NOT NULL AND __param_max_depth < 1 THEN RETURN; END IF;
-                SELECT array_agg(root), array_agg(__param_template), array_agg(__param_property)
-                  INTO f_id, f_tpl, f_prop
-                  FROM (SELECT DISTINCT root FROM unnest(__param_ids) AS root WHERE root IS NOT NULL) s;
-                IF f_id IS NULL THEN RETURN; END IF;
-                v_id := f_id;  v_tpl := f_tpl;  v_prop := f_prop;
-
-                -- ── Phase 1: breadth-first node search (forward_traversal_star_bfs) ──
-                WHILE __param_max_depth IS NULL OR __layer < __param_max_depth - 1 LOOP
-                    IF __param_max_nodes IS NOT NULL AND cardinality(v_id) >= __param_max_nodes THEN
-                        __budget := true; EXIT;
-                    END IF;
-                    SELECT array_agg(c.id   ORDER BY c.tpl, c.id, c.prop),
-                           array_agg(c.tpl  ORDER BY c.tpl, c.id, c.prop),
-                           array_agg(c.prop ORDER BY c.tpl, c.id, c.prop)
-                      INTO n_id, n_tpl, n_prop
-                      FROM (SELECT DISTINCT ft.out_id AS id, ft.out_template AS tpl, pt.output AS prop
-                              FROM unnest(f_id, f_tpl, f_prop) AS r(id, tpl, prop)
-                              CROSS JOIN LATERAL forwardTraversal(r.id, r.tpl, r.prop) AS ft
-                              JOIN predecessor_table pt
-                                ON  pt.template = ft.out_template
-                                AND pt.input    = ft.out_property
-                                AND (
-                                    __param_selected_relations IS NULL
-                                    OR pt.rel = ANY(__param_selected_relations)
-                                )
-                             WHERE pt.output IS NOT NULL
-                               AND NOT (ft.out_id = r.id AND ft.out_template = r.tpl)) c
-                     WHERE NOT EXISTS (
-                               SELECT 1
-                                 FROM unnest(v_id, v_tpl, v_prop) AS v(id, tpl, prop)
-                                WHERE v.id = c.id AND v.tpl = c.tpl AND v.prop = c.prop);
-                    IF n_id IS NULL THEN __exhausted := true; EXIT; END IF;
-                    IF __param_max_nodes IS NOT NULL
-                       AND cardinality(v_id) + cardinality(n_id) > __param_max_nodes THEN
-                        -- the layer crosses the budget: take its first triples, in
-                        -- (template, id, column) order, up to the budget, and stop
-                        __room := __param_max_nodes - cardinality(v_id);
-                        v_id := v_id || n_id[1:__room];  v_tpl := v_tpl || n_tpl[1:__room];
-                        v_prop := v_prop || n_prop[1:__room];
-                        __budget := true; EXIT;
-                    END IF;
-                    v_id := v_id || n_id;  v_tpl := v_tpl || n_tpl;  v_prop := v_prop || n_prop;
-                    f_id := n_id;          f_tpl := n_tpl;          f_prop := n_prop;
-                    __layer := __layer + 1;
-                END LOOP;
-
-                -- ── Phase 2: edge emission, and the cut (see the backward function) ──
-                -- Under the node budget an edge is kept iff its consumer was reached.
-                RETURN QUERY
-                WITH e_all AS (
-                    SELECT DISTINCT
-                        ft.in_id, ft.in_template, ft.in_property,
-                        ft.out_id, ft.out_template, ft.out_property
-                    FROM
-                        unnest(v_id, v_tpl, v_prop) AS r(id, tpl, prop)
-                        CROSS JOIN LATERAL forwardTraversal(r.id, r.tpl, r.prop) AS ft
-                        JOIN predecessor_table pt
-                            ON  pt.template = ft.out_template
-                            AND pt.input    = ft.out_property
-                            AND (
-                                __param_selected_relations IS NULL
-                                OR pt.rel = ANY(__param_selected_relations)
-                            )
-                    WHERE
-                        -- Self-loops mirror the backwardtraversal_star guard; never valid.
-                        NOT (ft.in_id = ft.out_id AND ft.in_template = ft.out_template)
-                ),
-                e AS (
-                    SELECT * FROM e_all
-                    WHERE  NOT __budget
-                       OR  EXISTS (SELECT 1
-                                     FROM unnest(v_id, v_tpl) AS v(id, tpl)
-                                    WHERE v.id = e_all.out_id AND v.tpl = e_all.out_template)
-                ),
-                rim AS (
-                    SELECT DISTINCT e.out_id AS id, e.out_template AS tpl, pt.output AS prop
-                      FROM e
-                      JOIN predecessor_table pt
-                        ON  pt.template = e.out_template
-                        AND pt.input    = e.out_property
-                        AND (
-                            __param_selected_relations IS NULL
-                            OR pt.rel = ANY(__param_selected_relations)
-                        )
-                     WHERE pt.output IS NOT NULL
-                       AND NOT EXISTS (
-                               SELECT 1
-                                 FROM unnest(v_id, v_tpl, v_prop) AS v(id, tpl, prop)
-                                WHERE v.id = e.out_id AND v.tpl = e.out_template AND v.prop = pt.output)
-                ),
-                cut AS (
-                    SELECT (SELECT count(*) FROM e_all) > (SELECT count(*) FROM e)
-                        OR ((NOT __exhausted) AND EXISTS (
-                        SELECT 1
-                          FROM rim
-                          CROSS JOIN LATERAL forwardTraversal(rim.id, rim.tpl, rim.prop) AS ft
-                          JOIN predecessor_table pt
-                            ON  pt.template = ft.out_template
-                            AND pt.input    = ft.out_property
-                            AND (
-                                __param_selected_relations IS NULL
-                                OR pt.rel = ANY(__param_selected_relations)
-                            )
-                         WHERE NOT (ft.out_id = rim.id AND ft.out_template = rim.tpl)
-                    )) AS t
-                )
-                SELECT e.in_id, e.in_template, e.in_property,
-                       e.out_id, e.out_template, e.out_property, cut.t
-                FROM   e, cut;
-            END;
-            $function$;
-
-            CREATE OR REPLACE FUNCTION public.forward_traversal_star_roots(
-                __param_ids                 integer[],
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text
-            )
-            LANGUAGE sql
-            STABLE
-            AS $function$
-            SELECT f.in_id, f.in_template, f.in_property, f.out_id, f.out_template, f.out_property
-            FROM   forward_traversal_star_roots_flagged(
-                       __param_ids, __param_template, __param_property,
-                       __param_selected_relations, __param_max_depth, __param_max_nodes) AS f
-            $function$;
-
-            CREATE OR REPLACE FUNCTION public.forward_traversal_star(
-                __param_id                  integer,
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text
-            )
-            LANGUAGE sql
-            STABLE
-            AS $function$
-            SELECT *
-            FROM   forward_traversal_star_roots(
-                       ARRAY[__param_id], __param_template, __param_property,
-                       __param_selected_relations, __param_max_depth, __param_max_nodes)
-            $function$;
-
-            CREATE OR REPLACE FUNCTION public.forward_traversal_star_flagged(
-                __param_id                  integer,
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text,
-                truncated    boolean
-            )
-            LANGUAGE sql
-            STABLE
-            AS $function$
-            SELECT *
-            FROM   forward_traversal_star_roots_flagged(
-                       ARRAY[__param_id], __param_template, __param_property,
-                       __param_selected_relations, __param_max_depth, __param_max_nodes)
-            $function$;
-
-            CREATE OR REPLACE FUNCTION public.forward_traversal_star_nodes(
-                __param_id                  integer,
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                out_id       integer,
-                out_template text,
-                out_property text
-            )
-            LANGUAGE sql
-            AS $function$
-            SELECT DISTINCT out_id, out_template, out_property
-            FROM   forward_traversal_star(
-                       __param_id, __param_template, __param_property,
-                       __param_selected_relations, __param_max_depth, __param_max_nodes)
-            $function$;
-
-            """;
+    String forward_traversal_star_flagged = traversalText("forward_traversal_star_flagged");
 
     // The seed adapters and the slicer, flagged: the navigator's typed functions
     // read the cut through these.  forward_traversal_star_from_input_flagged and
@@ -2556,159 +2036,7 @@ public class TemplateQuery {
     // slice MAY then miss paths (a slice whose sides were both complete is
     // complete; one whose side was cut can only be said to be possibly so).  Same seeds, same edges as
     // the *_bounded adapters and slicer, which stay installed for SQL callers.
-    String traversal_star_wrappers_flagged = """
-            CREATE OR REPLACE FUNCTION public.forward_traversal_star_from_input_flagged(
-                __param_id                  integer,
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text,
-                truncated    boolean
-            )
-            LANGUAGE sql
-            STABLE
-            AS $function$
-            WITH seeds AS (
-                SELECT DISTINCT pt.output AS prop
-                FROM   predecessor_table pt
-                WHERE  __param_property IS NOT NULL
-                AND    pt.template = __param_template
-                AND    pt.input    = __param_property
-                AND    pt.output   IS NOT NULL
-                AND    (
-                           __param_selected_relations IS NULL
-                           OR pt.rel = ANY(__param_selected_relations)
-                       )
-
-                UNION
-
-                SELECT DISTINCT bd.target_property AS prop
-                FROM   backward_dispatch bd
-                WHERE  __param_property IS NULL
-                AND    bd.target_template = __param_template
-            ),
-            walked AS (
-                SELECT f.*
-                FROM   seeds s
-                CROSS JOIN LATERAL forward_traversal_star_flagged(
-                    __param_id, __param_template, s.prop,
-                    __param_selected_relations, __param_max_depth, __param_max_nodes) AS f
-            ),
-            cut AS (SELECT coalesce(bool_or(walked.truncated), false) AS t FROM walked)
-            SELECT DISTINCT w.in_id, w.in_template, w.in_property,
-                            w.out_id, w.out_template, w.out_property, cut.t
-            FROM   walked w, cut
-            $function$;
-
-            CREATE OR REPLACE FUNCTION public.backward_traversal_star_from_output_flagged(
-                __param_id                  integer,
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text,
-                truncated    boolean
-            )
-            LANGUAGE sql
-            STABLE
-            AS $function$
-            WITH seeds AS (
-                SELECT __param_property AS prop
-                WHERE  __param_property IS NOT NULL
-
-                UNION
-
-                SELECT DISTINCT bd.target_property AS prop
-                FROM   backward_dispatch bd
-                WHERE  __param_property IS NULL
-                AND    bd.target_template = __param_template
-            ),
-            walked AS (
-                SELECT b.*
-                FROM   seeds s
-                CROSS JOIN LATERAL backwardtraversal_star_flagged(
-                    __param_id, __param_template, s.prop,
-                    __param_selected_relations, __param_max_depth, __param_max_nodes) AS b
-            ),
-            cut AS (SELECT coalesce(bool_or(walked.truncated), false) AS t FROM walked)
-            SELECT DISTINCT w.in_id, w.in_template, w.in_property,
-                            w.out_id, w.out_template, w.out_property, cut.t
-            FROM   walked w, cut
-            $function$;
-
-            CREATE OR REPLACE FUNCTION public.slice_traversal_star_flagged(
-                __param_id                   integer,
-                __param_template             text,
-                __param_property             text,
-                __param_downstream_id        integer,
-                __param_downstream_template  text,
-                __param_downstream_property  text,
-                __param_selected_relations   integer[]  DEFAULT NULL,
-                __param_max_depth            integer    DEFAULT 100,
-                __param_max_nodes            integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text,
-                truncated    boolean
-            )
-            LANGUAGE sql
-            STABLE
-            AS $function$
-            WITH f AS (
-                SELECT * FROM forward_traversal_star_from_input_flagged(
-                    __param_id, __param_template, __param_property,
-                    __param_selected_relations, __param_max_depth, __param_max_nodes)
-            ),
-            b AS (
-                SELECT * FROM backward_traversal_star_from_output_flagged(
-                    __param_downstream_id, __param_downstream_template, __param_downstream_property,
-                    __param_selected_relations, __param_max_depth, __param_max_nodes)
-            ),
-            s AS (
-                SELECT f.out_id AS in_id, f.out_template AS in_template, f.out_property AS in_property,
-                       f.in_id  AS out_id, f.in_template  AS out_template, f.in_property  AS out_property
-                FROM   f
-                INTERSECT
-                SELECT b.in_id, b.in_template, b.in_property, b.out_id, b.out_template, b.out_property
-                FROM   b
-            ),
-            cut AS (
-                SELECT coalesce((SELECT bool_or(f.truncated) FROM f), false)
-                    OR coalesce((SELECT bool_or(b.truncated) FROM b), false) AS t
-            )
-            SELECT s.in_id, s.in_template, s.in_property, s.out_id, s.out_template, s.out_property, cut.t
-            FROM   s, cut
-            UNION ALL
-            -- A cut slice can intersect to nothing; one marker row (no edge, truncated) keeps
-            -- the cut readable — "no path within these bounds", not "no path".
-            SELECT NULL::integer, NULL::text, NULL::text, NULL::integer, NULL::text, NULL::text, true
-            FROM   cut
-            WHERE  cut.t AND NOT EXISTS (SELECT 1 FROM s)
-            $function$;
-
-            """;
+    String traversal_star_wrappers_flagged = traversalText("traversal_star_wrappers_flagged");
 
     // forward_traversal_star_from_input — seed adapter for forward traversal.
     //
@@ -2726,6 +2054,10 @@ public class TemplateQuery {
     // through; a NULL property then seeds from every output column the template
     // produces, read off backward_dispatch (which, unlike predecessor_table, also
     // covers templates that consume nothing).
+    //
+    // Since T56 the property may also be an OUTPUT column of the anchor: the walk
+    // then starts from it, as forward_traversal_star does (in the two versions
+    // installed, *_flagged and *_bounded, below).
     String forward_traversal_star_from_input = """
             CREATE OR REPLACE FUNCTION public.forward_traversal_star_from_input(
                 __param_id                  integer,
@@ -2916,182 +2248,11 @@ public class TemplateQuery {
     // closure are each bounded, then intersected).  The earlier blocks above
     // stay in the source, unwired; the leading DROPs remove their signatures
     // so no shorter overload makes a call ambiguous.
-    String forward_traversal_star_from_input_bounded = """
-            DROP FUNCTION IF EXISTS public.forward_traversal_star_from_input(integer, text, text, integer[]);
-            CREATE OR REPLACE FUNCTION public.forward_traversal_star_from_input(
-                __param_id                  integer,
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text
-            )
-            LANGUAGE sql
-            AS $function$
-            WITH seeds AS (
-                -- An input variable was named: the anchor's outputs derived from it.
-                SELECT DISTINCT pt.output AS prop
-                FROM   predecessor_table pt
-                WHERE  __param_property IS NOT NULL
-                AND    pt.template = __param_template
-                AND    pt.input    = __param_property
-                AND    pt.output   IS NOT NULL
-                AND    (
-                           __param_selected_relations IS NULL
-                           OR pt.rel = ANY(__param_selected_relations)
-                       )
+    String forward_traversal_star_from_input_bounded = traversalText("forward_traversal_star_from_input_bounded");
 
-                UNION
+    String backward_traversal_star_from_output_bounded = traversalText("backward_traversal_star_from_output_bounded");
 
-                -- No input named: every output column of the anchor's template.
-                SELECT DISTINCT bd.target_property AS prop
-                FROM   backward_dispatch bd
-                WHERE  __param_property IS NULL
-                AND    bd.target_template = __param_template
-            )
-            SELECT DISTINCT
-                f.in_id,
-                f.in_template,
-                f.in_property,
-                f.out_id,
-                f.out_template,
-                f.out_property
-            FROM
-                seeds s
-                CROSS JOIN LATERAL forward_traversal_star(
-                    __param_id,
-                    __param_template,
-                    s.prop,
-                    __param_selected_relations,
-                    __param_max_depth,
-                    __param_max_nodes
-                ) AS f
-            $function$;
-
-            """;
-
-    String backward_traversal_star_from_output_bounded = """
-            DROP FUNCTION IF EXISTS public.backward_traversal_star_from_output(integer, text, text, integer[]);
-            CREATE OR REPLACE FUNCTION public.backward_traversal_star_from_output(
-                __param_id                  integer,
-                __param_template            text,
-                __param_property            text,
-                __param_selected_relations  integer[]  DEFAULT NULL,
-                __param_max_depth           integer    DEFAULT 100,
-                __param_max_nodes           integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text
-            )
-            LANGUAGE sql
-            AS $function$
-            WITH seeds AS (
-                SELECT __param_property AS prop
-                WHERE  __param_property IS NOT NULL
-
-                UNION
-
-                SELECT DISTINCT bd.target_property AS prop
-                FROM   backward_dispatch bd
-                WHERE  __param_property IS NULL
-                AND    bd.target_template = __param_template
-            )
-            SELECT DISTINCT
-                b.in_id,
-                b.in_template,
-                b.in_property,
-                b.out_id,
-                b.out_template,
-                b.out_property
-            FROM
-                seeds s
-                CROSS JOIN LATERAL backwardtraversal_star(
-                    __param_id,
-                    __param_template,
-                    s.prop,
-                    __param_selected_relations,
-                    __param_max_depth,
-                    __param_max_nodes
-                ) AS b
-            $function$;
-
-            """;
-
-    String slice_traversal_star_bounded = """
-            DROP FUNCTION IF EXISTS public.slice_traversal_star(integer, text, text, integer, text, text);
-            DROP FUNCTION IF EXISTS public.slice_traversal_star(integer, text, text, integer, text, text, integer[]);
-            DROP FUNCTION IF EXISTS public.slice_traversal_star(integer, text, text, integer, text, text, integer[], integer, integer);
-
-            CREATE OR REPLACE FUNCTION public.slice_traversal_star(
-                __param_id                   integer,
-                __param_template             text,
-                __param_property             text,
-                __param_downstream_id        integer,
-                __param_downstream_template  text,
-                __param_downstream_property  text,
-                __param_selected_relations   integer[]  DEFAULT NULL,
-                __param_max_depth            integer    DEFAULT 100,
-                __param_max_nodes            integer    DEFAULT NULL
-            )
-            RETURNS TABLE(
-                in_id        integer,
-                in_template  text,
-                in_property  text,
-                out_id       integer,
-                out_template text,
-                out_property text
-            )
-            LANGUAGE sql
-            AS $function$
-                SELECT
-                    f.out_id        AS in_id,
-                    f.out_template  AS in_template,
-                    f.out_property  AS in_property,
-                    f.in_id         AS out_id,
-                    f.in_template   AS out_template,
-                    f.in_property   AS out_property
-                FROM forward_traversal_star_from_input(
-                         __param_id,
-                         __param_template,
-                         __param_property,
-                         __param_selected_relations,
-                         __param_max_depth,
-                         __param_max_nodes
-                     ) AS f
-
-                INTERSECT
-
-                SELECT
-                    b.in_id,
-                    b.in_template,
-                    b.in_property,
-                    b.out_id,
-                    b.out_template,
-                    b.out_property
-                FROM backward_traversal_star_from_output(
-                         __param_downstream_id,
-                         __param_downstream_template,
-                         __param_downstream_property,
-                         __param_selected_relations,
-                         __param_max_depth,
-                         __param_max_nodes
-                     ) AS b
-            $function$;
-
-            """;
+    String slice_traversal_star_bounded = traversalText("slice_traversal_star_bounded");
 
     private void generateTraversalMethods(Querier querier,  Map<String,Map<String, Map<String, String>>> ioMap) {
 
@@ -3438,7 +2599,8 @@ public class TemplateQuery {
             querier.do_query(result,
                     null,
                     (sb, data) -> sb.append("SELECT ").append(column).append(" AS atype FROM ")
-                                    .append(shortName).append(" WHERE id = ").append(id),
+                                    .append(shortName).append(" WHERE id = ").append(id)
+                                    .append(" AND ").append(access.mayRead(principal, String.valueOf(id), sqlText(shortName))),
                     (rs, data) -> {
                         if (rs.next()) {
                             String value = rs.getObject("atype", String.class);
@@ -3853,22 +3015,24 @@ public class TemplateQuery {
         return selectedVizKinds;
     }
 
-    final DigestUtils sha512 = new DigestUtils(DigestUtils.getSha3_512Digest());
+    /**
+     * The SHA3-512 of a record's line, in hexadecimal. A digest of its own for each call: a {@code MessageDigest} holds
+     * the state of one computation, and one shared by the request threads gave two records submitted at the same moment
+     * a hash that was neither's, or failed inside the digest.
+     */
+    static String sha3_512Hex(String line) {
+        return DigestUtils.sha3_512Hex(line);
+    }
 
     public Map<String, String> computeHash(String template, int id, Object[] record) {
 
-        StringBuilder sb=new StringBuilder();
-        sb.append(id).append(",");
-        Function<Object[], String> fun = templateDispatcher.getCsvConverter().get((String) record[0]);
-        if (fun==null) {
+        String line = RecordCsv.line(templateDispatcher.getCsvConverter(), record);
+        if (line==null) {
             logger.warn("no csv converter for template " + template);
-            sb.append("no csv converter");
-        } else {
-            sb.append(fun.apply(record));
         }
 
-        String csv = sb.toString();
-        String hash2=sha512.digestAsHex(csv);
+        String csv = RecordCsv.hashed(id, line);
+        String hash2=sha3_512Hex(csv);
         Map<String,String> map=new LinkedHashMap<>();
         map.put(SHA_3_512, hash2);
         map.put("csv", csv);
@@ -3876,15 +3040,13 @@ public class TemplateQuery {
     }
 
     public Map<String, String> computeHash(String templateFullyQualifiedName, int id, List<Object[]> records) {
-        StringBuilder sb=new StringBuilder();
-        sb.append(id).append(",").append(templateFullyQualifiedName).append(",").append(records.size());
+        List<String> lines = new ArrayList<>();
         for (Object[] record: records) {
-            sb.append("\n");
-            sb.append(templateDispatcher.getCsvConverter().get((String)record[0]).apply(record));
+            lines.add(RecordCsv.line(templateDispatcher.getCsvConverter(), record));
         }
 
-        String csv = sb.toString();
-        String hash2=sha512.digestAsHex(csv);
+        String csv = RecordCsv.hashed(id, templateFullyQualifiedName, lines);
+        String hash2=sha3_512Hex(csv);
         Map<String,String> map=new LinkedHashMap<>();
         map.put(SHA_3_512, hash2);
         map.put("csv", csv);
@@ -3892,22 +3054,81 @@ public class TemplateQuery {
     }
 
 
-    public void updateHash(String shortName, int id, Map<String,String> hash, String principal) {
+    /** The column of the signed receipts, added to the table of an existing store, whatever the version of its catalogue. */
+    static final String ADD_SIGNATURE_COLUMN = "ALTER TABLE record_index ADD COLUMN IF NOT EXISTS signature TEXT";
+
+    /**
+     * For a template with a {@code @unique} variable, whose insert function answers a value already registered with the record
+     * of its first registration (T73): says whether the record had been registered before this submission, and leaves one row
+     * of {@code record_index} for each principal who registered it. The submission has just added its row; it is removed if
+     * the principal had one already (a row that carries a grant is kept). For any other template, false, and no statement.
+     */
+    public boolean registeredAgain(String shortName, int id, String principal) {
+        Set<String> unique = (uniqueMap == null) ? null : uniqueMap.get(shortName);
+        if (unique == null || unique.isEmpty()) return false;
+        int[] rows = querier.do_query(new int[1],
+                null,
+                (sb, data) -> sb.append("SELECT count(*) FROM record_index WHERE key=").append(id)
+                        .append(" AND table_name='").append(shortName).append("'"),
+                (rs, data) -> {
+                    while (rs.next()) {
+                        data[0] = rs.getInt(1);
+                    }
+                });
+        if (rows[0] <= 1) return false;
+        querier.do_statements(null,
+                null,
+                (sb, data) -> sb.append("DELETE FROM record_index a USING record_index b")
+                        .append(" WHERE a.key=").append(id)
+                        .append(" AND a.table_name='").append(shortName).append("'")
+                        .append(" AND a.principal=").append(sqlText(principal))
+                        .append(" AND b.key=a.key AND b.table_name=a.table_name AND b.principal=a.principal AND b.id<a.id")
+                        .append(" AND NOT EXISTS (SELECT 1 FROM access_control ac WHERE ac.record=a.id)"));
+        return true;
+    }
+
+    /** Keeps the hash of a record and, unless {@code signature} is null, its signed receipt. */
+    public void updateHash(String shortName, int id, Map<String,String> hash, String signature, String principal) {
         querier.do_statements(null,
                 null,
                 (sb, data) -> {
                     sb.append("UPDATE record_index");
                     sb.append(" SET hash='");
                     sb.append(makeHashRecord(hash));
-                    sb.append("' WHERE key=");
-                    sb.append(id);
-                    sb.append(" AND principal='");
-                    sb.append(principal);
                     sb.append("'");
+                    if (signature != null) {
+                        sb.append(", signature='").append(signature).append("'"); // base64url and dots only
+                    }
+                    sb.append(" WHERE key=");
+                    sb.append(id);
+                    sb.append(" AND principal=");
+                    sb.append(sqlText(principal));
                     sb.append(" AND table_name='");
                     sb.append(shortName);
                     sb.append("'");
                 });
+    }
+
+    /** The signed receipt of a record, null if it has none or {@code principal} did not submit it. */
+    public String retrieveSignature(String fullyQualifiedName, int id, String principal) {
+        String[] signature = new String[1];
+        querier.do_query(signature,
+                null,
+                (sb, data) -> {
+                    sb.append("SELECT signature FROM record_index WHERE key=");
+                    sb.append(id);
+                    sb.append(" AND principal=");
+                    sb.append(sqlText(principal));
+                    sb.append(" AND table_name='");
+                    sb.append(shortNames.get(fullyQualifiedName));
+                    sb.append("'");
+                },
+                (rs, data) -> {
+                    while (rs.next()) {
+                        data[0] = rs.getString("signature");
+                    }
+                });
+        return signature[0];
     }
 
     public Map<String, String> retrieveHash(String fullyQualifiedName, int id, String principal) {
@@ -3919,9 +3140,8 @@ public class TemplateQuery {
                 (sb, data) -> {
                     sb.append("SELECT hash FROM record_index WHERE key=");
                     sb.append(id);
-                    sb.append(" AND principal='");
-                    sb.append(principal);
-                    sb.append("'");
+                    sb.append(" AND principal=");
+                    sb.append(sqlText(principal));
                     sb.append(" AND table_name='");
                     sb.append(shortNames.get(fullyQualifiedName));
                     sb.append("'");
@@ -4131,11 +3351,12 @@ public class TemplateQuery {
      * doubled.
      */
     private static void appendSqlText(StringBuilder sb, String value) {
-        if (value == null || value.isBlank()) {
-            sb.append("NULL");
-        } else {
-            sb.append('\'').append(value.replace("'", "''")).append('\'');
-        }
+        sb.append(value == null || value.isBlank() ? "NULL" : sqlText(value));
+    }
+
+    /** A text of SQL: a quote in the value stays in the value. */
+    static String sqlText(String value) {
+        return "'" + String.valueOf(value).replace("'", "''") + "'";
     }
 
     public List<TemplateConnection> recursiveTraversal(Integer id, String template, String property, Set<StatementOrBundle.Kind> selectedVizKinds, String principal) {
@@ -4144,6 +3365,19 @@ public class TemplateQuery {
 
     public List<TemplateConnection> recursiveTraversal(Integer id, String template, String property, Set<StatementOrBundle.Kind> selectedVizKinds, boolean forward, String principal) {
         return recursiveTraversal(id, template, property, selectedVizKinds, forward, principal, null, null);
+    }
+
+    /**
+     * The start of a query over the connections of a traversal: each one, and whether the principal may read the records at
+     * both its ends (T76). A connection that is not visible is left out of the answer, but the walk goes through it, and its
+     * row still says whether a bound cut the walk.
+     */
+    private void selectVisibleConnections(String principal, StringBuilder sb) {
+        sb.append("SELECT DISTINCT template_connection.*, (");
+        sb.append(access.mayRead(principal, "template_connection.in_id", "template_connection.in_template"));
+        sb.append("\n AND ");
+        sb.append(access.mayRead(principal, "template_connection.out_id", "template_connection.out_template"));
+        sb.append(") AS visible\n FROM ");
     }
 
     /**
@@ -4159,7 +3393,7 @@ public class TemplateQuery {
         querier.do_read_query(the_records,
                 null,
                 (sb, data) -> {
-                    sb.append("SELECT DISTINCT * FROM ");
+                    selectVisibleConnections(principal, sb);
                     sb.append(forward ? "forward_traversal_star_typed(" : "backwardtraversal_star_typed(");
                     sb.append(id);
                     sb.append(", ");
@@ -4172,8 +3406,6 @@ public class TemplateQuery {
                         sb.append(", ").append(bounds.sqlArguments());
                     }
                     sb.append(") as template_connection\n");
-                    joinAccessControl("template_connection.in_template", principal, sb, "template_connection", "in_id");
-                    andAccessControl(principal, sb);
                 },
                 (rs, data) -> {
                     while (rs.next()) {
@@ -4197,7 +3429,7 @@ public class TemplateQuery {
                             cut.set(true);
                         }
                         // a cut slice that intersects to nothing returns one marker row with no edge
-                        if (record.in_id != null && record.out_id != null) {
+                        if (record.in_id != null && record.out_id != null && rs.getBoolean("visible")) {
                             data.add(record);
                         }
                     }
@@ -4246,7 +3478,7 @@ public class TemplateQuery {
         querier.do_read_query(the_records,
                 null,
                 (sb, data) -> {
-                    sb.append("SELECT DISTINCT * FROM ");
+                    selectVisibleConnections(principal, sb);
                     sb.append("slice_traversal_star_typed(");
                     sb.append(id);
                     sb.append(", ");
@@ -4265,8 +3497,6 @@ public class TemplateQuery {
                         sb.append(", ").append(bounds.sqlArguments());
                     }
                     sb.append(") as template_connection\n");
-                    joinAccessControl("template_connection.in_template", principal, sb, "template_connection", "in_id");
-                    andAccessControl(principal, sb);
                 },
                 (rs, data) -> {
                     while (rs.next()) {
@@ -4286,7 +3516,7 @@ public class TemplateQuery {
                             cut.set(true);
                         }
                         // a cut slice that intersects to nothing returns one marker row with no edge
-                        if (record.in_id != null && record.out_id != null) {
+                        if (record.in_id != null && record.out_id != null && rs.getBoolean("visible")) {
                             data.add(record);
                         }
                     }
@@ -4323,7 +3553,7 @@ public class TemplateQuery {
         }
     }
 
-    private boolean isComposite(String template) {
+    public boolean isComposite(String template) {
         return compositeLinker.containsKey(template);
     }
 
@@ -4425,22 +3655,21 @@ public class TemplateQuery {
         }
         sb.append("\n AND record_index.principal IS NOT NULL");
         sb.append("\n LEFT JOIN access_control\n ON access_control.record=record_index.id");
-        sb.append("\n AND access_control.authorized='");
-        sb.append(principal);
-        sb.append("'");
+        sb.append("\n AND access_control.authorized=");
+        sb.append(sqlText(principal));
     }
 
     public List<RecordEntry2> queryTemplatesRecords(SearchConfig config, String principal, boolean includeComposite) {
-        String base_relation = config.base_relation;
+        String base_relation = relationName(config.base_relation);
         String from_date = config.from_date;
         String to_date = config.to_date;
         Integer limit = config.limit;
 
         if (from_date != null) {
-            from_date = "'" + from_date + "'";
+            from_date = sqlText(from_date);
         }
         if (to_date != null) {
-            to_date = "'" + to_date + "'";
+            to_date = sqlText(to_date);
         }
 
 
@@ -4451,7 +3680,7 @@ public class TemplateQuery {
         List<RecordEntry2> linked_records = new LinkedList<>();
         Set<Integer> seen= new HashSet<>();
 
-        querier.do_read_query(linked_records,
+        searching(base_relation, () -> querier.do_read_query(linked_records,
                 null,
                 (sb, data) -> {
                     StringBuffer aggregator= new StringBuffer();
@@ -4489,8 +3718,9 @@ public class TemplateQuery {
                    // sb.append("\n ON record_index.key=simple");
                     whereAccessControl(principal, sb);
                     sb.append("\n group by search_record.id, search_record.created_at, search_record.table_name, search_record.key, record_index.principal, record_index.hash\n");
+                    // the latest ones: the order of the function's rows does not survive the grouping
+                    sb.append("\n order by search_record.created_at desc, search_record.key desc");
                     sb.append("\n limit ").append(limit);
-                    System.out.println("sb = " + sb.toString());
                 },
                 (rs, data) -> {
                     while (rs.next()) {
@@ -4540,15 +3770,45 @@ public class TemplateQuery {
 
                         data.add(record);
                     }
-                });
+                }));
 
         return linked_records;
     }
 
+    /**
+     * A name that comes from a request and goes into the text of a query (T64): letters, digits and underscores only, so
+     * that it can be nothing but the name of a relation.
+     */
+    static String relationName(String relation) {
+        if (relation == null || !relation.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+            throw new IllegalArgumentException("not the name of a relation: " + relation);
+        }
+        return relation;
+    }
+
+    /** PostgreSQL's code for a function that does not exist. */
+    private static final String UNDEFINED_FUNCTION = "42883";
+
+    /**
+     * Runs a search of the records of a base relation. Only the relations that the catalogue's configuration names for
+     * searching have the functions that a search calls: another one is the caller's error, not a failure (T82).
+     */
+    static void searching(String base_relation, Runnable search) {
+        try {
+            search.run();
+        } catch (UncheckedException e) {
+            if (e.getCause() instanceof SQLException && UNDEFINED_FUNCTION.equals(((SQLException) e.getCause()).getSQLState())) {
+                throw new IllegalArgumentException("not a relation that this catalogue can search: " + base_relation);
+            }
+            throw e;
+        }
+    }
+
     public List<RecordEntry2> queryTemplatesRecordsById(String base_relation, Integer id, Integer limit, String principal) {
+        relationName(base_relation);
         List<RecordEntry2> linked_records = new LinkedList<>();
 
-        querier.do_read_query(linked_records,
+        searching(base_relation, () -> querier.do_read_query(linked_records,
                 null,
                 (sb, data) -> {
                     sb.append("SELECT * FROM ");
@@ -4570,13 +3830,14 @@ public class TemplateQuery {
 
                         data.add(record);
                     }
-                });
+                }));
 
         return linked_records;
     }
 
 
     public List<Integer> queryIds4MostRecentTemplatesRecords(String base_relation, Integer count, String principal) {
+        relationName(base_relation);
         List<Integer> linked_records = new LinkedList<>();
 
         querier.do_read_query(linked_records,
@@ -4588,7 +3849,7 @@ public class TemplateQuery {
                             .append("join record_index as idx on rel.id=idx.key\n")
                             .append("where idx.table_name='").append(base_relation).append("'\n")
                             .append("and\n")
-                            .append("idx.principal='").append(principal).append("'\n")
+                            .append("idx.principal=").append(sqlText(principal)).append("\n")
                             .append("order by rel.id DESC\n");
                     if (count != null && count > 0) {
                         sb.append("limit ")
@@ -4631,7 +3892,7 @@ public class TemplateQuery {
                             .append("and\n")
                             .append("rel.id IN ").append(postgresKeys).append("\n")
                             .append("and\n")
-                            .append("idx.principal='").append(principal).append("'\n")
+                            .append("idx.principal=").append(sqlText(principal)).append("\n")
                             .append("order by rel.id DESC\n");
 
                 },
@@ -4733,6 +3994,8 @@ public class TemplateQuery {
                     sb.append(") as combo ");
                     sb.append("\n LEFT JOIN ").append(linker.table).append(" AS linker ");
                     sb.append(" ON combo.key = linker.composite");
+                    // in the order they were sent: the hash of a composite depends on it
+                    sb.append("\n ORDER BY linker.id");
                 },
                 (rs, data) -> {
                     while (rs.next()) {
@@ -4833,78 +4096,7 @@ public class TemplateQuery {
      *         execute via {@link Querier#do_statements}
      */
     public String generateBackwardTemplateTraversal(Map<String, Map<String, Map<String, String>>> ioMap) {
-        // QueryBuilder.bodyEnd() hardcodes "language SQL" and cannot emit PL/pgSQL,
-        // so the DDL is produced directly as a StringBuilder.
-        //
-        // Performance design: each call to backwardTraversal issues exactly two EXECUTEs:
-        //
-        //   EXECUTE #1 — fetch the entity value from the source row
-        //                (one indexed PK lookup; query text is stable per source pair)
-        //
-        //   EXECUTE #2 — a single UNION ALL query covering all target tables, assembled
-        //                by string_agg() from backward_dispatch via a static PL/pgSQL
-        //                statement (plan cached by the PL/pgSQL compiler).
-        //                The assembled string is the same for every call with the same
-        //                (source_template, source_property), so PostgreSQL's dynamic-SQL
-        //                plan cache warms up after ~5 uses and subsequent calls pay only
-        //                execution cost, not planning cost.
-        //
-        // This reduces from N+2 EXECUTEs (one per dispatch target) to 2 per invocation,
-        // cutting the per-node overhead from ~24 ms to ~2-3 ms at warm-cache.
-        StringBuilder sb = new StringBuilder();
-        sb.append("-- Generated by ").append(getClass().getName()).append(".generateBackwardTemplateTraversal\n");
-        sb.append("-- PL/pgSQL dynamic-dispatch variant: replaces the static ~1,010-branch UNION.\n");
-        sb.append("-- Requires backward_dispatch to be populated first (generateClearAndPopulateBackwardDispatch).\n");
-        sb.append("CREATE OR REPLACE FUNCTION backwardTraversal(\n");
-        sb.append("    ").append(PARAM_ID)      .append("        integer,\n");
-        sb.append("    ").append(PARAM_TEMPLATE) .append("  text,\n");
-        sb.append("    ").append(PARAM_PROPERTY) .append("  text\n");
-        sb.append(") RETURNS TABLE (\n");
-        sb.append("    ").append(IN_ID)          .append("        integer,\n");
-        sb.append("    ").append(IN_TEMPLATE)    .append("  text,\n");
-        sb.append("    ").append(IN_PROPERTY)    .append("  text,\n");
-        sb.append("    ").append(OUT_ID)         .append("       integer,\n");
-        sb.append("    ").append(OUT_TEMPLATE)   .append(" text,\n");
-        sb.append("    ").append(OUT_PROPERTY)   .append(" text\n");
-        sb.append(") LANGUAGE plpgsql STABLE AS $$\n");
-        sb.append("DECLARE\n");
-        sb.append("    entity_val  bigint;\n");
-        sb.append("    union_sql   text;\n");
-        sb.append("BEGIN\n");
-        sb.append("    -- 1. Fetch the entity value from the source row (EXECUTE #1).\n");
-        sb.append("    EXECUTE format('SELECT %I FROM %I WHERE id = $1',\n");
-        sb.append("                   ").append(PARAM_PROPERTY).append(", ")
-                                       .append(PARAM_TEMPLATE).append(")\n");
-        sb.append("        INTO entity_val\n");
-        sb.append("        USING ").append(PARAM_ID).append(";\n\n");
-        sb.append("    IF entity_val IS NULL THEN RETURN; END IF;\n\n");
-        sb.append("    -- 2. Build a UNION ALL query for all relevant target tables.\n");
-        sb.append("    --    string_agg runs as a static (plan-cached) PL/pgSQL statement.\n");
-        sb.append("    --    The resulting union_sql string is identical for every call with\n");
-        sb.append("    --    the same (source_template, source_property), so PostgreSQL's\n");
-        sb.append("    --    dynamic-SQL plan cache eliminates re-planning after warm-up.\n");
-        sb.append("    SELECT string_agg(\n");
-        sb.append("        format(\n");
-        sb.append("            'SELECT $1::integer, $2::text, $3::text, id, ''%s''::text, ''%s''::text\n");
-        sb.append("               FROM %I WHERE %I = $4',\n");
-        sb.append("            target_template, target_property,\n");
-        sb.append("            target_template, target_property\n");
-        sb.append("        ),\n");
-        sb.append("        ' UNION ALL '\n");
-        sb.append("    ) INTO union_sql\n");
-        sb.append("    FROM backward_dispatch\n");
-        sb.append("    WHERE source_template = ").append(PARAM_TEMPLATE).append("\n");
-        sb.append("    AND   source_property  = ").append(PARAM_PROPERTY).append(";\n\n");
-        sb.append("    IF union_sql IS NULL THEN RETURN; END IF;\n\n");
-        sb.append("    -- 3. Execute the combined UNION ALL (EXECUTE #2).\n");
-        sb.append("    RETURN QUERY EXECUTE union_sql\n");
-        sb.append("        USING ").append(PARAM_ID).append(",\n");
-        sb.append("              ").append(PARAM_TEMPLATE).append(",\n");
-        sb.append("              ").append(PARAM_PROPERTY).append(",\n");
-        sb.append("              entity_val;\n");
-        sb.append("END;\n");
-        sb.append("$$;\n");
-        return sb.toString();
+        return traversalText("backward_traversal");
     }
 
     /**
@@ -4922,58 +4114,7 @@ public class TemplateQuery {
      * {@link #generateBackwardTemplateTraversal}.
      */
     public String generateForwardTemplateTraversal() {
-        StringBuilder sb = new StringBuilder();
-        sb.append("-- Generated by ").append(getClass().getName()).append(".generateForwardTemplateTraversal\n");
-        sb.append("-- Descendant counterpart of backwardTraversal: reads backward_dispatch in reverse.\n");
-        sb.append("-- Requires backward_dispatch to be populated first (generateClearAndPopulateBackwardDispatch).\n");
-        sb.append("CREATE OR REPLACE FUNCTION forwardTraversal(\n");
-        sb.append("    ").append(PARAM_ID)      .append("        integer,\n");
-        sb.append("    ").append(PARAM_TEMPLATE) .append("  text,\n");
-        sb.append("    ").append(PARAM_PROPERTY) .append("  text\n");
-        sb.append(") RETURNS TABLE (\n");
-        sb.append("    ").append(IN_ID)          .append("        integer,\n");
-        sb.append("    ").append(IN_TEMPLATE)    .append("  text,\n");
-        sb.append("    ").append(IN_PROPERTY)    .append("  text,\n");
-        sb.append("    ").append(OUT_ID)         .append("       integer,\n");
-        sb.append("    ").append(OUT_TEMPLATE)   .append(" text,\n");
-        sb.append("    ").append(OUT_PROPERTY)   .append(" text\n");
-        sb.append(") LANGUAGE plpgsql STABLE AS $$\n");
-        sb.append("DECLARE\n");
-        sb.append("    entity_val  bigint;\n");
-        sb.append("    union_sql   text;\n");
-        sb.append("BEGIN\n");
-        sb.append("    -- 1. Fetch the entity value from the (producer) source row.\n");
-        sb.append("    EXECUTE format('SELECT %I FROM %I WHERE id = $1',\n");
-        sb.append("                   ").append(PARAM_PROPERTY).append(", ")
-                                       .append(PARAM_TEMPLATE).append(")\n");
-        sb.append("        INTO entity_val\n");
-        sb.append("        USING ").append(PARAM_ID).append(";\n\n");
-        sb.append("    IF entity_val IS NULL THEN RETURN; END IF;\n\n");
-        sb.append("    -- 2. Build a UNION ALL over every CONSUMER column that references this\n");
-        sb.append("    --    entity.  Reverse of backwardTraversal: match the dispatch TARGET\n");
-        sb.append("    --    (producer output) and return the SOURCE (consumer input) rows.\n");
-        sb.append("    SELECT string_agg(\n");
-        sb.append("        format(\n");
-        sb.append("            'SELECT $1::integer, $2::text, $3::text, id, ''%s''::text, ''%s''::text\n");
-        sb.append("               FROM %I WHERE %I = $4',\n");
-        sb.append("            source_template, source_property,\n");
-        sb.append("            source_template, source_property\n");
-        sb.append("        ),\n");
-        sb.append("        ' UNION ALL '\n");
-        sb.append("    ) INTO union_sql\n");
-        sb.append("    FROM backward_dispatch\n");
-        sb.append("    WHERE target_template = ").append(PARAM_TEMPLATE).append("\n");
-        sb.append("    AND   target_property  = ").append(PARAM_PROPERTY).append(";\n\n");
-        sb.append("    IF union_sql IS NULL THEN RETURN; END IF;\n\n");
-        sb.append("    -- 3. Execute the combined UNION ALL.\n");
-        sb.append("    RETURN QUERY EXECUTE union_sql\n");
-        sb.append("        USING ").append(PARAM_ID).append(",\n");
-        sb.append("              ").append(PARAM_TEMPLATE).append(",\n");
-        sb.append("              ").append(PARAM_PROPERTY).append(",\n");
-        sb.append("              entity_val;\n");
-        sb.append("END;\n");
-        sb.append("$$;\n");
-        return sb.toString();
+        return traversalText("forward_traversal");
     }
 
     /**
@@ -5174,7 +4315,11 @@ public class TemplateQuery {
         List<String[]> rows = (ioMap == this.ioMap)
                 ? getBackwardDispatchRows()
                 : collectBackwardDispatchRows(ioMap, subjects());
+        return clearAndPopulateBackwardDispatch(rows);
+    }
 
+    /** The statements of {@link #generateClearAndPopulateBackwardDispatch} for these rows; with none, the table is empty (T52). */
+    static String clearAndPopulateBackwardDispatch(List<String[]> rows) {
         StringBuilder sb = new StringBuilder();
 
         sb.append("CREATE TABLE IF NOT EXISTS backward_dispatch (\n");
@@ -5186,9 +4331,11 @@ public class TemplateQuery {
 
         sb.append("TRUNCATE backward_dispatch;\n\n");
 
-        sb.append("INSERT INTO backward_dispatch\n");
-        sb.append("    (source_template, source_property, target_template, target_property)\n");
-        sb.append("VALUES\n");
+        if (!rows.isEmpty()) {
+            sb.append("INSERT INTO backward_dispatch\n");
+            sb.append("    (source_template, source_property, target_template, target_property)\n");
+            sb.append("VALUES\n");
+        }
         boolean first = true;
         for (String[] row : rows) {
             if (!first) sb.append(",\n");
@@ -5198,7 +4345,7 @@ public class TemplateQuery {
               .append(row[3]).append("')");
             first = false;
         }
-        sb.append("\n;\n\n");
+        if (!rows.isEmpty()) sb.append("\n;\n\n");
 
         // Index used by the PL/pgSQL backwardTraversal to look up relevant hops.
         sb.append("CREATE INDEX IF NOT EXISTS backward_dispatch_src_idx\n");
@@ -5529,6 +4676,11 @@ public class TemplateQuery {
         Map<Integer,String> provTypes=Stream.of(StatementOrBundle.Kind.values())
                 .collect(Collectors.toMap(Enum::ordinal, StatementOrBundle.Kind::name));
         Map<String,String> shortNames= JsonMapper.builderWithJackson2Defaults().build().readValue(templateDispatcher.getShortNames(), typeRef2);
+        return typedPredecessorTable(sb, successors0, shortNames, provTypes);
+    }
+
+    static StringBuilder typedPredecessorTable(StringBuilder sb, Map<String, Map<String, List<String>>> successors0,
+                                               Map<String, String> shortNames, Map<Integer, String> provTypes) {
         List<List<String>> successorsList=new ArrayList<>();
         for (String key : successors0.keySet()) {
             Map<String, List<String>> value = successors0.get(key);
@@ -5549,8 +4701,10 @@ public class TemplateQuery {
 
         sb.append("CREATE TABLE if not exists predecessor_table  (template text, output text, input text, rel integer, relname text);\n" +
                 "\n" +
-                "truncate predecessor_table;\n" +
-                "\n" +
+                "truncate predecessor_table;\n");
+        if (successorsList.isEmpty()) return sb;  // T52: no template relates two of its variables
+
+        sb.append("\n" +
                 "insert into predecessor_table (template, output, input, rel, relname)\n" +
                 "values\n");
         final boolean[] first = {true};

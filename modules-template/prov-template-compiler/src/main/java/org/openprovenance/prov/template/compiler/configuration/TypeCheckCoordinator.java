@@ -89,7 +89,8 @@ public class TypeCheckCoordinator {
             try {
                 JsonMapper.builderWithJackson2Defaults().build().writerWithDefaultPrettyPrinter().writeValue(new File("target/registry.json"),typeChecker.getRegistry().getAllSignatures());
             } catch (JacksonException e) {
-                throw new RuntimeException(e);
+                // T88: a listing for whoever reads the diagnostics; a compilation started from a folder without target goes on without it
+                System.err.println("The registry of the type checker is not written: " + e.getOriginalMessage());
             }
         } else {
             System.out.println("##################  PAST Type Checker: No issues found.");

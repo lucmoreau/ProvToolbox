@@ -1,0 +1,32 @@
+document
+prefix vargen <http://openprovenance.org/vargen#>
+prefix tmpl <http://openprovenance.org/ns/tmpl#>
+prefix var <http://openprovenance.org/var#>
+prefix fm <https://openprovenance.org/ns/forms#>
+
+bundle vargen:view
+entity(var:made, [prov:type = 'fm:Thing', prov:label = "a thing", prov:location = 'fm:Here', prov:value = "42" %% xsd:int, fm:note = "constant \"text\"", tmpl:label = 'var:title'])
+entity(var:source, [fm:size = 'var:size', tmpl:label = 'var:title', prov:location = 'var:place', prov:value = 'var:size'])
+entity(var:bare)
+activity(var:making, [tmpl:startTime = 'var:begun', tmpl:endTime = 'var:ended', fm:site = 'var:place'])
+activity(var:resting)
+agent(var:maker, [prov:type = 'prov:Person'])
+agent(var:firm)
+used(var:usage; var:making, var:source, -, [prov:role = 'fm:Input', tmpl:time = 'var:at'])
+used(var:resting, var:source, -, [prov:role = 'var:place'])
+wasGeneratedBy(var:generation; var:made, var:making, -, [prov:role = 'fm:Output', tmpl:time = 'var:at', prov:location = 'fm:Here'])
+wasGeneratedBy(var:bare, -, -)
+wasInvalidatedBy(var:made, var:resting, -, [tmpl:if = 'var:spoiled', tmpl:time = 'var:at', prov:type = 'fm:Spoiling'])
+wasInvalidatedBy(var:source, var:making, -)
+wasDerivedFrom(var:derivation; var:made, var:source, var:making, var:generation, var:usage, [prov:type = 'prov:Revision'])
+wasDerivedFrom(var:made, var:bare, -, -, -, [fm:part = 'var:size'])
+wasDerivedFrom(var:bare, var:source)
+wasAssociatedWith(var:association; var:making, var:maker, var:bare, [prov:role = 'fm:Lead'])
+wasAssociatedWith(var:making, -, var:bare)
+wasAttributedTo(var:attribution; var:made, var:maker, [fm:share = 'var:size'])
+wasAttributedTo(var:source, var:firm)
+actedOnBehalfOf(var:delegation; var:maker, var:firm, var:making, [prov:type = 'fm:Contract'])
+actedOnBehalfOf(var:maker, var:firm, -)
+wasInfluencedBy(var:influence; var:made, var:bare)
+endBundle
+endDocument

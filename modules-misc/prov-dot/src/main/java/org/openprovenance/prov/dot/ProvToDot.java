@@ -8,6 +8,9 @@ import org.openprovenance.prov.model.exception.UncheckedException;
 import org.openprovenance.prov.viz.*;
 
 import java.io.*;
+import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -87,34 +90,16 @@ public class ProvToDot extends ProvViz implements DotProperties {
     //////////////////////////////////////////////////////////////////////
 
     public void convert(Document graph, String dotFile, String pdfFile, String title) throws IOException {
-        convert(graph, new File(dotFile), title);
-        Runtime runtime = Runtime.getRuntime();
-        @SuppressWarnings("unused")
-        Process proc = runtime.exec("dot -o " + pdfFile + " -Tpdf " + dotFile);
+        convert(graph, dotFile, pdfFile, "pdf", title);
     }
 
     public void convert(Document graph, String dotFile, OutputStream pdfStream, String title) throws IOException {
-        convert(graph, new File(dotFile), title);
-        Runtime runtime = Runtime.getRuntime();
-        Process proc = runtime.exec("dot  -Tpdf " + dotFile);
-        InputStream is = proc.getInputStream();
-        IOUtils.copy(is, pdfStream);
+        convert(graph, dotFile, pdfStream, "pdf", title);
     }
 
     public void convert(Document graph, String dotFile, String aFile, String type, String title) throws IOException {
         convert(graph, new File(dotFile), title);
-        Runtime runtime = Runtime.getRuntime();
-        Process proc = runtime.exec("dot -o " + aFile + " -T" + type + " " + dotFile);
-        try {
-            BufferedReader errorReader = new BufferedReader(new InputStreamReader(proc.getErrorStream()));
-            String s_error = errorReader.readLine();
-            if (s_error != null) {
-                System.out.println("Error:  " + s_error);
-            }
-            proc.waitFor();
-        } catch (InterruptedException ie) {
-            throw new UncheckedException("convert exception", ie);
-        }
+        runDot(new File(dotFile), Map.of(type, new File(aFile)));
     }
 
     /** Renders to {@code type} (svg, png, pdf, ... anything {@code dot -T} accepts; {@code dot} itself for the notation) onto {@code os}. */
@@ -123,27 +108,79 @@ public class ProvToDot extends ProvViz implements DotProperties {
             convert(graph, os, title);
             return;
         }
-        try {
-            File dotFile = File.createTempFile("temp", ".dot");
-            convert(graph, dotFile, title);
-            Runtime runtime = Runtime.getRuntime();
-            Process proc = runtime.exec("dot  -T" + type + " " + dotFile);
-            InputStream is = proc.getInputStream();
-            IOUtils.copy(is, os);
-            @SuppressWarnings("unused")
-            boolean resultCode = dotFile.delete();
-        } catch (IOException e) {
-            logger.throwing(e);
-            throw new UncheckedException(e);
-        }
+        withDotFile(graph, title, dotFile -> runDot(dotFile, type, os));
     }
 
     public void convert(Document graph, String dotFile, OutputStream os, String type, String title) throws IOException {
         convert(graph, new File(dotFile), title);
-        Runtime runtime = Runtime.getRuntime();
-        Process proc = runtime.exec("dot  -T" + type + " " + dotFile);
-        InputStream is = proc.getInputStream();
-        IOUtils.copy(is, os);
+        runDot(new File(dotFile), type, os);
+    }
+
+    /** Renders to several files, one for each type, in one run of dot: the graph is laid out once. */
+    public void convert(Document graph, Map<String, File> outputs, String title) {
+        withDotFile(graph, title, dotFile -> runDot(dotFile, outputs));
+    }
+
+    private interface DotRun {
+        void on(File dotFile) throws IOException;
+    }
+
+    private void withDotFile(Document graph, String title, DotRun run) {
+        File dotFile = null;
+        try {
+            dotFile = File.createTempFile("temp", ".dot");
+            convert(graph, dotFile, title);
+            run.on(dotFile);
+        } catch (IOException e) {
+            logger.throwing(e);
+            throw new UncheckedException(e);
+        } finally {
+            if (dotFile != null) dotFile.delete();
+        }
+    }
+
+    /**
+     * Runs dot, copying what it draws to a stream.
+     * @return the number of bytes copied
+     * @throws IOException if dot cannot be run, or fails
+     */
+    protected long runDot(File dotFile, String type, OutputStream os) throws IOException {
+        return runDot(List.of("dot", "-T" + type, dotFile.getPath()), os);
+    }
+
+    /** Runs dot once, to write a file for each type. */
+    protected void runDot(File dotFile, Map<String, File> outputs) throws IOException {
+        List<String> command = new ArrayList<>(List.of("dot"));
+        outputs.forEach((type, file) -> command.addAll(List.of("-T" + type, "-o", file.getPath())));
+        command.add(dotFile.getPath());
+        runDot(command, OutputStream.nullOutputStream());
+    }
+
+    private long runDot(List<String> command, OutputStream os) throws IOException {
+        // the messages go to a file: dot would wait for ever on a full pipe that nobody reads
+        File messages = File.createTempFile("dot", ".log");
+        try {
+            Process proc = new ProcessBuilder(command).redirectError(messages).start();
+            try {
+                proc.getOutputStream().close();
+                long copied;
+                try (InputStream is = proc.getInputStream()) {
+                    copied = IOUtils.copyLarge(is, os);
+                }
+                int exitCode = proc.waitFor();
+                String said = Files.readString(messages.toPath(), Charset.defaultCharset()).trim();
+                if (exitCode != 0) throw new IOException("dot failed (" + exitCode + "): " + said);
+                if (!said.isEmpty()) logger.warn("dot: " + said);
+                return copied;
+            } finally {
+                proc.destroy();   // when the copy failed, dot may still be writing
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("interrupted while dot was running");
+        } finally {
+            messages.delete();
+        }
     }
 
     //////////////////////////////////////////////////////////////////////

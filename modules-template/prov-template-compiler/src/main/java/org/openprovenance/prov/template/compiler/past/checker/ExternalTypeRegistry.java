@@ -211,6 +211,15 @@ public class ExternalTypeRegistry {
                 .method("toLong", LONG, OBJECT)
                 .method("toBoolean", BOOLEAN, OBJECT)
                 .method("registerBuilders", _bool, STRING_ARRAY, PROV_FACTORY)
+                .method("registerComposite", _bool, STRING, STRING, STRING)
+                .register();
+
+        // T88: a number of a record is read with ((Number) record[i]).intValue(), ... (T53): each gives the declared type of its variable
+        externalRegistry.forClass(ClassName.NUMBER)
+                .method("intValue", INTEGER)
+                .method("longValue", LONG)
+                .method("floatValue", FLOAT)
+                .method("doubleValue", DOUBLE)
                 .register();
 
         externalRegistry.forClass(ClassName.MAP, TypeVariable.get("alpha"), TypeVariable.get("beta"))

@@ -25,6 +25,8 @@ import static org.openprovenance.prov.template.compiler.common.Constants.*;
 import static org.openprovenance.prov.template.compiler.common.Constants.BUILDER_INTERFACE;
 import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generateJava;
 import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generatePython;
+import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generateJavaScript;
+import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.emptyGenerator;
 import static org.openprovenance.prov.template.compiler.past.Constant.CONSTANT;
 import static org.openprovenance.prov.template.compiler.past.Definition.DEFINITION;
 import static org.openprovenance.prov.template.compiler.past.Field.FIELD;
@@ -124,9 +126,11 @@ public class CompilerLogger {
 
         String directory = locations.convertToDirectory(packageName);
         Supplier<Boolean> pythonGenerator=() -> generatePython(pastClass, packageName, locations, stackTraceElement);
+        // T53: the page of the archetype (form2.html) and the enactors use it in JavaScript too
+        Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, packageName, locations, stackTraceElement);
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, packageName, configs, directory, stackTraceElement, compilerUtil);
 
-        return new SpecificationFile(javaGenerator,pythonGenerator);
+        return new SpecificationFile(javaGenerator, pythonGenerator, jsGenerator, emptyGenerator);
 
     }
 
@@ -254,9 +258,11 @@ public class CompilerLogger {
         pastClass.METHOD(method9);
 
         Supplier<Boolean> pythonGenerator=() -> generatePython(pastClass, Constants.CLIENT_PACKAGE, locations, stackTraceElement);
+        // T53: the page of the archetype (form2.html) and the enactors use it in JavaScript too
+        Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, Constants.CLIENT_PACKAGE, locations, stackTraceElement);
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, Constants.CLIENT_PACKAGE, configs, directory, stackTraceElement, compilerUtil);
 
-        return new SpecificationFile(javaGenerator,pythonGenerator);
+        return new SpecificationFile(javaGenerator, pythonGenerator, jsGenerator, emptyGenerator);
     }
 
     SpecificationFile generateLoggerInterface(TemplatesProjectConfiguration configs, String directory, Locations locations, String fileName) {
@@ -273,8 +279,10 @@ public class CompilerLogger {
         pastClass.METHOD(builder2);
 
         Supplier<Boolean> pythonGenerator=() -> generatePython(pastClass, CLIENT_PACKAGE, locations, stackTraceElement);
+        // T53: the page of the archetype (form2.html) and the enactors use it in JavaScript too
+        Supplier<Boolean> jsGenerator = () -> generateJavaScript(pastClass, CLIENT_PACKAGE, locations, stackTraceElement);
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, CLIENT_PACKAGE, configs, directory, stackTraceElement, compilerUtil);
-        return new SpecificationFile(javaGenerator,pythonGenerator);
+        return new SpecificationFile(javaGenerator, pythonGenerator, jsGenerator, emptyGenerator);
     }
 
     private Method generateStaticLogMethod(SimpleTemplateCompilerConfig config, Locations locations) {

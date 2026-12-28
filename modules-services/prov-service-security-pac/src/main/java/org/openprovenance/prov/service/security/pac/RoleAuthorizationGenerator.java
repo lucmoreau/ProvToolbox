@@ -3,8 +3,7 @@ package org.openprovenance.prov.service.security.pac;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.pac4j.core.authorization.generator.AuthorizationGenerator;
-import org.pac4j.core.context.WebContext;
-import org.pac4j.core.context.session.SessionStore;
+import org.pac4j.core.context.CallContext;
 import org.pac4j.core.profile.UserProfile;
 
 import java.util.HashMap;
@@ -30,7 +29,7 @@ public class RoleAuthorizationGenerator implements AuthorizationGenerator {
     }
 
     @Override
-    public Optional<UserProfile> generate(WebContext webContext, SessionStore sessionStore, UserProfile profile) {
+    public Optional<UserProfile> generate(CallContext context, UserProfile profile) {
         //logger.info("Checking roles claim " +  profile);
         Object roles = profile.getAttribute("roles");
         if (!(roles instanceof List)) {

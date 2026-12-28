@@ -1,0 +1,354 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<install4j version="13.2">
+  <directoryPresets config="." />
+  <application name="provconvert" applicationId="8917-2449-0779-4744" mediaDir="../../target/media" lzmaCompression="true" shortName="provconvert" publisher="Luc Moreau" publisherWeb="https://github.com/lucmoreau/ProvToolbox" version="0.0.0" allPathsRelative="true" javaMinVersion="21">
+    <jreBundles jdkProviderId="Adoptium" release="21/latest">
+      <modules>
+        <defaultModules set="jre" />
+        <module name="java.compiler" />
+        <module name="java.xml.crypto" />
+        <module name="jdk.unsupported" />
+      </modules>
+    </jreBundles>
+  </application>
+  <files>
+    <mountPoints>
+      <mountPoint id="5000" />
+      <mountPoint id="5001" location="lib" />
+    </mountPoints>
+    <entries>
+      <dirEntry mountPoint="5001" file="../../target/install4j/lib" />
+      <fileEntry mountPoint="5000" file="../../../../license.txt" />
+    </entries>
+  </files>
+  <launchers>
+    <launcher name="provconvert" id="5002" excludeFromMenu="true">
+      <executable name="provconvert" executableDir="bin" executableMode="console" redirectStderr="false" changeWorkingDirectory="false" dpiAware="false">
+        <versionInfo include="true" fileDescription="Converts PROV representations" legalCopyright="ProvToolbox contributors" internalName="provconvert" />
+      </executable>
+      <java mainClass="org.openprovenance.prov.interop.CommandLineArguments">
+        <classPath>
+          <scanDirectory location="lib" />
+        </classPath>
+      </java>
+    </launcher>
+    <launcher name="prov-template-process" id="5003" excludeFromMenu="true">
+      <executable name="prov-template-process" executableDir="bin" executableMode="console" redirectStderr="false" changeWorkingDirectory="false" dpiAware="false">
+        <versionInfo include="true" fileDescription="Processes PROV templates in batch" legalCopyright="ProvToolbox contributors" internalName="prov-template-process" />
+      </executable>
+      <java mainClass="org.openprovenance.prov.interop.BatchExecutor">
+        <classPath>
+          <scanDirectory location="lib" />
+        </classPath>
+      </java>
+    </launcher>
+  </launchers>
+  <installerGui>
+    <applications>
+      <application id="installer" beanClass="com.install4j.runtime.beans.applications.InstallerApplication" launchInNewProcess="false">
+        <startup>
+          <screen id="5010" beanClass="com.install4j.runtime.beans.screens.StartupScreen" rollbackBarrierExitCode="0">
+            <actions>
+              <action name="Install for the current user, without admin rights" id="5011" beanClass="com.install4j.runtime.beans.actions.control.SetInstallationDirectoryAction" actionElevationType="none">
+                <serializedBean>
+                  <property name="installationScope" type="enum" class="com.install4j.runtime.beans.actions.control.InstallationScope" value="USER_WRITABLE" />
+                </serializedBean>
+              </action>
+            </actions>
+          </screen>
+        </startup>
+        <screens>
+          <screen id="5012" beanClass="com.install4j.runtime.beans.screens.WelcomeScreen" styleId="3859" />
+          <screen id="5013" beanClass="com.install4j.runtime.beans.screens.InstallationDirectoryScreen" />
+          <screen id="5014" beanClass="com.install4j.runtime.beans.screens.InstallationScreen" rollbackBarrier="true">
+            <actions>
+              <action id="5015" beanClass="com.install4j.runtime.beans.actions.InstallFilesAction" actionElevationType="none" failureStrategy="quit" errorMessage="${i18n:FileCorrupted}" />
+              <action id="5016" beanClass="com.install4j.runtime.beans.actions.desktop.RegisterAddRemoveAction" actionElevationType="none">
+                <serializedBean>
+                  <property name="itemName" type="string">${compiler:sys.fullName} ${compiler:sys.version}</property>
+                </serializedBean>
+              </action>
+              <action name="Add the bin directory to the user's PATH" id="5017" beanClass="com.install4j.runtime.beans.actions.misc.ModifyEnvironmentVariableAction" actionElevationType="none">
+                <serializedBean>
+                  <property name="revertOnUninstallation" type="boolean" value="true" />
+                  <property name="type" type="enum" class="com.install4j.runtime.beans.actions.misc.ModifyStringType" value="APPEND" />
+                  <property name="userSpecific" type="boolean" value="true" />
+                  <property name="value" type="string">${installer:sys.installationDir}\bin</property>
+                  <property name="variableName" type="string">Path</property>
+                </serializedBean>
+                <condition>Util.isWindows()</condition>
+              </action>
+            </actions>
+          </screen>
+          <screen id="5018" beanClass="com.install4j.runtime.beans.screens.FinishedScreen" styleId="3859" finishScreen="true" />
+        </screens>
+      </application>
+      <application id="uninstaller" beanClass="com.install4j.runtime.beans.applications.UninstallerApplication" launchInNewProcess="false">
+        <startup>
+          <screen id="5020" beanClass="com.install4j.runtime.beans.screens.StartupScreen" rollbackBarrierExitCode="0" />
+        </startup>
+        <screens>
+          <screen id="5021" beanClass="com.install4j.runtime.beans.screens.UninstallWelcomeScreen" styleId="3859" />
+          <screen id="5022" beanClass="com.install4j.runtime.beans.screens.UninstallationScreen">
+            <actions>
+              <action id="5023" beanClass="com.install4j.runtime.beans.actions.UninstallFilesAction" actionElevationType="none" />
+            </actions>
+          </screen>
+          <screen id="5024" beanClass="com.install4j.runtime.beans.screens.UninstallFailureScreen" />
+          <screen id="5025" beanClass="com.install4j.runtime.beans.screens.UninstallSuccessScreen" styleId="3859" />
+        </screens>
+      </application>
+    </applications>
+    <styles defaultStyleId="3853">
+      <style name="Standard" id="3853" beanClass="com.install4j.runtime.beans.styles.FormStyle">
+        <formComponents>
+          <formComponent name="Header" id="3854" beanClass="com.install4j.runtime.beans.styles.NestedStyleComponent" insetTop="0" insetBottom="0">
+            <serializedBean>
+              <property name="styleId" type="string">3866</property>
+            </serializedBean>
+          </formComponent>
+          <group name="Main" id="3855" beanClass="com.install4j.runtime.beans.groups.VerticalFormComponentGroup">
+            <beans>
+              <formComponent id="3856" beanClass="com.install4j.runtime.beans.styles.ContentComponent" insetTop="10" insetLeft="20" insetBottom="10" insetRight="20" />
+              <formComponent name="Watermark" id="3857" beanClass="com.install4j.runtime.beans.formcomponents.SeparatorComponent" insetTop="0" insetLeft="5" insetBottom="0">
+                <serializedBean>
+                  <property name="enabledTitleText" type="boolean" value="false" />
+                  <property name="labelText" type="string">install4j</property>
+                </serializedBean>
+              </formComponent>
+              <formComponent name="Footer" id="3858" beanClass="com.install4j.runtime.beans.styles.NestedStyleComponent" insetTop="0" insetLeft="5" insetBottom="0" insetRight="5">
+                <serializedBean>
+                  <property name="styleId" type="string">3870</property>
+                </serializedBean>
+              </formComponent>
+            </beans>
+          </group>
+        </formComponents>
+      </style>
+      <style name="Banner" id="3859" beanClass="com.install4j.runtime.beans.styles.FormStyle">
+        <formComponents>
+          <group id="3860" beanClass="com.install4j.runtime.beans.groups.VerticalFormComponentGroup" useExternalParametrization="true" externalParametrizationName="Customize banner image" externalParametrizationMode="include">
+            <serializedBean>
+              <property name="backgroundColor">
+                <object class="com.install4j.runtime.beans.LightOrDarkColor">
+                  <object class="java.awt.Color">
+                    <int>255</int>
+                    <int>255</int>
+                    <int>255</int>
+                    <int>255</int>
+                  </object>
+                  <object class="java.awt.Color">
+                    <int>49</int>
+                    <int>52</int>
+                    <int>53</int>
+                    <int>255</int>
+                  </object>
+                </object>
+              </property>
+              <property name="borderSides">
+                <object class="com.install4j.runtime.beans.formcomponents.BorderSides">
+                  <property name="bottom" type="boolean" value="true" />
+                </object>
+              </property>
+              <property name="imageEdgeBackgroundColor">
+                <object class="com.install4j.runtime.beans.LightOrDarkColor">
+                  <object class="java.awt.Color">
+                    <int>27</int>
+                    <int>143</int>
+                    <int>220</int>
+                    <int>255</int>
+                  </object>
+                  <object class="java.awt.Color">
+                    <int>0</int>
+                    <int>73</int>
+                    <int>150</int>
+                    <int>255</int>
+                  </object>
+                </object>
+              </property>
+              <property name="imageFile">
+                <object class="com.install4j.api.beans.ExternalFile">
+                  <string>${compiler:sys.install4jHome}/resource/styles/wizard.png</string>
+                </object>
+              </property>
+              <property name="insets">
+                <object class="java.awt.Insets">
+                  <int>5</int>
+                  <int>10</int>
+                  <int>10</int>
+                  <int>10</int>
+                </object>
+              </property>
+            </serializedBean>
+            <beans>
+              <formComponent id="3861" beanClass="com.install4j.runtime.beans.styles.ScreenTitleComponent" insetTop="0">
+                <serializedBean>
+                  <property name="labelWidgetStyle" id="LabelWidgetStyle0">
+                    <property name="fontDescriptor">
+                      <property name="fontSizePercent" type="int" value="130" />
+                      <property name="fontStyle" type="enum" class="com.install4j.runtime.beans.formcomponents.FontStyle" value="BOLD" />
+                      <property name="fontType" type="enum" class="com.install4j.runtime.beans.formcomponents.FontType" value="DERIVED" />
+                    </property>
+                  </property>
+                  <property name="labelWidgetStyleId" type="null" />
+                </serializedBean>
+              </formComponent>
+              <formComponent id="3862" beanClass="com.install4j.runtime.beans.formcomponents.SeparatorComponent" />
+              <formComponent id="3863" beanClass="com.install4j.runtime.beans.styles.ContentComponent" insetTop="10" insetBottom="0" />
+            </beans>
+            <externalParametrizationPropertyNames>
+              <propertyName>imageAnchor</propertyName>
+              <propertyName>imageEdgeBackgroundColor</propertyName>
+              <propertyName>imageFile</propertyName>
+            </externalParametrizationPropertyNames>
+          </group>
+          <formComponent id="3864" beanClass="com.install4j.runtime.beans.styles.NestedStyleComponent" insetLeft="5" insetBottom="0" insetRight="5">
+            <serializedBean>
+              <property name="styleId" type="string">3870</property>
+            </serializedBean>
+          </formComponent>
+        </formComponents>
+      </style>
+      <group name="Style components" id="3865" beanClass="com.install4j.runtime.beans.groups.StyleGroup">
+        <beans>
+          <style name="Standard Header" id="3866" beanClass="com.install4j.runtime.beans.styles.FormStyle">
+            <serializedBean>
+              <property name="fillVertical" type="boolean" value="false" />
+              <property name="standalone" type="boolean" value="false" />
+              <property name="verticalAnchor" type="enum" class="com.install4j.api.beans.Anchor" value="NORTH" />
+            </serializedBean>
+            <formComponents>
+              <group id="3867" beanClass="com.install4j.runtime.beans.groups.VerticalFormComponentGroup" useExternalParametrization="true" externalParametrizationName="Customize title bar" externalParametrizationMode="include">
+                <serializedBean>
+                  <property name="backgroundColor">
+                    <object class="com.install4j.runtime.beans.LightOrDarkColor">
+                      <object class="java.awt.Color">
+                        <int>255</int>
+                        <int>255</int>
+                        <int>255</int>
+                        <int>255</int>
+                      </object>
+                      <object class="java.awt.Color">
+                        <int>49</int>
+                        <int>52</int>
+                        <int>53</int>
+                        <int>255</int>
+                      </object>
+                    </object>
+                  </property>
+                  <property name="borderSides">
+                    <object class="com.install4j.runtime.beans.formcomponents.BorderSides">
+                      <property name="bottom" type="boolean" value="true" />
+                    </object>
+                  </property>
+                  <property name="imageAnchor" type="enum" class="com.install4j.api.beans.Anchor" value="NORTHEAST" />
+                  <property name="imageEdgeBorderWidth" type="int" value="2" />
+                  <property name="imageFile">
+                    <object class="com.install4j.api.beans.ExternalFile">
+                      <string>installer_header.png</string>
+                    </object>
+                  </property>
+                  <property name="imageInsets">
+                    <object class="java.awt.Insets">
+                      <int>0</int>
+                      <int>5</int>
+                      <int>1</int>
+                      <int>1</int>
+                    </object>
+                  </property>
+                  <property name="insets">
+                    <object class="java.awt.Insets">
+                      <int>0</int>
+                      <int>20</int>
+                      <int>0</int>
+                      <int>10</int>
+                    </object>
+                  </property>
+                </serializedBean>
+                <beans>
+                  <formComponent name="Title" id="3868" beanClass="com.install4j.runtime.beans.styles.ScreenTitleComponent">
+                    <serializedBean>
+                      <property name="labelWidgetStyle" id="LabelWidgetStyle0">
+                        <property name="fontDescriptor">
+                          <property name="fontStyle" type="enum" class="com.install4j.runtime.beans.formcomponents.FontStyle" value="BOLD" />
+                          <property name="fontType" type="enum" class="com.install4j.runtime.beans.formcomponents.FontType" value="DERIVED" />
+                        </property>
+                      </property>
+                      <property name="labelWidgetStyleId" type="null" />
+                    </serializedBean>
+                  </formComponent>
+                  <formComponent name="Subtitle" id="3869" beanClass="com.install4j.runtime.beans.styles.ScreenTitleComponent" insetLeft="8">
+                    <serializedBean>
+                      <property name="titleType" type="enum" class="com.install4j.runtime.beans.styles.TitleType" value="SUB_TITLE" />
+                    </serializedBean>
+                  </formComponent>
+                </beans>
+                <externalParametrizationPropertyNames>
+                  <propertyName>backgroundColor</propertyName>
+                  <propertyName>foregroundColor</propertyName>
+                  <propertyName>imageAnchor</propertyName>
+                  <propertyName>imageFile</propertyName>
+                  <propertyName>imageOverlap</propertyName>
+                </externalParametrizationPropertyNames>
+              </group>
+            </formComponents>
+          </style>
+          <style name="Standard Footer" id="3870" beanClass="com.install4j.runtime.beans.styles.FormStyle">
+            <serializedBean>
+              <property name="fillVertical" type="boolean" value="false" />
+              <property name="standalone" type="boolean" value="false" />
+              <property name="verticalAnchor" type="enum" class="com.install4j.api.beans.Anchor" value="SOUTH" />
+            </serializedBean>
+            <formComponents>
+              <group id="3871" beanClass="com.install4j.runtime.beans.groups.HorizontalFormComponentGroup">
+                <serializedBean>
+                  <property name="alignFirstLabel" type="boolean" value="false" />
+                  <property name="insets">
+                    <object class="java.awt.Insets">
+                      <int>3</int>
+                      <int>0</int>
+                      <int>8</int>
+                      <int>0</int>
+                    </object>
+                  </property>
+                </serializedBean>
+                <beans>
+                  <formComponent id="3872" beanClass="com.install4j.runtime.beans.formcomponents.SpringComponent" />
+                  <formComponent name="Back button" id="3873" beanClass="com.install4j.runtime.beans.styles.StandardControlButtonComponent">
+                    <serializedBean>
+                      <property name="buttonText" type="string">&lt; ${i18n:ButtonBack}</property>
+                      <property name="controlButtonType" type="enum" class="com.install4j.api.context.ControlButtonType" value="PREVIOUS" />
+                    </serializedBean>
+                  </formComponent>
+                  <formComponent name="Next button" id="3874" beanClass="com.install4j.runtime.beans.styles.StandardControlButtonComponent">
+                    <serializedBean>
+                      <property name="buttonText" type="string">${i18n:ButtonNext} &gt;</property>
+                      <property name="controlButtonType" type="enum" class="com.install4j.api.context.ControlButtonType" value="NEXT" />
+                    </serializedBean>
+                  </formComponent>
+                  <formComponent name="Cancel button" id="3875" beanClass="com.install4j.runtime.beans.styles.StandardControlButtonComponent" insetLeft="5">
+                    <serializedBean>
+                      <property name="buttonText" type="string">${i18n:ButtonCancel}</property>
+                      <property name="controlButtonType" type="enum" class="com.install4j.api.context.ControlButtonType" value="CANCEL" />
+                    </serializedBean>
+                  </formComponent>
+                </beans>
+              </group>
+            </formComponents>
+          </style>
+        </beans>
+      </group>
+      <style id="3879" beanClass="com.install4j.sample.SunnySkyBackgroundStyle">
+        <serializedBean>
+          <property name="nestedStyleId" type="string">3853</property>
+        </serializedBean>
+      </style>
+    </styles>
+    <widgetStyles defaultWidgetStyleId="82">
+      <widgetStyle name="Standard" id="82" beanClass="com.install4j.runtime.beans.widgets.WidgetStyleCollection" />
+    </widgetStyles>
+  </installerGui>
+  <mediaSets>
+    <windows name="Windows 64-bit" id="5030" installDir="provconvert" architecture="64" />
+  </mediaSets>
+</install4j>

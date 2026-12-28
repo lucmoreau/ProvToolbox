@@ -5,7 +5,8 @@ class StringBuilder:
         self._strings = []
 
     def append(self, s):
-        self._strings.append(str(s))
+        # as Java writes null, true and false
+        self._strings.append("null" if s is None else str(s).lower() if isinstance(s, bool) else str(s))
         return self  # Allow method chaining
 
     def toString(self):

@@ -71,7 +71,7 @@ fn the_reply_the_same_and_the_requests_value_is_left() {
 #[test]
 fn the_request_feeds_the_one_record_the_other_keys_among_them() {
     let t = asked().copy_into(Typed::new());
-    let general = t.to_general();
+    let general = t.to_general().unwrap();
     // what the typed bean writes for each carrier: declared values first, then the other keys
     assert_eq!(general.extra.as_deref(), Some(r#"{"memo":"m","colour":"red"}"#));
     assert_eq!(general.customer_hash.as_deref(), Some(r#"{"priceBefore":2.5,"unit":"EA"}"#));
@@ -83,13 +83,13 @@ fn the_dispatcher_chooses_the_subtype_by_the_values_the_bean_fixes() {
     g.approver_name = Some("Admin".to_string());
     g.customer_hash = Some(r#"{"priceBefore":1}"#.to_string());
     assert_eq!(Subtypes::which_approval(g.clone()).as_deref(), Some("t31.reprice"));
-    let typed: Box<dyn Any> = Subtypes::from_general_approval(g);
+    let typed: Box<dyn Any> = Subtypes::from_general_approval(g).unwrap();
     assert!(typed.downcast_ref::<Typed>().is_some(), "the typed bean of the subtype");
 
     let mut other = General::new();
     other.approver_name = Some("Other".to_string());
     assert_eq!(Subtypes::which_approval(other.clone()).as_deref(), Some("t31.plain"));
-    assert!(Subtypes::from_general_approval(other).downcast_ref::<PlainInputs>().is_some());
+    assert!(Subtypes::from_general_approval(other).unwrap().downcast_ref::<PlainInputs>().is_some());
 
     let mut none = General::new();
     none.approver_name = Some("Nobody".to_string());

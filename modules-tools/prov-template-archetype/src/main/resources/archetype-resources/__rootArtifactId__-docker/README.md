@@ -62,10 +62,33 @@ the three modes. An unknown mode, or a mode whose configuration is incomplete,
 stops the container with a message saying what is missing (`make docker.logs`).
 
 In both secured modes the filters protect `<context>/provapi/*`,
-`<context>/forms.html`, `<context>/expander.html` and `<context>/api.html`. A
-request without valid credentials is redirected to the identity provider's
-login page; a script sends `Authorization: Bearer <token>` instead. The other
-pages (`<context>/`, the icons, the webjars) are public.
+`<context>/forms.html`, `<context>/form2.html`, `<context>/expander.html` and
+`<context>/api.html`. A request without valid credentials is redirected to the
+identity provider's login page; a script sends `Authorization: Bearer <token>`
+instead. The other pages (`<context>/`, the icons, the webjars) are public.
+
+## The page without JSweet: `form2.html`
+
+`forms.html` runs the catalogue's classes in the browser as JavaScript made by
+JSweet (`js/bundle.js` in the catalogue's webjar, with j4ts). A catalogue built
+only with the goals of `prov-toolbox-plugin` (`execute-ttf`, `compile-catalogue`,
+`prepare-webjar`) has no such JavaScript, and `forms.html` stops with
+`org is not defined`. `<context>/form2.html` is the same page, which runs instead
+the JavaScript that the template compiler writes itself: `js/past-bundle.js`, with
+`js/TemplateManager.js`. The webjar of `prov-template-library` has it. For another
+catalogue to have it, its configuration names a folder, relative to the
+`outputBaseDir` of `compile-catalogue`:
+
+    "javascript_dir": "target/<name>-js"
+
+and `prepare-webjar` puts that folder in the webjar, under `js/`:
+
+    <js>
+      <js><directory>${project.build.directory}/<name>-js</directory></js>
+    </js>
+
+Composer (CSV and JSON submissions, and the bean rebuilt from the answer),
+Documentation and the menus of Navigator, Slicer and Browser use these classes.
 
 ## Configuration
 
@@ -171,6 +194,28 @@ kinds.
 | `TPL_ACTIVITY_FLUSH_SECONDS`  | seconds between two writes of the counters; `0` turns the counting off | `10` |
 | `TPL_ACTIVITY_BUCKET_SECONDS` | width of a time bucket (one row per bucket and per kind) | `10` |
 | `TPL_ACTIVITY_RETENTION_DAYS` | rows older than this are deleted; `0` keeps them for ever | `400` |
+
+The service can sign a receipt for each record it stores, which it cannot deny
+later. Without a key, it returns hashes only. See `service-templates-core`'s
+`RECEIPTS.md` in ProvToolbox.
+
+```bash
+mkdir -p docker.conf/keys
+openssl genpkey -algorithm ed25519 -out docker.conf/keys/receipt.pem
+openssl pkey -in docker.conf/keys/receipt.pem -pubout -out docker.conf/keys/receipt.pub.pem
+```
+
+| variable               | meaning |
+|------------------------|---------|
+| `RECEIPT_KEY`          | the private key, as the container sees it: `/home/pservice/keys/receipt.pem` (`docker.conf/keys` is git-ignored, and mounted read-only). The service does not start with a key that it cannot read |
+| `RECEIPT_RETIRED_KEYS` | the public keys of former private keys, separated by `:`; old receipts still need them |
+
+A Java client can keep the receipts of its submissions in a file, and check later that
+the store still has the same records, with ProvToolbox's `ReceiptBook`: see
+`RECEIPTS.md`.
+
+Keep the private key out of the database's backups, and publish the public key
+somewhere else too: `provapi/receipt-keys` gives it to users with a login only.
 
 The data live in `docker.conf/deploy/` (git-ignored); `TPL_DATA_DIR` moves them.
 PostgreSQL creates the accounts only on the first start of an empty data
@@ -287,6 +332,49 @@ running deployment, and removes it afterwards (`KEEP=true` leaves it running;
 
 The record search is for `BASE_RELATION`, by default the first base relation
 the database knows (`search_records_for_<relation>`).
+
+## Page tests
+
+```bash
+make test.pages         # form2.html in a browser, on a stack of the image
+```
+
+The test starts its own stack (project `tpl-pages-test`, port `TEST_PORT`,
+18081 by default, data in `target/pages-test/data`), with no login and the
+test queries of `src/test/pages/queries`, then runs the Playwright tests of
+`src/test/pages` in a container (`mcr.microsoft.com/playwright`) on the stack's
+network, where the page's address, `http://provtemplates:8080`, is one the
+service can reach too. The tests read the catalogue from the page (its builders,
+and the type of each variable from their bindings), so they run on any
+catalogue. For every template, they:
+
+- fill the Composer with values of each type (texts with commas, quotes and
+  accents; the extremes of `xsd:int`; whole and fractional doubles; booleans;
+  dates with time zones), check its JSON and CSV encodings, submit them with
+  both buttons, and compare what the service stored with what was typed;
+- for a composite, fill several elements and a token for its shared variables,
+  and check that each element is stored once and that they share one identifier;
+- check the provenance of a record (each value with its declared type), its
+  explanation, an answer as CSV, and the CSV Logger;
+- then use the other tabs on the records stored: the Browser (every record's
+  hash reproduced), the Navigator and the Slicer in each style, the Querier (a
+  table and a chart, parameters, errors), the Documentation, the API and the
+  Instantiater, in each format; and the Activity, against a known load: every
+  count of its table, and its chart of each window.
+
+When the catalogue has a template whose output can be its own input (in the
+same table), the tests also make a chain of 21 records, and with a template
+that joins two such outputs, a lattice of 42 records whose paths double at
+each step. They walk them with the service's recursive queries: the Navigator
+backward and forward, within its bounds (and saying when the bounds cut the
+walk), the Slicer between two records, and the query `ancestors` of
+`src/test/pages/queries` in the Querier.
+
+Every test also fails on a JavaScript error of the page. The report, with a
+trace of each failed test, is in `target/pages-test/results/report/index.html`.
+`KEEP=true` leaves the stack running (`make test.pages.down` removes it);
+`TPL_TEST_GREP=Querier` runs only the matching tests. A test marked as expected
+to fail documents a known fault: Playwright reports it when it starts passing.
 
 ### Bearer tokens
 

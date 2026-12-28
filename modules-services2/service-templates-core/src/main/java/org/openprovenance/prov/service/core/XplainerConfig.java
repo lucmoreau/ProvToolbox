@@ -17,10 +17,15 @@ public class XplainerConfig implements XConfig {
     private final int format_option;
 
     public XplainerConfig() {
+        this(0);
+    }
+
+    /** The default library and plan. */
+    public XplainerConfig(int format_option) {
         this.libraryPath  = "/xplain/plead/template-library.json";
         this.templateList = List.of("plead-generic-responsibility");
         this.nlgXplanStrategy = "default";
-        this.format_option = 0;
+        this.format_option = format_option;
     }
 
     public XplainerConfig(String libraryPath, List<String> templateList, String nlgXplanStrategy, int format_option) {

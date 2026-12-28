@@ -382,8 +382,44 @@ public class T36SubtypeTest extends T36Fixture {
      * transpiles it into {@code dist}, and the bundle, loaded in node with j4ts and the candy, writes a record through the generated builder.
      */
     public void testTheJsweetBuildOfAClientTranspilesAndTheBundleRunsInNode() throws Exception {
-        generate("t34", false, List.of(), List.of(), c -> c.put("jsweet", true));
-        Path libs = Path.of(OUT + "t34/libs/t36");
+        jsweetBuildAndRun("t34", "ref-1");
+    }
+
+    /**
+     * T87: a builder that checks a pseudonym calls the candy's {@code org.openprovenance.prov.utils.Pseudonyms}. While the client had a class in
+     * {@code org.openprovenance.prov.client} (T60's {@code CsvText}), a bundle made as a CommonJS module had an {@code org} of its own, which hid the
+     * candy's: a catalogue in a package outside {@code org}, as here after the generation, did not transpile.
+     */
+    public void testTheJsweetBuildOfAClientWithAPseudonym() throws Exception {
+        pseudonym = true;
+        if (!jsweetBuildAndRun("t87", "hr:person/12")) return;
+        Path cli = Path.of(OUT + "t87/libs/t36/t36_cli"), module = Path.of(OUT + "t87/commonjs");
+        try (Stream<Path> files = Files.walk(cli.resolve("src/main/java"))) {
+            for (Path p : files.filter(Files::isRegularFile).collect(Collectors.toList())) {
+                Path q = module.resolve(cli.relativize(p).toString().replace("org/example", "com/example"));
+                Files.createDirectories(q.getParent());
+                Files.writeString(q, Files.readString(p).replace("org.example", "com.example"));
+            }
+        }
+        String pom = Files.readString(cli.resolve("pom-jsweet.xml"));
+        assertTrue(pom, pom.contains("<module>none</module>"));
+        Files.writeString(module.resolve("pom-jsweet.xml"), pom.replace("<module>none</module>", "<module>commonjs</module>"));
+        ProcessBuilder jsweet = new ProcessBuilder("mvn", "-o", "-f", "pom-jsweet.xml", "jsweet:jsweet").directory(module.toFile()).redirectErrorStream(true);
+        jsweet.environment().put("MAVEN_OPTS", Stream.of("api", "code", "comp", "file", "main", "model", "parser", "processing", "tree", "util")
+                .map(p -> "--add-opens jdk.compiler/com.sun.tools.javac." + p + "=ALL-UNNAMED").collect(Collectors.joining(" ")));
+        Process p = jsweet.start();
+        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("the bundle is made as a module: " + out, 0, p.waitFor());
+        assertTrue(out, out.contains("transpilation successfully completed"));
+        String[] node = run(List.of("node", RES.replace("t31/", "t36/") + "run_client_module.js", "target/t34/j4ts-bundle.js",
+                "../prov-jsweet-candy-java/dist/prov-jsweet-candy-java.js", module.resolve("target/js/bundle.js").toString()), new File("."));
+        assertEquals("the module runs: " + node[1], "0", node[0]);
+    }
+
+    /** False when a tool that it needs is not installed. */
+    private boolean jsweetBuildAndRun(String id, String ref) throws Exception {
+        generate(id, false, List.of(), List.of(), c -> c.put("jsweet", true));
+        Path libs = Path.of(OUT + id + "/libs/t36");
         Path cli = libs.resolve("t36_cli");
         assertTrue("the jsweet POM is at the project's root", Files.exists(cli.resolve("pom-jsweet.xml")));
         assertFalse("no script, no jsweet directory", Files.exists(cli.resolve("jsweet")));
@@ -398,12 +434,12 @@ public class T36SubtypeTest extends T36Fixture {
         Path candy = Path.of("../prov-jsweet-candy-java/dist/prov-jsweet-candy-java.js");
         if (!Files.exists(repo.resolve("org/jsweet/jsweet-maven-plugin/3.1.0")) || !Files.exists(j4tsJar) || !Files.exists(candy)) {
             System.out.println("[T36] the jsweet plugin, j4ts or the candy's dist is not available: the generated client is not built with jsweet");
-            return;
+            return false;
         }
         String[] build = run(List.of("mvn", "-o", "-pl", "t36_cli", "package", "-DskipTests", "-Djsweet.mvn.options=-o", "-Dmaven.repo.local=" + repo.toAbsolutePath()), libs.toFile());
         if (build == null) {
             System.out.println("[T36] mvn is not installed: the generated client is not built with jsweet");
-            return;
+            return false;
         }
         assertEquals("the generated project builds: " + build[1], "0", build[0]);
         assertTrue(build[1], build[1].contains("transpilation successfully completed"));
@@ -416,13 +452,15 @@ public class T36SubtypeTest extends T36Fixture {
         try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(j4tsJar.toFile())) {
             Files.copy(z.getInputStream(z.getEntry("META-INF/resources/webjars/j4ts/2.0.0/bundle.js")), j4ts, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
-        String[] node = run(List.of("node", RES.replace("t31/", "t36/") + "run_client_bundle.js", j4ts.toString(), candy.toString(), bundle.toString()), new File("."));
+        String[] node = run(List.of("node", RES.replace("t31/", "t36/") + "run_client_bundle.js", j4ts.toString(), candy.toString(), bundle.toString(), ref), new File("."));
         if (node == null) {
             System.out.println("[T36] node is not installed: the bundle is not run");
-            return;
+            return false;
         }
         assertEquals("the bundle runs: " + node[1], "0", node[0]);
-        assertTrue(node[1], node[1].contains("log: t31.Approval,a1,ex:agent,Ann,ref-1,o1,a note,{\"k\":1},3"));
+        assertTrue(node[1], node[1].contains("log: t31.Approval,a1,ex:agent,Ann," + ref + ",o1,a note,\"{\"\"k\"\":1}\",3"));
+        assertEquals("a pseudonym is checked: " + node[1], pseudonym, node[1].contains("refused: "));
+        return true;
     }
 
     /**
@@ -437,7 +475,7 @@ public class T36SubtypeTest extends T36Fixture {
         String s2 = subtype("approval_small", "{\"approver_name\":\"Other\",\"level\":1}", "{\"lineCount\":\"required\"}");
         generate("t33", false, List.of(), List.of(s1, s2), c -> c.put("python_dir", OUT + "t33/libs/python"));
         String python = Files.readString(Path.of(OUT + "t33/libs/python/org/example/t36/approval/client/common/ApprovalBuilder.py"));
-        assertTrue(python, python.contains("if approving is None:") && python.contains("StringEscapeUtils.escapeCsv(order_note)"));
+        assertTrue(python, python.contains("if approving is None:") && python.contains("CsvText.escape(order_note)"));
         assertFalse("null is no longer 0: " + python, python.contains("approving == 0") || python.contains("level == 0"));
         assertTrue("record2bean tests for an absent value", python.contains("None if record[8] is None else"));
 
@@ -524,11 +562,11 @@ public class T36SubtypeTest extends T36Fixture {
         assertEquals(rs.toString(), 1, rs.size());
         String rust = Files.readString(rs.get(0));
         for (String f : List.of("pub is_a", "pub approver", "pub price_before: Option<f64>", "pub unit_code: Option<String>", "pub level: Option<i32>",
-                "pub customer_hash_other: Object", "#[serde(with = \"crate::json_text_serde\")]", "pub fn to_general(&self) -> ApprovalInputs",
-                "pub fn from_general(general: ApprovalInputs) -> ApprovalBigInputs", "pub const REFINES: &str = \"t31.Approval\";")) {
+                "pub customer_hash_other: Object", "#[serde(with = \"crate::json_text_serde\")]", "pub fn to_general(&self) -> Result<ApprovalInputs, Box<dyn std::error::Error + Send + Sync>>",
+                "pub fn from_general(general: ApprovalInputs) -> Result<ApprovalBigInputs, Box<dyn std::error::Error + Send + Sync>>", "pub const REFINES: &str = \"t31.Approval\";")) {
             assertTrue(f + " in " + rust, rust.contains(f));
         }
-        assertTrue("it derives, as the other beans do: " + rust, rust.contains("#[derive(Debug, Clone, Serialize, Deserialize)]"));
+        assertTrue("it derives, as the other beans do: " + rust, rust.contains("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]"));
         assertFalse("says nothing of missing conversions: " + rust, rust.contains("are not in Rust"));
         assertTrue("the runtime is beside the generated files", Files.exists(rustDir.resolve("json_text.rs")) && Files.exists(rustDir.resolve("json_text_serde.rs")));
         assertTrue("the dispatcher is in Rust", Files.walk(rustDir).anyMatch(p -> p.getFileName().toString().equals("subtypes.rs")));

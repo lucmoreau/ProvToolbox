@@ -8,6 +8,16 @@
 
 ## Update history
 
+- **2026-12-28** — T88 (a catalogue compiled from a folder without `target`) found, done and recorded here.
+- **2026-12-27** — T87 (`CsvText` breaks the JSweet bundle of a client with a pseudonym) found, done and recorded here.
+- **2026-12-27** — T86 (the order of a composite's elements in the Java service) found, done and recorded here.
+- **2026-12-27** — T85 (the stored hashes of an earlier version) retired here.
+- **2026-12-27** — T76 (the service's traversals are not filtered by access) retired here.
+- **2026-12-25** — T82 (the text of a failed statement in the answer) done and recorded here.
+- **2026-12-25** — T81 (a membership without its member) retired here.
+- **2026-12-25** — T78 (copying a relation loses its labels or its types) retired here.
+- **2026-12-24** — T73 (a unique value registered again) and T74 (a reading that makes a temporary table, in the Rust store) retired here; T77 filed for what T73 left, T75 stays open for what T74 costs.
+- **2026-12-22** — T50 (the generated Python enactors do not run) retired here.
 - **2026-11-19** — T33, T34, T37–T40 and T42–T47 (the flow approach's compiler tickets) retired here, each with a line in `RELEASES.md`.
 - **2026-11-11** — T35 (`pt:erp-ref` renamed `pt:ext-ref`) retired here.
 - **2026-11-11** — T31 (`@transient` and `@pseudonym` on a template's variables) retired here.
@@ -22,6 +32,17 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T88 | Since T53 the type checker reported every number of a catalogue, and the compiler, started from a folder without `target`, failed on writing its listing there. Fixed: the numbers have their types, and a listing that cannot be written stops nothing. | 2026-12-28 | [T88 section](#-t88-a-catalogue-compiled-from-a-folder-without-target-2026-12-28) |
+| T87 | A client with a pseudonym, bundled by JSweet as a CommonJS module, did not transpile since T60: the class `CsvText`, in `org.openprovenance.prov.client`, hid the candy's `Pseudonyms`. Fixed: it is in the package of the builders. | 2026-12-27 | [T87 section](#-t87-csvtext-breaks-the-jsweet-bundle-of-a-client-with-a-pseudonym-2026-12-27) |
+| T86 | The Java service read the elements of a composite in no given order, and their order is in the hash. Fixed: in the order they were sent, as in the Rust store. | 2026-12-27 | [T86 section](#-t86-the-order-of-a-composites-elements-2026-12-27) |
+| T85 | Stores of 2.6.0 or before keep hashes of the former line for records whose texts need quotes. Built: `provstore-server renew-hashes` computes them again, once, and lists the records that were changed. | 2026-12-27 | [T85 section](#-t85-the-stored-hashes-of-an-earlier-version-2026-12-27) |
+| T76 | The service's traversals answered every connection to every principal. Fixed: a connection is answered only to who may read the records at both its ends, as in the Rust store. | 2026-12-27 | [T76 section](#-t76-the-services-traversals-are-not-filtered-by-access-2026-12-27) |
+| T82 | The Java service answered a failed statement with its SQL, values of the request included, and 500 for a relation that cannot be searched. Fixed: the SQL goes to the log only, and such a relation is answered 400. | 2026-12-25 | [T82 section](#-t82-the-text-of-a-failed-statement-in-the-answer-2026-12-25) |
+| T81 | A generated builder of documents failed on a qualified membership whose member has no value, and the Rust one wrote `hadMember(c,-)`. Fixed: the statement is left out, in both languages. | 2026-12-25 | [T81 section](#-t81-a-membership-without-its-member-2026-12-25) |
+| T78 | Copying a relation lost its labels, or its types, so the merged documents of the template service lost them. Fixed: a copy keeps every attribute. | 2026-12-25 | [T78 section](#-t78-copying-a-relation-loses-its-labels-or-its-types-2026-12-25) |
+| T74 | The Rust server refused a named reading that makes a temporary table, with a 500. Fixed: a reading that declares `-- @temporary-tables` is run in a transaction that may write, rolled back at its end; one that writes without declaring it is refused with a 501 that says so. | 2026-12-24 | [T74 section](#-t74-a-reading-that-makes-a-temporary-table-is-refused-by-the-rust-server-2026-12-24) |
+| T73 | A `@unique` value registered again without a submission key: the service kept one more row of `record_index` each time and a hash that was not the record's. Fixed in the service and the Rust store: one row for each principal, the hash of the one record, the relations once; tested on both stores with a catalogue that has a unique variable. | 2026-12-24 | [T73 section](#-t73-a-unique-value-registered-again-one-row-of-record_index-for-each-principal-2026-12-24) |
+| T50 | The Python enactors generated for an `integrator` catalogue did not run, so a Python program could not number a template's outputs as a Java one does. Fixed: the generated Python runs as it is written, and gives what the generated Java gives; the runtime's `List` and `Map` are a Python `list` and `dict`; the access-control classes are no longer generated in Python. | 2026-12-22 | [T50 section](#-t50-the-generated-python-enactors-do-not-run-2026-12-22) |
 | T33 | The Python emitter writes Java's `null` as `0`, so a generated Python client never sees an absent value: it logs `None`, and an absent `@escape` field crashes the placeholder `escapeCsv`. | 2026-11-19 | [T33 section](#-t33-the-python-emitter-writes-null-as-0-2026-11-19) |
 | T34 | The jsweet build the compiler generates for a client project transpiles nothing: it predates provenance-templates-library's way of running jsweet (antrun `mvn -f pom-jsweet.xml` with `--add-opens`, the POM at the project's root). | 2026-11-19 | [T34 section](#-t34-the-generated-jsweet-build-transpiles-nothing-2026-11-19) |
 | T47 | The Rust emitter's accessors for a role (node) variable of a template did not compile (the getter returned the field's `Option<i32>` as `i32`; the setter assigned an undeclared name and was `&self`): 418 errors in the first application's generated Rust, none in a subtype or a flow. Fixed: the first application's whole generated Rust tree compiles. | 2026-11-19 | [T47 section](#-t47-the-rust-emitters-accessors-for-a-node-variable-do-not-compile-2026-11-19) |
@@ -44,6 +65,308 @@
 | T20 | Streaming progress for `/templates/viz` (SSE endpoint, per-stage panel in the navigator) | 2026-05-19 | [T20 section](#-t20-streaming-progress-for-templatesviz-2026-05-19) |
 | T1 | template-compiler: CompilerCommon uses the new code generation pattern for the Common Bean | by 2026-05-24 | [T1 section](#-t1-template-compiler-the-common-bean-code-generation-by-2026-05-24) |
 | T14 | Template expansion keeps an association without agent but with a plan | by 2026-05-24 | [T14 section](#-t14-an-association-without-agent-but-with-a-plan-by-2026-05-24) |
+
+---
+
+## ✅ T88: a catalogue compiled from a folder without target (2026-12-28)
+
+**Category**: Template compiler.  **Found 2026-12-27**, with 2.6.1-SNAPSHOT: `mvn clean install` at the root of a project of several modules, one of which compiles a catalogue, failed with
+`JacksonIOException: target/registry.json (No such file or directory)`.
+
+Two faults together. T53 made the compiler read a number of a record with `((Number) record[i]).intValue()` and its like, but the type checker did not know the methods of `Number`: it took their result for an `Object`, and
+reported "Possible incompatible assignment" for each number (2,276 times for a large catalogue). The generated code was right. When there are diagnostics, the compiler writes a listing, `target/registry.json`, relative to the folder
+where it was started, and it failed where that folder has no `target`. The second fault is in 2.6.0 and before, where diagnostics were rare.
+
+**Fixed**: `ExternalTypeRegistry` has the four methods of `Number` that the compiler uses, with their types; a listing that cannot be written is said on the standard error, and the compilation goes on.
+
+*Tested*: `T88TypeCheckTest`, in a JVM started from an empty folder: a catalogue with a double and an int has no diagnostic and is generated; a class that does have one is reported, and the compilation goes on (both fail
+without the change, with the error above). The code generated by the builds of prov-template-compiler, prov-template-library and modules-rust, in Java, Python, JavaScript, Rust and SQL, is the same before and after, but for the
+time of the build. The catalogues of prov-template-library, which had between 5 and 84 diagnostics, have none.
+
+---
+
+## ✅ T87: CsvText breaks the JSweet bundle of a client with a pseudonym (2026-12-27)
+
+**Category**: Template compiler / JavaScript.  **Found 2026-12-27**, with a catalogue that has pseudonyms, compiled by 2.6.1-SNAPSHOT.
+
+T60 made the compiler write a class, `CsvText`, into `org.openprovenance.prov.client` of each client. The other types there are interfaces, which leave nothing in JavaScript. For a class JSweet makes an object of that
+package. In a bundle made as a CommonJS module (`<module>commonjs</module>`, in a project's own `pom-jsweet.xml`) that `org` belongs to the module and hides the global one, where the candy has `org.openprovenance.prov.utils.Pseudonyms`,
+which a builder with a pseudonym calls: `[ts] Property 'utils' does not exist on type 'typeof prov'`. A bundle made with the generated `pom-jsweet.xml` (`<module>none</module>`) was not affected, as its `org` is the global
+one, nor was the JavaScript that the compiler writes itself (PAST).
+
+**Fixed**: `CsvText` is written in the package of the builders that call it (`<package>.client.common`), once for each such package, in Java, Python and JavaScript alike. A program that called
+`org.openprovenance.prov.client.CsvText` itself has to change its import; no release had it. *Left*: a catalogue whose own package is under `org`, bundled as a CommonJS module, has an `org` of its own whatever is done here.
+
+*Tested*: `T36SubtypeTest.testTheJsweetBuildOfAClientWithAPseudonym` (transpiled and run in node: a reference is written, a name is refused; then the same as a CommonJS module, in a `com` package, which does not transpile with the class in its former place); `T60CsvEscapeTest` for Java, Python and PAST's JavaScript.
+
+---
+
+## ✅ T86: The order of a composite's elements (2026-12-27)
+
+**Category**: Service / Integrity.  **Found 2026-12-27**, on a copy of a store of 2.6.0 whose hashes were computed again (T85).
+
+The hash of a composite is that of its elements' lines, one after the other, so it depends on their order. `TemplateQuery.queryComposite` asked PostgreSQL for the elements without an order. They come as they were
+sent most of the time, but nothing says so: after an update or a join by another plan they do not. The service then stores, or computes later, another hash than the Rust store, which asks for the order. On that copy, 13
+composites have a stored hash that is right only for another order of their elements.
+
+**Fixed**: `ORDER BY linker.id`, the order in which the elements were recorded. The lines of a composite in CSV come in that order too.
+
+*Tested*: `conformance.rs`, `the_elements_of_a_composite_are_read_in_the_order_they_were_sent`: a composite recorded by the Java store, whose rows PostgreSQL then finds in another order; the Java store gives the hash it had stored, as the
+Rust store does. It fails without the correction. *Left*: a hash that an earlier version stored in another order stays wrong; `renew-hashes` lists it and leaves it.
+
+---
+
+## ✅ T85: The stored hashes of an earlier version (2026-12-27)
+
+**Priority**: ⬜ BACKLOG.  **Category**: Service / Integrity.  **Filed 2026-12-27**, from the ruling that 2.6.1 has one form of hash (T60).
+
+A record stored by 2.6.0 or before with a comma, a double quote or a line break in a text has the hash of its former line, so `rehash` answers `check: false`, as for a record that was changed.
+Luc: the stores that exist are for demonstration, and can be patched.
+
+**To do (proposed).** A program, for one store: for each such record, compute the former line; only if the stored hash is that of the former line, replace it by that of the line of 2.6.1; list the others and
+leave them, as they were changed, or are of another case (a unique value registered again, T73). It has to carry the former calculation itself: the catalogue's converter *as compiled by the version that stored the
+record*, which escaped only the variables marked `@escape`. First on a copy. The signature of a receipt covers the hash: a signed record has to be signed again, or its signature dropped, to be ruled.
+
+**DoD.** On a copy of a store made by 2.6.0, `rehash` answers `check: true` for every record that was not changed, and one that was changed by hand is listed and still answers `check: false`.
+
+**Built**: a command of the Rust store's program, `provstore-server renew-hashes [--write] [--drop-signatures] [configuration.json]`, and `Store::renew_hashes` in the library
+(`modules-rust/provstore/src/renewal.rs`); how to use it: `modules-rust/README.md`. The two stores keep the same tables and hashes, so it serves a database of the Java service too. It reads only, unless
+`--write` is given. The descriptor does not say which variables were marked `@escape`: each choice of them is tried, among those that need quotes in the record (with more than 12 of them, only the line
+without any quotes). Composites are hashed again as well. It replaces a hash only if it is still the one it read.
+
+*Signed records*: they are left and listed; `--drop-signatures` replaces the hash and removes the signature. None is signed again. This is a proposal, not ruled.
+
+*Limit*: the former line did not tell `a,b` and `c` from `a` and `b,c`. A record changed from one to the other had the same hash before, and is given a new one without being told.
+
+*Tested*: a store filled by the released code of 2.6.0 itself (its jars, *plead*, 76 submissions, 86 hashes, 4 of them of composites), then, on a copy, one record changed by hand and the catalogue of 2.6.1 installed. Before, the
+Java store's `rehash` answered `check: false` for 79 of the 83 records of one line; after, for the changed one only, which is listed; the 3 composites of several elements have the hash that the Java store computes. Done again, it finds nothing.
+`provstore/tests/renewal.rs` keeps the cases: changed, absent, signed, some texts in quotes and others not, and no writing without `--write`. *Not done*: no store in use was touched, and the time on a large store was not measured (a reading for each record).
+
+---
+
+## ✅ T76: The service's traversals are not filtered by access (2026-12-27)
+
+**Priority**: 🔴 HIGH (proposed, not yet ruled).  **Category**: Service / Security.  **Filed 2026-12-23**, found while building the traversals of the Rust store (its design, Q23). Filed as T71 on the branch of the Rust store, and renumbered when that branch met `development2_0`, where T71 had been taken; the branch's earlier commits name it T71.
+
+`TemplateQuery.recursiveTraversal` and `sliceTraversal` join `record_index` and `access_control` to the connections that the
+traversal functions answer, and add the condition of access (`andAccessControl`) after the last join: it lands in the `ON`
+clause of a `LEFT JOIN`, where it decides which rows of `access_control` are joined and removes no connection. A principal who
+made no record and has no grant is answered every connection of a traversal, with the templates and identifiers of the records
+at both ends; the records themselves stay refused by `/template/...`. Seen with the conformance driver on *plead*: for a
+stranger, the same connections as for a reader.
+
+**Fix (proposed).** The condition in a `WHERE`, for both ends of a connection: a connection is answered only to who may read
+the two records, as the Rust store does (`provstore/src/traversal.rs`), or the record that may not be read is answered without
+its identifier, if a walk must not be broken by it. To rule: which of the two.
+
+**DoD.** A test with two principals: a traversal by one who may not read a record does not answer its connections; the reader's
+answer is unchanged.
+
+**Ruled 2026-12-27** (Luc): hide them. **Built**: `RecordAccess.mayRead`, a condition on one record, asked of both ends of each connection; a connection that fails it is left
+out, the walk goes through it, and whether a bound cut the walk is said to whoever asks, all as in the Rust store. A drawing that starts from a record
+gave its semantic type to whoever asked (`semanticTypeOf`): only to who may read it now. The record asked for is still drawn, by the template and number that the request gives.
+
+*Tested*: the traversals and slices of *plead* and *datatypes* (`conformance.rs`), asked of both stores by a reader and by four other principals, one with grants and one with nothing: the same
+connections, and the same types. *Not measured*: the time on a large store; each end is looked up by the index of `record_index` on key, table and principal.
+
+---
+
+## ✅ T82: The text of a failed statement in the answer (2026-12-25)
+
+**Found** by asking `GET /live/{relation}/{id}` for a relation that the catalogue does not name for searching: 500, and the whole SQL statement
+in the body. `Querier` put the statement in the message of the exception, and `ExceptionHandlerServlet` writes that message. The same held for every failed statement:
+an insertion that a constraint refuses gave back the values sent with it, which the servlet otherwise takes care to leave out (`Detail:`).
+
+**Fixed** in `service-templates-core`. `Querier`: the statement is written in the log, at the level of errors, and the message is "Issue in enactment"; the cause, PostgreSQL's
+own message with the name of a violated constraint, is still answered. `TemplateQuery.searching`: a search function that does not exist (SQLSTATE 42883)
+is the caller's error; `/live` and `/templates/records` answer 400, "not a relation that this catalogue can search: …".
+
+**Tested**: `StatementsStayInTheLogTest`, without a database. *Not tested*: the two addresses on a running service. *Left*: `service-metrics` has a
+`Querier` of its own that still puts the statement in its message.
+
+---
+
+## ✅ T81: A membership without its member (2026-12-25)
+
+**Category**: Template compiler.  Found by trying the Rust builders on a larger set of templates; the correction ruled by Luc on 2026-12-25.
+
+A membership written `provext:hadMember(...)`, with an identifier, attributes or a condition, was guarded on its collection only. With an identifier or attributes, and an optional member without a value, the Java
+builder called `List.of(null)`: a NullPointerException, no document for the record, and a 500 of the service. The Rust builder wrote `hadMember(c,-)`; so did both for the form with a condition alone.
+
+**Corrected**: `StatementCompilerAction2.doAction(QualifiedHadMember)` tests the member as well, as the plain `hadMember` did, and the Rust builder follows. The statement is left out; the rest of the record stays.
+An application has it once its templates are compiled again.
+
+**Tested**: `modules-rust/catalogue-tests`, `documents.rs` (each form, with and without its member) and the comparison of the Java and Rust builders, whose random texts never were `true`, so that a statement on a
+condition was seldom met: they are now. T79 (a condition without a value) stays open.
+
+## ✅ T78: Copying a relation loses its labels, or its types (2026-12-25)
+
+**Priority**: ruled 2026-12-25: correct Java first.  **Category**: Model.  **Filed 2026-12-25**, met in the design of PROV documents in Rust
+(`docs/design/RUST-PROV-DOCUMENTS-DESIGN.md`, §7 and question P4).
+
+`ProvFactory.newStatement` was run on one statement of each kind below, each with a label, a type and another attribute:
+- the **label** is lost on `used`, `wasDerivedFrom`, `wasAttributedTo`, `actedOnBehalfOf`, `wasInvalidatedBy`, `entity` and `activity`;
+- the **type** is lost on `wasInformedBy` and `wasInfluencedBy`: `getAllAttributes` (`prov-model`, `model/ProvFactory.java:982`)
+  tests `HasRole` a second time where it means `HasType`;
+- `wasGeneratedBy` and `wasAssociatedWith` keep both.
+
+`IndexedDocument` copies each relation that it adds (`IndexedDocument.java:669`), so a merged document loses them. The template service merges
+the documents of its records (`TemplateQuery.constructDocument`), hence every PROV-JSONLD, PROV-N and SVG that it answers. The entities and activities of
+a merged document are not copied this way. No template of the template library puts a label on a relation.
+
+**Done 2026-12-25**, on the branch `claude/rust-generation-idiom` (stage DR1 of `docs/design/RUST-PROV-DOCUMENTS-BOARD.md`). Every copying method of `ProvFactory` now takes all
+the attributes of its original (`getAllAttributes`, with the second `HasRole` corrected to `HasType`, and values added). `getAttributes`, public, is unchanged and still leaves the labels out.
+Test: `CopiedStatementTest`, over every kind of statement but dictionaries and `mentionOf`, which the factory does not copy; alone and through the merge; it fails on the code before. No expected file changed;
+the tests of `prov-model`, `prov-n`, `prov-jsonld`, `prov-dot`, `prov-interop`, `prov-template-compiler` and `service-templates-core` pass.
+
+---
+
+## ✅ T74: A reading that makes a temporary table is refused by the Rust server (2026-12-24)
+
+**Completed 2026-12-23**, merged into `development2_0` and retired 2026-12-24.  **Priority**: 🟠 MEDIUM (proposed, not yet ruled).  **Category**: Store / Rust.  **Filed 2026-12-23**, reported by a user of the
+Rust server; not reproduced here.
+
+**The defect.** The Rust store runs every named reading in a read-only transaction (`BEGIN READ ONLY`,
+`modules-rust/provstore/src/named.rs`), so that a reading cannot change the store. PostgreSQL refuses there not only
+`DROP TABLE` but `CREATE TEMP TABLE` itself, with or without `ON COMMIT DROP`, and `CREATE TABLE AS` (reported on PostgreSQL
+14.6, SQLSTATE 25006). A reading that calls a plpgsql function building its result through temporary tables is answered by the
+Java service (200) and refused by the Rust server with a 500, `{"error":"database","message":"the database refused (25006): …"}`.
+Reported for eight readings of one catalogue, all through one function. The two stores are to answer alike on the endpoints
+they share (design of the Rust store, D8), and here they do not.
+
+**To reproduce.** A reading `SELECT * FROM f()` where `f` does
+`CREATE TEMP TABLE t ON COMMIT DROP AS SELECT 1 AS i; RETURN QUERY SELECT i FROM t;`, posted to `/query/<name>/post` on each.
+
+**Ruled 2026-12-23: (b), and a ticket for what it costs (T75).** Done in the Rust store (`modules-rust/provstore/src/named.rs`):
+- A reading declares that it makes temporary tables by a line of its own, `-- @temporary-tables`. It is a comment to the Java
+  service, which changes nothing there.
+- Such a reading is run in a transaction that may write (`BEGIN`), which is rolled back at its end, as that of every reading
+  is: what it wrote, in a temporary table or in any other, does not stay.
+- A reading that writes without the declaration is refused as before, but no longer as an outage: 501,
+  `{"error":"unsupported","message":"the query <name> tried to write (…) … -- @temporary-tables …"}`, on SQLSTATE 25006.
+
+**Checked.** Tests of the store (a reading through a function that makes an `ON COMMIT DROP` table, asked three times; the same
+without the declaration; a declared reading that inserts in an ordinary table, answered, and the row not there after) and of
+the server (the 501). Not checked: the eight readings that were reported, which are not in this repository.
+
+**For a catalogue that has such readings**: add the line to each of them.
+
+---
+
+
+## ✅ T73: A unique value registered again: one row of record_index for each principal (2026-12-24)
+
+**Completed 2026-12-24** (merged into `development2_0` that day).  **Priority**: 🟠 MEDIUM (proposed).  **Category**: Service / Store.  **Filed 2026-12-23**; ruled the same day: one row for each
+distinct principal. Design of the Rust store, Q25 (and Q19, Q20).
+
+**The defect.** The insert function of a template with a `@unique` variable answers a value already registered with the record
+of its first registration. The service then added a row to `record_index` all the same, at each registration. From there:
+`TemplateLogic.submitPostProcessing` read the record through a join with `record_index`, once for each row; more than one row
+was taken to be a composite; the hash kept was that of a composite of the repeated lines, different at each registration, and
+`updateHash` wrote it in every row of the record. `/rehash` could not verify such a record. The relations were written once,
+but only because that branch skips them. A client that gives its registrations a submission key met none of this.
+
+**Done in the service** (branch `claude/rust-provenance-store`):
+- `TemplateQuery.registeredAgain`: for a template with a unique variable only, counts the record's rows of `record_index`, and
+  removes the row just added if the principal had one already (a row that carries a grant is kept). No statement for the other
+  templates.
+- `TemplateLogic.submitPostProcessing`: a record that is not a composite is hashed as one record, whatever the number of rows
+  through which the principal reads it; its relations are written at its first registration only.
+- The Rust store does the same (`provstore/src/store.rs`), with a test: the same principal again, another principal, twenty at
+  once.
+
+**Checked.** The service module's tests and the conformance tests of the Rust store against the Java service pass: nothing
+changes for a template without unique variable. The two statements of `registeredAgain` were run by hand on a scratch database.
+
+**Tested with a unique template (2026-12-24).** The library has a test catalogue for it, `registry`
+(`prov-template-library`, `tp_registry.json`): one template, `rg_registering`, whose `item` is `@unique`. Its template is read
+where it is written and does not join the templates that the page form2.html lists. The conformance test
+`a_unique_value_registered_again_makes_the_same_rows_in_both_stores` (`modules-rust/provstore/tests/conformance.rs`) sends the
+same ten submissions to the Java service's store and to the Rust store: the same principal again, with a key and the key again,
+another principal with and without a key, another item, and a request of several records. Both answer alike and hold the same
+rows in every table: three records, their relations once, one row of `record_index` for each principal with the hash of the one
+record. Each principal who registered the record reads it as one line and `/rehash` verifies it; another principal does not
+read it. `CatalogueDescriptorTest` covers the catalogue too; its comparison of the unique variables looked the dispatcher's map
+up by the template's short name, where the map has its full name, and so compared nothing: corrected.
+Not checked: that the test fails on the service as it was before the change.
+
+**Left**: three items, filed as T77 (`TODO.md`).
+
+**DoD.** The test above passes on both stores; `/rehash` verifies a record registered several times.
+
+---
+
+
+## ✅ T50: The generated Python enactors do not run (2026-12-22)
+
+**Priority**: 🟡 MEDIUM.  **Category**: Template compiler / Python.  **Filed 2026-12-22**, from post 20 of the blog.
+
+With `"integrator": true` and `python_dir`, `LocalEnactor(False).process(inputs)` numbers a template's outputs in the generated
+Java, and fails in the generated Python. **Done when**: the generated Python runs as it is written, numbers the outputs as the
+Java does, and `getHistory()` has the merged beans; also with counters given to `BeanHistory(BeanLocalEnactor3(...), ...)`.
+
+**Causes**, all in `past/emitter/Python.java`: (1) a class was written without its superclass; (2) a method annotated
+`@register` was named `_` when it is not overloaded, that is when the catalogue has one template; (3) a call on an object whose
+type is a type variable (`BeanHistory`'s `delegator`) did not take the overload's name, `process_<inputs>`, when the catalogue has
+several; (4) the import of `past.lang.AtomicInteger` was dropped, and the runtime did not have the class; (5) `String.valueOf(x)`
+was written `str.valueOf(x)`, for an output of type `xsd:string`.
+
+**Built 2026-12-22** on `development2_0`. The superclass is written when the catalogue generates it (JUnit's `TestCase` is left
+out); a method that is not overloaded keeps its name; `past/lang/AtomicInteger.py` is added to the runtime
+(`prov-template-library/src/main/python`); `String.valueOf(x)` is `str(x)`. *Test*: `T50PythonEnactorTest`, with one template and
+with two, runs the same calls with the generated Java and the generated Python, which must print the same; both cases fail
+without the change. The compiler's 303 tests pass. *The library's Python regenerated* (309 files): only these lines differ, and the
+Java and the JavaScript are the same; the enactors of its three catalogues number the outputs of each template.
+
+**What was left, done 2026-12-22**: `BeanCompleter3`, `BeanEnactor2Composite`, the
+access-control classes and the runtime's `List` and `Map`.
+
+*Causes*, once the constructors were set aside: the Python emitter wrote the fields and the methods that Java finds without
+`this` as bare names (`realiser.generic_enact(...)`, `setValueInLocation()`), so that hardly any method of these classes could
+run; an overriding method was named by the overloads of its own class (`process`) and not by those of the superclass
+(`process_<inputs>`), so that it overrode nothing; `super.process(bean)` did not take the overload's name; and
+`checker.process(b)`, `new QueryInvoker2(sb).process(b)` and the like, marked as calls of a functional interface, were written
+`checker(b)`, although these are objects.
+
+*Changed* in `Python.java`: a name that is a field or a method of the class, or of a generated class that it extends, and not a
+local variable, is that of `self` (`cls` in a class method, the class in a static one); an overriding method has the name of the
+one it overrides; a call through `super`, or on an object whose type has parameters, takes the overload's name; `super(...)`
+written as a method call is `super().__init__(...)`, or the name of the superclass's other constructor; the method of a
+functional call is written when its object is of a generated class, or of an interface that a generated class implements (a
+function is still called directly); `String.concat(x, y)` is `x + y`, which `QueryInvoker2` needs. *Constructors*: Python has one
+`__init__`. `BeanCompleter3(m)` makes it from a map, and a subclass calls `super().__init2__(getter)` to make it from a getter, as
+`BeanCompleter2` already did; `QueryInvoker2(sb, linking=False)` stands for Java's two constructors (new annotation
+`DefaultArgumentPython`). A realiser written in Python defines the names that `EnactorImplementation.py` gives:
+`beanCompleterFactory_result(rs)` and `beanCompleterFactory_result_integer_array(rs, extra)`.
+
+*Access control: no Python*. `QueryInvoker4`, `BeanEnactor4`, `BeanEnactor4Composite` and `EnactorImplementation4`
+(`sql/access_control`) are not generated in Python any more. `QueryInvoker4` writes in its query the principal and the submission
+key of the request being served, which the Java service puts in prov-model's `SubmissionKeyManager`, by thread. The classes are
+for the server: Java generates them in the server's module, not in the client's, and the classes that realise them
+(`SqlEnactorImplementation4`, ...) exist in Java only. A copy of `SubmissionKeyManager` in Python would have made them load, with
+nothing to set the key: they would have written records without it. `QueryInvoker4` and `BeanEnactor4` could never be imported,
+and the constructor of `BeanEnactor4Composite` always failed, so that no program can have used them. The files of an earlier
+generation are not deleted: remove `sql/access_control` from an existing `python_dir`.
+
+*Runtime* (`past/util`): `List` is a Python `list` and `Map` a `dict`, so that `len`, `[]`, `in`, iteration, slices, `==` and
+`json.dumps` work; `put`, `get`, `size`, `append` (which returns the list), `containsKey`, `toString` and `clear` are as before.
+Three differences: `Map.get(k)` gives `None` for an absent key, as Java gives `null` (it raised `KeyError`); an empty `Map` is
+false in a test; `toJSON()` of a composite bean has its elements (it had `[]`). `Map.clear()` left a list. `StringBuilder.append`
+writes `null`, `true` and `false` as Java does (it wrote `None`, which is not SQL).
+
+*Test*: `T50PythonEnactorTest.testComposite` (new catalogue `t50/composite.json`; `t50/checking` has an optional number) runs
+the same realiser and completers in Java and in Python, which must print the same, and imports each class of the integrator;
+`testPythonCollections` tests the runtime. Each change, undone alone, makes one of them fail. The compiler's 305 tests pass.
+*Regenerated*: the library's Java, JavaScript and SQL are the same, and so are the Java, JavaScript and Rust of the compiler's
+test catalogues; its Python has 297 files (309 less the 12 for access control), of which 76 differ, by the changes above only.
+
+**Not done**: the other `valueOf` calls (T48). Seen on the way, and left: `BeanCompleter` (`common`, the one without an integrator)
+still has two `__init__`, of which the second is used; `Init`, `ExampleTest`, `TableConfiguratorForTypesWithMap` and
+`TableConfiguratorWithMap` cannot be imported, as they need Java-only packages; some configurators and composite builders use names that are not
+defined (`beanConverter` and `builder` in anonymous classes, `throw`, `toBean`, `toInputs`, `Logger`, `System`); the generated JavaScript has
+the bare names too (`realiser.generic_enact(...)`), as its emitter was not changed.
+
+**Retired 2026-12-22 on Luc's instruction**; its lines are in `RELEASES.md` (2.6.1).
 
 ---
 

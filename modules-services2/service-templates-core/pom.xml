@@ -2,7 +2,7 @@
     <parent>
         <artifactId>modules-services2</artifactId>
         <groupId>org.openprovenance.prov</groupId>
-        <version>2.6.0</version>
+        <version>2.6.1</version>
     </parent>
 
     <modelVersion>4.0.0</modelVersion>
@@ -17,31 +17,31 @@
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-interop</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
         </dependency>
 
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-template</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
         </dependency>
 
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-service-core</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
         </dependency>
 
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-service-translation</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
         </dependency>
 
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-service-security-pac</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
         </dependency>
 
         <!-- @NonNull in TemplateService and TemplateLogic; until guava 31.1 it came with guava -->
@@ -54,38 +54,46 @@
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-storage-index-redis</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
         </dependency>
 
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-template-compiler</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
+        </dependency>
+
+        <!-- RS4: the test that writes the reference of lines and hashes takes its records' converters from the library's catalogues -->
+        <dependency>
+            <groupId>org.openprovenance.prov</groupId>
+            <artifactId>prov-template-library</artifactId>
+            <version>2.6.1</version>
+            <scope>test</scope>
         </dependency>
 
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-storage-mongodb</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
         </dependency>
 
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-validation</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
         </dependency>
 
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-model-scala</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
             <scope>compile</scope>
         </dependency>
 
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-explanations</artifactId>
-            <version>2.6.0</version>
+            <version>2.6.1</version>
             <scope>compile</scope>
         </dependency>
 
@@ -149,6 +157,14 @@
         </dependency>
 
 
+        <!-- the service over HTTP, for the tests of the Rust server (StoreServiceDriver) -->
+        <dependency>
+            <groupId>org.eclipse.jetty</groupId>
+            <artifactId>jetty-servlet</artifactId>
+            <version>${jetty.version}</version>
+            <scope>test</scope>
+        </dependency>
+
     </dependencies>
 
 
@@ -157,6 +173,23 @@
     <build>
         <plugins>
 
+            <plugin>
+                <!-- the classpath of the tests, in a file: the conformance tests of the Rust store (modules-rust) start
+                     StoreConformanceDriver, the Java store without the service, with it -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>test-classpath-file</id>
+                        <phase>generate-test-resources</phase>
+                        <goals><goal>build-classpath</goal></goals>
+                        <configuration>
+                            <includeScope>test</includeScope>
+                            <outputFile>${project.build.directory}/test.classpath</outputFile>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
 
 
             <plugin>
@@ -179,6 +212,17 @@
             <resource>
                 <directory>src/main/sql</directory>
                 <filtering>true</filtering>
+                <excludes>
+                    <exclude>traversal/**</exclude>
+                </excludes>
+            </resource>
+            <!-- the traversal functions, as they are: PL/pgSQL text is not to be filtered -->
+            <resource>
+                <directory>src/main/sql</directory>
+                <filtering>false</filtering>
+                <includes>
+                    <include>traversal/**</include>
+                </includes>
             </resource>
             <resource>
                 <directory>src/main/config</directory>

@@ -38,6 +38,9 @@ services:
       - TPL_ACTIVITY_FLUSH_SECONDS=${symbol_dollar}{TPL_ACTIVITY_FLUSH_SECONDS:-10}
       - TPL_ACTIVITY_BUCKET_SECONDS=${symbol_dollar}{TPL_ACTIVITY_BUCKET_SECONDS:-10}
       - TPL_ACTIVITY_RETENTION_DAYS=${symbol_dollar}{TPL_ACTIVITY_RETENTION_DAYS:-400}
+      # signed receipts: the private key, and the former public keys, in ./keys (empty: no signature)
+      - RECEIPT_KEY=${symbol_dollar}{RECEIPT_KEY:-}
+      - RECEIPT_RETIRED_KEYS=${symbol_dollar}{RECEIPT_RETIRED_KEYS:-}
       - PROV_STORAGE_CONFIG=/home/pservice/config/storage-configuration.json
       - TEMPLATE_CONFIG=/home/pservice/config/template-config.json
       - TPL_HOST=${symbol_dollar}{TPL_PUBLIC_URL:-http://localhost:${symbol_dollar}{TPL_HTTP_PORT:-8080}}${serviceContext}
@@ -46,6 +49,7 @@ services:
     volumes:
       - ${symbol_dollar}{TPL_DATA_DIR:-./deploy}/provtemplates:/home/pservice
       - ./config:/home/pservice/config:ro
+      - ./keys:/home/pservice/keys:ro
     depends_on:
       redis:
         condition: service_started

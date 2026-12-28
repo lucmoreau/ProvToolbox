@@ -15,7 +15,7 @@ import java.util.function.Supplier;
 
 import static org.openprovenance.prov.template.compiler.ConfigProcessor.*;
 import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generateJava;
-import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.generatePython;
+import static org.openprovenance.prov.template.compiler.configuration.SpecificationFile.emptyGenerator;
 import static org.openprovenance.prov.template.compiler.past.ArrayAccessor.ARRAY_ACCESSOR;
 import static org.openprovenance.prov.template.compiler.past.ArrayAllocator.ARRAY_ALLOCATOR;
 import static org.openprovenance.prov.template.compiler.past.Assignment.ASSIGNMENT;
@@ -54,11 +54,15 @@ public class CompilerBuilderInit {
         Method init = METHOD("init")
                 .commentFileLocation()
                 .MODIFIERS(Modifier.PUBLIC, Modifier.STATIC)
-                .RETURNS(ClassName.BOOLEAN)
-                .BODY(
-                        RETURN(METHOD_CALL(PROV_FILE_BUILDER, "registerBuilders",
-                                List.of(VARIABLE(BUILDERS), VARIABLE(PF))))
-                );
+                .RETURNS(ClassName.BOOLEAN);
+        // T26: a composite has no builder: its records are a header, and the records of its elements, which have theirs
+        for (TemplateCompilerConfig config: configs.templates) {
+            if (!(config instanceof CompositeTemplateCompilerConfig)) continue;
+            init.BODY(METHOD_CALL(PROV_FILE_BUILDER, "registerComposite",
+                    List.of(CONSTANT(config.fullyQualifiedName), CONSTANT(config.name), CONSTANT(((CompositeTemplateCompilerConfig) config).consistsOf))));
+        }
+        init.BODY(RETURN(METHOD_CALL(PROV_FILE_BUILDER, "registerBuilders",
+                List.of(VARIABLE(BUILDERS), VARIABLE(PF)))));
         pastClass.METHOD(init);
 
         Method main = METHOD("main")
@@ -84,7 +88,7 @@ public class CompilerBuilderInit {
 
         pastClass.METHOD(main);
 
-        int size=(int) java.util.Arrays.stream(configs.templates).filter(c -> !TemplateConfigurationEnum.isClientSide(c)).count(); // T36 (R11)
+        int size=(int) java.util.Arrays.stream(configs.templates).filter(c -> !TemplateConfigurationEnum.isClientSide(c) && c instanceof SimpleTemplateCompilerConfig).count(); // T36 (R11), T26
         List<Statement> staticBlockStatements=
                 new java.util.ArrayList<>(List.of(
                         ASSIGNMENT( VARIABLE(BUILDERS), ARRAY_ALLOCATOR(STRING, CONSTANT(size))),
@@ -112,9 +116,9 @@ public class CompilerBuilderInit {
 
 
         String myPackage = configs.root_package;
-        Supplier<Boolean> pythonGenerator = () -> generatePython(pastClass, myPackage, locations, stackTraceElement);
+        // T63: no Python: it uses classes of the server, which exist in Java only
         Supplier<Boolean> javaGenerator = () -> generateJava(pastClass, myPackage, configs, directory, stackTraceElement, compilerUtil);
 
-        return new SpecificationFile(javaGenerator, pythonGenerator);
+        return new SpecificationFile(javaGenerator, emptyGenerator);
     }
 }

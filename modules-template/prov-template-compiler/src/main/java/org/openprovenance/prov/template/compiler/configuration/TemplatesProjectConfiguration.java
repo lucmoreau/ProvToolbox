@@ -29,6 +29,29 @@ public class TemplatesProjectConfiguration {
     public String python_dir;
     public String javascript_dir;
     public String rust_dir;
+    /**
+     * RS2: the name of the Rust crate of this catalogue. When given (with {@code rust_dir}), the compiler writes a library crate around
+     * the generated Rust: its {@code Cargo.toml}, {@code lib.rs} and module files. The crate's root is the parent of {@code rust_dir}
+     * when that directory is named {@code src}, and {@code rust_dir} itself otherwise. Cargo is not run.
+     */
+    public String rust_crate;
+    /**
+     * RS3: where cargo finds the crate {@code provstore-api}, for the crate named by {@code rust_crate}: a path (relative to that crate's
+     * root, or absolute) or a version requirement. With it, the crate has the feature {@code store}, under which its beans of inputs
+     * implement the store's trait.
+     */
+    public String rust_store_api;
+    /**
+     * DR5: where cargo finds the crate {@code prov-model}, for the crate named by {@code rust_crate}: a path (relative to that crate's
+     * root, or absolute) or a version requirement. With it, the crate has a builder of documents for each template, beside its bean.
+     */
+    public String rust_prov_model;
+    /**
+     * DR7: where cargo finds the crate {@code provstore-server}, for the crate named by {@code rust_crate}: a path (relative to that
+     * crate's root, or absolute) or a version requirement. With it, and with {@code rust_prov_model} and {@code sqlFile}, the crate has
+     * the feature {@code server}, under which it is also a program: the provenance service of this catalogue.
+     */
+    public String rust_store_server;
 
     public boolean integrator;
     public boolean jsweet;

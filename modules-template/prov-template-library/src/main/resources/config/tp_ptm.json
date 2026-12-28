@@ -1,5 +1,10 @@
 {
 	"group": "org.openprovenance.prov",
+	"rust_dir": "target/rust/ptm/src",
+	"rust_crate": "ptm_catalogue",
+	"rust_store_api": "../../../../../modules-rust/provstore-api",
+	"rust_prov_model": "../../../../../modules-rust/prov-model",
+	"rust_store_server": "../../../../../modules-rust/provstore-server",
 	"name": "template_library",
 	"destination": "target",
 	"description": "PROV templates for prov template management",
@@ -8,6 +13,7 @@
 	"script": "ptm_run",
 	"script_dir": "target/bin",
 	"python_dir": "target/generated-python",
+	"javascript_dir": "target/past-js",
 	"integrator": true,
 	"jsweet": true,
 	"jsonschema": "schema-ptm.json",

@@ -1581,6 +1581,39 @@ public class RustEmitterTest {
         assertTrue(out, out.contains("panic!(\"T36: the value {{x}} is absent\");"));
     }
 
+    /** In a method that gives a value, throw new X(message) is an Err the caller receives, and what the runtime refuses is passed on. */
+    @Test
+    public void aMethodThatGivesAValueRefusesWithAnErr() {
+        ClassName iae = ClassName.get("IllegalArgumentException", "past.lang");
+        ThrowStatement t = ThrowStatement.THROW(MethodCall.CONSTRUCTOR_CALL(iae, List.of(Constant.CONSTANT("T36: the value {x} is absent"))));
+        t.expression.inferredType = iae;
+        ClassName jsonText = ClassName.get("JsonText", "org.openprovenance.prov.utils");
+        Definition def = new Definition(ClassName.STRING, local("text"), MethodCall.METHOD_CALL(jsonText, "write", List.of(local("map"))));
+        Method refuses = publicMethod("m", ClassName.STRING, new IfStatement(new BinaryOp(local("x"), "==", Constant.getNull()), List.of(t), List.of()), new Return(local("s")));
+        Method reads = publicMethod("n", ClassName.STRING, def, new Return(local("text")));
+        Method calls = publicMethod("o", ClassName.STRING, new Return(new MethodCall("m", List.of())));
+        Method plain = publicMethod("p", ClassName.STRING, new Return(local("s")));
+        String out = emit(new Class("C").MODIFIERS(Modifier.PUBLIC).METHODS(refuses, reads, calls, plain));
+        String error = "Box<dyn std::error::Error + Send + Sync>";
+        assertTrue(out, out.contains("pub fn m(&self) -> Result<String, " + error + ">"));
+        assertTrue(out, out.contains("return Err(\"T36: the value {x} is absent\".into());"));
+        assertFalse(out, out.contains("panic!"));
+        assertTrue(out, out.contains("pub fn n(&self) -> Result<String, " + error + ">"));
+        assertTrue(out, out.contains("JsonText::write(&map)?"));
+        assertTrue("a method that calls one that refuses, refuses: " + out, out.contains("pub fn o(&self) -> Result<String, " + error + ">"));
+        assertTrue("a method that refuses nothing is as before: " + out, out.contains("pub fn p(&self) -> String"));
+    }
+
+    /** rust:@Fallible: a value of a parameter that is absent where one is needed is an Err. */
+    @Test
+    public void fallible_isOnTheSignature() {
+        Method m = publicMethod("m", ClassName.STRING, new Return(local("s")));
+        m.ANNOTATION(new org.openprovenance.prov.template.compiler.past.annotations.Fallible());
+        String out = emit(new Class("C").MODIFIERS(Modifier.PUBLIC).METHODS(m));
+        assertTrue(out, out.contains("pub fn m(&self) -> Result<String, Box<dyn std::error::Error + Send + Sync>>"));
+        assertTrue(out, out.contains("Ok(s"));
+    }
+
     /** A parameter that is assigned only inside an if is declared mut. */
     @Test
     public void parameterAssignedOnlyInAnIf_isMut() {
@@ -1630,7 +1663,7 @@ public class RustEmitterTest {
         String out = emit(new Class("C").MODIFIERS(Modifier.PUBLIC).FIELDS(f));
         assertTrue(out, out.contains("pub extra_other: Option<Object>,"));
         assertTrue(out, out.contains("#[serde(with = \"crate::json_text_serde\")]"));
-        assertTrue("it keeps its derives: " + out, out.contains("#[derive(Debug, Clone, Serialize, Deserialize)]"));
+        assertTrue("it keeps its derives: " + out, out.contains("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]"));
 
         Method rule = new Method("others").MODIFIERS(Modifier.PUBLIC, Modifier.ABSTRACT).RETURNS(ClassName.MAP_STRING_OBJECT);
         rule.annotation.add(new org.openprovenance.prov.template.compiler.past.annotations.RustReturnType("Object", "crate::json_text::Object"));
@@ -1652,5 +1685,44 @@ public class RustEmitterTest {
         assertTrue(out, out.contains("self.effect1\n"));
         assertTrue(out, out.contains("pub fn set_effect(&mut self, value: i32) {"));
         assertTrue(out, out.contains("self.effect1 = Some(value);"));
+    }
+
+    // Review of the Rust code generation (docs/reviews), first round
+
+    /** A file has its allow line once, a bean is compared and has a Default, and its JSON is one line unless asked otherwise. */
+    @Test
+    public void aBean_hasOneAllowLine_PartialEq_Default_andCompactJson() {
+        String out = emit(new Class("C").MODIFIERS(Modifier.PUBLIC).FIELDS(Field.FIELD("x", ClassName._int).MODIFIERS(Modifier.PUBLIC)));
+        assertEquals(out, 1, out.split("#!\\[allow\\(", -1).length - 1);
+        assertTrue(out, out.contains("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]"));
+        assertTrue(out, out.contains("impl Default for C {") && out.contains("Self::new()"));
+        assertTrue(out, out.contains("pub fn to_json(&self)") && out.contains("serde_json::to_string(self)"));
+        assertTrue(out, out.contains("pub fn to_json_pretty(&self)") && out.contains("serde_json::to_string_pretty(self)"));
+    }
+
+    /** A Javadoc comment is written as Rust documentation. */
+    @Test
+    public void aJavadocComment_isRustDocumentation() {
+        Method m = new Method("process").MODIFIERS(Modifier.PUBLIC, Modifier.ABSTRACT).PARAMETER(ClassName.STRING, "name").RETURNS(ClassName.STRING);
+        m.COMMENT("TODO doc.\n");
+        m.COMMENT("@param $N: $L (expected type: $L)\n", "name", "The name", "xsd:string");
+        m.COMMENT("@return &lt;$T&gt;\n");
+        String out = emit(new Class("P").MODIFIERS(Modifier.PUBLIC, Modifier.ABSTRACT).METHODS(m));
+        assertTrue(out, out.contains("/// - `name`: The name (expected type: xsd:string)"));
+        assertFalse(out, out.contains("@param") || out.contains("@return") || out.contains("TODO doc") || out.contains("&lt;"));
+    }
+
+    /** With AbsentText, a trait's text parameter is an Option, and a text field of the receiver is passed on as one. */
+    @Test
+    public void absentText_keepsATextThatCanBeAbsentAsAnOption() {
+        Method plain = new Method("process").MODIFIERS(Modifier.PUBLIC, Modifier.ABSTRACT).PARAMETER(ClassName.STRING, "name").RETURNS(ClassName.VOID);
+        String before = emit(new Class("P").MODIFIERS(Modifier.PUBLIC, Modifier.ABSTRACT).METHODS(plain));
+        assertTrue(before, before.contains("name: &str"));
+
+        Method marked = new Method("process").MODIFIERS(Modifier.PUBLIC, Modifier.ABSTRACT).PARAMETER(ClassName.STRING, "name").PARAMETER(ClassName._int, "n").RETURNS(ClassName.VOID);
+        marked.ANNOTATION(new org.openprovenance.prov.template.compiler.past.annotations.AbsentText());
+        String after = emit(new Class("P").MODIFIERS(Modifier.PUBLIC, Modifier.ABSTRACT).METHODS(marked));
+        assertTrue(after, after.contains("name: Option<&str>"));
+        assertTrue("the other types are as before: " + after, after.contains("n: Option<i32>"));
     }
 }

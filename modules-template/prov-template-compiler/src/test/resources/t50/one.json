@@ -1,0 +1,25 @@
+{
+  "group": "org.example",
+  "name": "one",
+  "destination": "target/t50/one/java",
+  "description": "T50: the outputs numbered by the generated enactors",
+  "version": "0.1.0",
+  "root_package": "org.example.t50.catalogue",
+  "jsweet": false,
+  "script": "t50_run",
+  "script_dir": "target/t50/one/bin",
+  "python_dir": "target/t50/one/python",
+  "jsonschema": "schema.json",
+  "documentation": "doc.html",
+  "integrator": true,
+  "templates": [
+    {
+      "@type": "simple",
+      "fullyQualifiedName": "t50.Making",
+      "name": "making",
+      "package": "org.example.t50.making",
+      "template": "t50.making",
+      "cbindings": "src/test/resources/t50/making.json"
+    }
+  ]
+}

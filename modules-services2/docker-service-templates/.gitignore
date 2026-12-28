@@ -1,3 +1,6 @@
 tomcat.alpine.prov/service-translator-0.8.1-SNAPSHOT-docker.war
 
 tomcat.open9j.prov/service-translator-0.8.1-SNAPSHOT-docker.war
+
+# keys and certificates, made with make gen.key pkcs12 trusted.store
+docker.conf/certs/

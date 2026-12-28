@@ -17,6 +17,8 @@ public class ClassName extends TypeName {
     static public final ClassName FLOAT=ClassName.get("Float", "past.lang");
     static public final ClassName DOUBLE=ClassName.get("Double", "past.lang");
     static public final ClassName BOOLEAN=ClassName.get("Boolean", "past.lang");
+    /** T53: Number, whose intValue(), longValue(), floatValue() and doubleValue() give a number of the declared type. */
+    static public final ClassName NUMBER=ClassName.get("Number", "past.lang");
     /** T49 (H1): an xsd:decimal in-JSON value: java.math.BigDecimal in Java, text in the other languages. */
     static public final ClassName DECIMAL=ClassName.get("Decimal", "past.lang");
     /** T49 (H1): an xsd:date in-JSON value: java.time.LocalDate in Java, ISO 8601 text in the other languages. */

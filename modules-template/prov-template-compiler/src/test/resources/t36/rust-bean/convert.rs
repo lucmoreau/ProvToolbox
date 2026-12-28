@@ -25,11 +25,10 @@ fn general(approver_name: &str, carrier: Option<&str>) -> General {
     g
 }
 
-fn panic_message<R>(f: impl FnOnce() -> R + std::panic::UnwindSafe) -> String {
-    let r = std::panic::catch_unwind(f);
+fn refusal<T>(r: Result<T, Box<dyn std::error::Error + Send + Sync>>) -> String {
     match r {
-        Ok(_) => panic!("it did not panic"),
-        Err(e) => e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default(),
+        Ok(_) => panic!("it was not refused"),
+        Err(e) => e.to_string(),
     }
 }
 
@@ -41,7 +40,7 @@ fn the_typed_bean_is_a_subtype_of_the_template() {
 
 #[test]
 fn to_general_copies_assigns_the_fixed_value_and_writes_the_carrier() {
-    let g = big().to_general();
+    let g = big().to_general().unwrap();
     assert_eq!(g.approver, Some("ex:agent/1".to_string()));
     assert_eq!(g.order, Some("ex:order/7".to_string()));
     assert_eq!(g.level, Some(4));
@@ -54,8 +53,8 @@ fn to_general_copies_assigns_the_fixed_value_and_writes_the_carrier() {
 
 #[test]
 fn from_general_gives_it_back_the_other_keys_included() {
-    let g = big().to_general();
-    let b2 = Big::from_general(g.clone());
+    let g = big().to_general().unwrap();
+    let b2 = Big::from_general(g.clone()).unwrap();
     assert_eq!(b2.price_before, Some(12.5));
     assert_eq!(b2.unit_code, Some("kg".to_string()));
     assert_eq!(b2.payload.as_deref(), Some(r#"{"a":[1,2]}"#));
@@ -63,15 +62,15 @@ fn from_general_gives_it_back_the_other_keys_included() {
     assert_eq!(b2.customer_hash_other.get("note"), Some(&Value::Str("hello".to_string())));
     assert_eq!(b2.customer_hash_other.get("n"), Some(&Value::Int(3)));
     assert_eq!(b2.customer_hash_other.len(), 2);
-    assert_eq!(b2.to_general().customer_hash, g.customer_hash);
+    assert_eq!(b2.to_general().unwrap().customer_hash, g.customer_hash);
 }
 
 #[test]
 fn a_carrier_with_other_keys_in_another_order_is_the_same_object_back() {
     let original = r#"{"note":"x","priceBefore":1,"zzz":[1,{"q":null}],"unit":"m"}"#;
-    let b3 = Big::from_general(general("Admin", Some(original)));
+    let b3 = Big::from_general(general("Admin", Some(original))).unwrap();
     assert_eq!(b3.customer_hash_other.len(), 2);
-    let back = b3.to_general().customer_hash.unwrap();
+    let back = b3.to_general().unwrap().customer_hash.unwrap();
     assert_eq!(back, r#"{"priceBefore":1,"unit":"m","note":"x","zzz":[1,{"q":null}]}"#, "declared keys first");
     let a: Object = JsonText::read(original).unwrap();
     let b: Object = JsonText::read(&back).unwrap();
@@ -84,28 +83,28 @@ fn a_carrier_with_other_keys_in_another_order_is_the_same_object_back() {
 
 #[test]
 fn an_absent_optional_carrier_is_an_empty_object_and_absent_values_are_none() {
-    let m = panic_message(|| Big::from_general(general("Admin", None)));
+    let m = refusal(Big::from_general(general("Admin", None)));
     assert_eq!(m, "T36: subtype t31.approval_big: the required value priceBefore is absent");
-    let b4 = Big::from_general(general("Admin", Some(r#"{"priceBefore":2}"#)));
+    let b4 = Big::from_general(general("Admin", Some(r#"{"priceBefore":2}"#))).unwrap();
     assert_eq!(b4.unit_code, None);
     assert_eq!(b4.payload, None);
-    assert_eq!(b4.to_general().customer_hash.as_deref(), Some(r#"{"priceBefore":2}"#), "absent optional values are not written");
+    assert_eq!(b4.to_general().unwrap().customer_hash.as_deref(), Some(r#"{"priceBefore":2}"#), "absent optional values are not written");
 }
 
 #[test]
 fn a_general_bean_that_is_not_the_subtypes_is_refused() {
-    let m = panic_message(|| Big::from_general(general("Other", Some(r#"{"priceBefore":2}"#))));
+    let m = refusal(Big::from_general(general("Other", Some(r#"{"priceBefore":2}"#))));
     assert_eq!(m, "T36: subtype t31.approval_big: the bean's approver_name is not the subtype's Admin");
 }
 
 #[test]
 fn refusals_of_to_general() {
-    let m = panic_message(|| Big::new().to_general());
+    let m = refusal(Big::new().to_general());
     assert_eq!(m, "T36: subtype t31.approval_big: the required value priceBefore is absent");
     let mut bad = Big::new();
     bad.price_before = Some(1.0);
     bad.customer_hash_other.insert("priceBefore".to_string(), 9i32);
-    let m = panic_message(move || bad.to_general());
+    let m = refusal(bad.to_general());
     assert!(m.contains("subtype t31.approval_big, carrier customer_hash") && m.contains("key priceBefore"), "{}", m);
 }
 

@@ -56,6 +56,7 @@ service-xplain, service-summary, service-signature; plus swagger-core 2.2 and th
 
 **C9 is DONE (2026-11-03)**: pac4j and Spring Boot keep Jackson 2 (D3), aligned on 2.21.2 by the
 Jackson 2 BOM; no ProvToolbox code uses Jackson 2 except service-templates' Spring test client.
+(2026-12-22, T68: that client and Spring Boot are gone; pac4j is the only island left, 6.7.1 included.)
 
 **PROV-XML step 2 is DONE (2026-11-03)**: the services no longer advertise or accept PROV-XML.
 

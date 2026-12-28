@@ -4,7 +4,7 @@
     <parent>
         <groupId>org.openprovenance.prov</groupId>
         <artifactId>ProvToolbox</artifactId>
-        <version>2.6.1</version>
+        <version>2.7.0-SNAPSHOT</version>
     </parent>
     <artifactId>modules-rust</artifactId>
     <packaging>pom</packaging>
@@ -23,46 +23,46 @@
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-template-library</artifactId>
-            <version>2.6.1</version>
+            <version>2.7.0-SNAPSHOT</version>
             <scope>test</scope>
         </dependency>
         <!-- what prov-model is compared with: Java writes documents in the three formats (prov-model/java/Documents.java) -->
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-model</artifactId>
-            <version>2.6.1</version>
+            <version>2.7.0-SNAPSHOT</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-jsonld</artifactId>
-            <version>2.6.1</version>
+            <version>2.7.0-SNAPSHOT</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-n</artifactId>
-            <version>2.6.1</version>
+            <version>2.7.0-SNAPSHOT</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <!-- it compiles the templates of catalogue-tests/forms, and the generated Java builders call it -->
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-template-compiler</artifactId>
-            <version>2.6.1</version>
+            <version>2.7.0-SNAPSHOT</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <!-- what the generated Java builders call -->
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-template</artifactId>
-            <version>2.6.1</version>
+            <version>2.7.0-SNAPSHOT</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.openprovenance.prov</groupId>
             <artifactId>prov-dot</artifactId>
-            <version>2.6.1</version>
+            <version>2.7.0-SNAPSHOT</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

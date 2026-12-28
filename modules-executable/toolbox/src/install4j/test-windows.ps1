@@ -30,13 +30,14 @@ function ShowDiagnostics {
     $logs = @($found | ForEach-Object { Join-Path $_ '.install4j\installation.log' } | Where-Object { Test-Path $_ })
     $logs += @(Get-ChildItem $env:TEMP -Force -Filter 'i4j_log*' -ErrorAction SilentlyContinue |
         Select-Object -ExpandProperty FullName)
-    foreach ($log in $logs) { Write-Host "--- $log"; Get-Content $log -Tail 150 | Out-Host }
+    foreach ($log in $logs) { Write-Host "--- $log"; Get-Content $log | Where-Object { $_ -notmatch 'Install file:|File options' } | Out-Host }
 }
 
 $Installer = (Resolve-Path $Installer).Path
-$dir = Join-Path $env:LOCALAPPDATA 'Programs\provconvert'
-$bin = Join-Path $dir 'bin'
-Check (-not (Test-Path $dir)) 'provconvert is not already installed'
+# install4j documents the first of these, but has been seen to use the second.
+$candidates = @('Programs\provconvert', 'provconvert') | ForEach-Object { Join-Path $env:LOCALAPPDATA $_ }
+Check (@($candidates | Where-Object { Test-Path $_ }).Count -eq 0) 'provconvert is not already installed'
+Write-Host "$env:LOCALAPPDATA\Programs exists before installation: $(Test-Path (Join-Path $env:LOCALAPPDATA 'Programs'))"
 $before = @(UserPathEntries)
 
 # Hide any Java on this machine, so that only the bundled one can be used.
@@ -44,7 +45,11 @@ Get-ChildItem env: | Where-Object { $_.Name -match '^(JAVA_HOME|JDK_HOME|JAVACMD
     ForEach-Object { Remove-Item "env:$($_.Name)" }
 
 Check ((RunAndWait $Installer @('-q', '-Dinstall4j.keepLog=true')) -eq 0) 'silent install'
-if (-not (Test-Path "$bin\provconvert.exe")) { ShowDiagnostics }
+$installed = @($candidates | Where-Object { Test-Path "$_\bin\provconvert.exe" })
+if ($installed.Count -ne 1) { ShowDiagnostics }
+Check ($installed.Count -eq 1) "installed for the current user only: $installed"
+$dir = $installed[0]
+$bin = Join-Path $dir 'bin'
 Check (Test-Path "$bin\provconvert.exe") 'provconvert.exe installed'
 Check (Test-Path "$bin\prov-template-process.exe") 'prov-template-process.exe installed'
 Check (Test-Path "$dir\jre\bin\java.exe") 'Java bundled'

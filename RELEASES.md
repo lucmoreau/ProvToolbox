@@ -6,6 +6,7 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * prov-template-compiler: the JavaScript runtime has JsonText and Pseudonyms, so that a catalogue with subtypes or pseudonyms runs in the page (T71)
 * service-templates-core: the activity logger writes its last counts and stops with the web application; its thread and its database connection were left behind, with a warning every 10 seconds (T89)
 * pom.xml: PostgreSQL's JDBC driver 42.7.15, was 42.2.27, for the services and the archetype, for the vulnerabilities of the former version; in the answer of a named query, a column of type json or jsonb has "null": false, where it had true (in the Rust store too)
+* modules-rust: the Rust store draws a document in Java's qualified layouts too, at the extensions .qualified.svg and .qualified-inv.svg (T90)
 * service-throughput (benchmark): Jackson 2.23.1 and PostgreSQL's JDBC driver 42.7.15, for the vulnerabilities of the former versions
 
 `2.6.1`

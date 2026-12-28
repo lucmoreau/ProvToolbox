@@ -18,6 +18,8 @@ pub enum ModelError {
     NotASize,
     /// A name with `\u` and not four hexadecimal digits after it: the document cannot be drawn
     NotAnEscape,
+    /// An attribute that refers to another statement, and whose value is no name: the document cannot be drawn in a qualified layout
+    NotAReference,
 }
 
 impl fmt::Display for ModelError {
@@ -30,6 +32,7 @@ impl fmt::Display for ModelError {
             ModelError::UndeclaredNamespace => write!(f, "a name belongs to a namespace that has no prefix in the document"),
             ModelError::NotASize => write!(f, "an attribute dot:size is not a number"),
             ModelError::NotAnEscape => write!(f, "a name has an escape without its four hexadecimal digits"),
+            ModelError::NotAReference => write!(f, "an attribute that refers to another statement has a value that is not a name"),
         }
     }
 }

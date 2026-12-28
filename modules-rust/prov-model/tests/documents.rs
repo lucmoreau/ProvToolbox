@@ -68,7 +68,14 @@ fn sets() -> Vec<Json> {
 
 /// A format, and how a document is written in it; `None` if it cannot be, and Java's file is then `null`
 type Format<'a> = (&'a str, fn(&Document) -> Option<String>);
-const FORMATS: [Format; 3] = [("jsonld", |d| Some(jsonld::write(d))), ("provn", |d| Some(provn::write(d).unwrap())), ("dot", |d| dot::write(d).ok())];
+const FORMATS: [Format; 6] = [
+    ("jsonld", |d| Some(jsonld::write(d))),
+    ("provn", |d| Some(provn::write(d).unwrap())),
+    ("dot", |d| dot::write(d).ok()),
+    ("dot-whole", |d| dot::write_as(d, dot::Layout::Plain, None).ok()),
+    ("qualified", |d| dot::write_as(d, dot::Layout::Qualified, Some(20)).ok()),
+    ("qualified-inv", |d| dot::write_as(d, dot::Layout::QualifiedInvalidation, Some(20)).ok()),
+];
 
 /// Compares what `made` gives of each set with what Java wrote, shows the first difference, and counts them
 fn compare(which: &str, made: impl Fn(&[Document]) -> Document, formats: &[Format]) {

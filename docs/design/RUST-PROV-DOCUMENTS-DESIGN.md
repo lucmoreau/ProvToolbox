@@ -199,7 +199,7 @@ Java's writer (`modules-core/prov-n`) is direct code, and is ported as such: the
 Java makes an SVG in two steps: `prov-dot` writes the document in Graphviz's notation, then runs `dot -Tsvg`. Rust does the same (P7, ruled: the service may count on `dot`).
 
 **The text.** `ProvViz` and `ProvToDot` turn a document into nodes, edges and attribute boxes, then into text. What the service uses, the plain layout with values cut at 100 characters, is
-ported to a module `dot`; the "qualified" layouts are not. The attributes by which a document asks for a colour or a style (`dot:fillcolor`, …) are ported too. The prototype wrote the same bytes as Java for 1,030 documents, without those attributes.
+ported to a module `dot`; since 2026-12-28 the layouts `qualified` and `qualified-inv` are too (T90), and Mermaid is not. The attributes by which a document asks for a colour or a style (`dot:fillcolor`, …) are ported too. The prototype wrote the same bytes as Java for 1,030 documents, without those attributes.
 The text being the same, so is the SVG, **for the same version of Graphviz and the same fonts**.
 
 **The program.** `dot` is run by the server, not by `prov-model`, which only writes text. The text goes to its standard input (no temporary file: the output was the same); its messages are read and logged without the values of the record.

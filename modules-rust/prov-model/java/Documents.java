@@ -1,4 +1,5 @@
 import org.openprovenance.prov.model.*;
+import org.openprovenance.prov.viz.QualifiedFormats;
 
 import javax.xml.datatype.XMLGregorianCalendar;
 import java.io.ByteArrayOutputStream;
@@ -71,14 +72,18 @@ public class Documents {
     static String files(Document document) throws IOException {
         return "{\"jsonld\": " + written(out -> jsonld.serialiseDocument(out, document, true))
                 + ",\n  \"provn\": " + written(out -> provn.serialiseDocument(out, document, true))
-                + ",\n  \"dot\": " + drawn(document) + "}";
+                + ",\n  \"dot\": " + drawn(document, 100, false, false)
+                + ",\n  \"dot-whole\": " + drawn(document, null, false, false)
+                + ",\n  \"qualified\": " + drawn(document, QualifiedFormats.QUALIFIED_MAX_STRING_LENGTH, true, false)
+                + ",\n  \"qualified-inv\": " + drawn(document, QualifiedFormats.QUALIFIED_MAX_STRING_LENGTH, true, true) + "}";
     }
 
-    /** The document for Graphviz; null when Java fails: a dot:size that is not a number, a name with an escape that is none */
-    static String drawn(Document document) throws IOException {
+    /** The document for Graphviz; null when Java fails: a dot:size that is not a number, a name with an escape that is none, a reference
+     *  to a statement that is not a name */
+    static String drawn(Document document, Integer longest, boolean qualified, boolean invalidation) throws IOException {
         try {
-            return written(out -> new org.openprovenance.prov.dot.ProvSerialiser(pf, "dot", 100).serialiseDocument(out, document, true));
-        } catch (IllegalArgumentException e) {
+            return written(out -> new org.openprovenance.prov.dot.ProvSerialiser(pf, "dot", longest, qualified, invalidation).serialiseDocument(out, document, true));
+        } catch (IllegalArgumentException | ClassCastException e) {
             return "null";
         }
     }
@@ -242,9 +247,22 @@ public class Documents {
         return pf.newAttribute(NamespacePrefixMapper.DOT_NS, hint, "dot", random.nextInt(20) == 0 ? "long\ud83d\ude00".repeat(400) : pick(LOOKS), name.XSD_STRING);
     }
 
+    static final String[] REFERRING = {NamespacePrefixMapper.OPENPROV_NS, NamespacePrefixMapper.PROV_EXT_NS, NamespacePrefixMapper.LEGACY_PROV_EXT_NS};
+    static final String[] REFERENCES = {"generation", "usage", "association", "hadUsage", "hadGeneration", "Aa", "BB"};
+
+    /** An attribute of a relation: one of a namespace whose attributes refer to statements has a name for value, but for a few, with which
+     *  Java's qualified drawings fail */
+    static Attribute ofRelation() {
+        final boolean refers = random.nextInt(5) == 0;
+        final QualifiedName element = refers ? pf.newQualifiedName(REFERRING[random.nextInt(3)], pick(REFERENCES), "ref" + random.nextInt(2)) : aName();
+        if ((refers || element.getNamespaceURI().equals(NamespacePrefixMapper.OPENPROV_NS)) && random.nextInt(small ? 60 : 1000) > 0) return pf.newAttribute(element, aName(), name.PROV_QUALIFIED_NAME);
+        return attribute(element);
+    }
+
     /** @param own the attributes that the statement has beside the common ones: L a location, R a role, V a value */
     static List<Attribute> attributes(String own) {
         final List<Attribute> result = new LinkedList<>();
+        final boolean relation = own.isEmpty() || own.contains("R");
         for (int n = random.nextInt(6); n > 0; n--) {
             switch (random.nextInt(6)) {
                 case 0: result.add(pf.newAttribute(name.PROV_LABEL, pf.newInternationalizedString(pick(TEXTS), random.nextBoolean() ? "en" : null), name.XSD_STRING)); break;
@@ -252,14 +270,14 @@ public class Documents {
                 case 2: if (own.contains("R")) result.add(attribute(name.PROV_ROLE)); break;
                 case 3: if (own.contains("V")) result.add(attribute(name.PROV_VALUE)); break;
                 case 4: result.add(attribute(name.PROV_TYPE)); break;
-                default: result.add(attribute(aName()));
+                default: result.add(relation ? ofRelation() : attribute(aName()));
             }
         }
         if (looks) for (int n = random.nextInt(4); n > 0; n--) result.add(look());
         if (random.nextInt(small ? 60 : 12) == 0) // enough of them for Java's tables to grow
             for (int i = 0; i < 20; i++) {
                 result.add(attribute(name.PROV_TYPE));
-                result.add(attribute(aName()));
+                result.add(relation ? ofRelation() : attribute(aName()));
             }
         return result;
     }
@@ -281,7 +299,7 @@ public class Documents {
             case 15: return random.nextBoolean() ? pf.newWasInformedBy(maybe(), aName(), aName(), attributes("")) : pf.newWasInfluencedBy(maybe(), aName(), aName(), attributes(""));
             case 16: return random.nextBoolean() ? pf.newSpecializationOf(aName(), aName()) : pf.newQualifiedSpecializationOf(maybe(), aName(), aName(), attributes(""));
             case 17: return random.nextBoolean() ? pf.newAlternateOf(aName(), aName()) : pf.newQualifiedAlternateOf(maybe(), aName(), aName(), attributes(""));
-            default: return random.nextBoolean() ? pf.newHadMember(aName(), List.of(aName())) : pf.newQualifiedHadMember(maybe(), aName(), new LinkedList<>(List.of(aName(), aName())), attributes(""));
+            default: return random.nextBoolean() ? pf.newHadMember(aName(), random.nextBoolean() ? List.of(aName()) : List.of(aName(), aName(), aName())) : pf.newQualifiedHadMember(maybe(), aName(), new LinkedList<>(List.of(aName(), aName())), attributes(""));
         }
     }
 

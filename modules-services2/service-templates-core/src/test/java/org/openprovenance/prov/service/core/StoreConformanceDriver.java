@@ -51,6 +51,12 @@ public class StoreConformanceDriver {
         java.io.ByteArrayOutputStream dot = new java.io.ByteArrayOutputStream();
         new org.openprovenance.prov.dot.ProvSerialiser(new org.openprovenance.prov.vanilla.ProvFactory(), "dot", 100).serialiseDocument(dot, document, true);
         answer.put("dot", dot.toString(java.nio.charset.StandardCharsets.UTF_8));
+        for (boolean invalidation : new boolean[]{false, true}) {   // the formats qualified.svg and qualified-inv.svg, as text
+            java.io.ByteArrayOutputStream qualified = new java.io.ByteArrayOutputStream();
+            new org.openprovenance.prov.dot.ProvSerialiser(new org.openprovenance.prov.vanilla.ProvFactory(), "dot",
+                    org.openprovenance.prov.viz.QualifiedFormats.QUALIFIED_MAX_STRING_LENGTH, true, invalidation).serialiseDocument(qualified, document, true);
+            answer.put(invalidation ? "qualified-inv" : "qualified", qualified.toString(java.nio.charset.StandardCharsets.UTF_8));
+        }
         answer.put("provn", provn.toString(java.nio.charset.StandardCharsets.UTF_8));
     }
 

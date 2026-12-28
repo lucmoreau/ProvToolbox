@@ -34,6 +34,7 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T90 | The Rust store draws a document in the layouts `qualified` and `qualified-inv` of Java's `prov-dot` too: the same text, byte for byte. | 2026-12-28 | [T90 section](#-t90-the-qualified-layouts-in-rust-2026-12-28) |
 | T71 | JSweet decommissioned: `form2.html` is now `forms.html`, the only page; the JavaScript runtime has `JsonText` and `Pseudonyms`; the two candy modules, j4ts and the nested JSweet builds are gone. | 2026-12-28 | [T71 section](#-t71-jsweet-decommissioned-2026-12-28) |
 | T89 | The thread of the templates service's activity logger went on after the web application had stopped, and warned every 10 s (`NoClassDefFoundError: org/postgresql/jdbc/PgPreparedStatement`). Fixed: it writes its last counts and stops with the application. | 2026-12-28 | [T89 section](#-t89-the-activity-logger-outlives-its-service-2026-12-28) |
 | T88 | Since T53 the type checker reported every number of a catalogue, and the compiler, started from a folder without `target`, failed on writing its listing there. Fixed: the numbers have their types, and a listing that cannot be written stops nothing. | 2026-12-28 | [T88 section](#-t88-a-catalogue-compiled-from-a-folder-without-target-2026-12-28) |
@@ -1583,7 +1584,17 @@ with the browser showing a single "Loading…" spinner for the full span.
 Now decomposed into observable stages and exposed via an SSE endpoint,
 so the browser shows per-stage progress as work happens.
 
-#### What landed
+#### ✅ T90: The qualified layouts in Rust (2026-12-28)
+
+`prov-model`'s module `dot` had the plain layout alone. It has the three of `ProvToDot` and `ProvToDotForInvalidation` now: `write_as(document, layout, longest)`,
+where `longest` cuts the values in the boxes, or not. The server answers them at `.qualified.svg` and `.qualified-inv.svg`, which the Java service does not serve.
+
+**Checked.** The text is Java's, byte for byte, for two runs of 300 sets of random documents, with references (`openprov:…`, `provext:…`) in relations; a document that
+Java cannot draw, because a reference is not a name, is refused by Rust too. Served SVG: 175 drawings of *plead*, *ptm* and *datatypes*, 90 of them in a qualified layout, are Java's.
+
+**Not ported**: Mermaid; image formats other than SVG; the list of relations to keep binary (`newProvToDot(pf, exceptions)`) and `setLayout`, which no format uses.
+
+### What landed
 
 **Server-side** (`service-templates-core`):
 - New package `org.openprovenance.prov.service.core.progress` with

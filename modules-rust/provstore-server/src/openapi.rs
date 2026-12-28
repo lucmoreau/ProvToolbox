@@ -49,9 +49,9 @@ pub(crate) fn description(server: &Server) -> Json {
     if server.explainer.is_some() {
         get("/explanation/template/{template}/{id}", operation("records", "What the explainer says of a record", vec![template(), id()], None, &["*/*"]));
     }
-    let formats: Vec<(&str, &str)> = [("provn", "text/provenance-notation"), ("jsonld", "application/ld+json"), ("svg", "image/svg+xml")]
+    let formats: Vec<(&str, &str)> = [("provn", "text/provenance-notation"), ("jsonld", "application/ld+json"), ("svg", "image/svg+xml"), ("qualified.svg", "image/svg+xml"), ("qualified-inv.svg", "image/svg+xml")]
         .into_iter()
-        .filter(|(extension, _)| server.documents.is_some() && (*extension != "svg" || server.dot.is_some()))
+        .filter(|(extension, _)| server.documents.is_some() && (!extension.ends_with("svg") || server.dot.is_some()))
         .collect();
     for (extension, media_type) in &formats {
         get(&format!("/template/{{template}}/{{id}}.{extension}"), operation("documents", "A record as a PROV document", vec![template(), id()], None, &[media_type]));

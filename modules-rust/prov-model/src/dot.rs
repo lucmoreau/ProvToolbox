@@ -1,11 +1,12 @@
-//! Documents in Graphviz's notation, as Java's `ProvToDot` writes them: the plain layout, with values cut at 100 characters, which the
-//! template service draws. The program `dot` makes the drawing; it is not run here.
+//! Documents in Graphviz's notation, as Java's `ProvToDot` writes them, in its three layouts ([`Layout`]). The program `dot` makes
+//! the drawing; it is not run here.
 //!
 //! A document can ask for colours and the like: the attributes `dot:fillcolor`, `dot:color`, `dot:style`, `dot:url`, `dot:size` and
 //! `dot:tooltip` of its statements are followed.
 
 use crate::error::ModelError;
 use crate::model::{Attribute, AttributeKind, Bundle, Document, Item, Kind, QualifiedName, Statement, Value};
+use crate::java::Hashtable;
 use crate::namespace::unescape_local_name;
 use crate::{number, OPENPROV_NS, PROVEXT_NS};
 use std::fmt::Write;
@@ -16,13 +17,41 @@ const TOOLBOX: &str = "http://openprovenance.org/provtoolbox/";
 const LEGACY_PROVEXT_NS: &str = "http://openprovenance.org/prov/extension#";
 /// The colour of what belongs to a relation of more than two ends
 const QUALIFIED: &str = "chocolate4";
-const LONGEST_VALUE: usize = 100;
 const LONGEST_TOOLTIP: usize = 2000;
 
-/// The document in the notation of Graphviz; an error if a statement asks for a size that is not a number, or if the name of
-/// an attribute has an escape that is none
+/// How the relations of a document are drawn
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    /// An edge for a relation of two ends; a point where the edges of a relation of more ends meet. The attributes of relations are
+    /// not shown. This is what the template service draws.
+    Plain,
+    /// Java's `qualified.*` formats: nearly every relation has a point, a box of its own with its identifier and its attributes, and
+    /// dashed lines to the statements that it refers to: the generation and the usage of a derivation, and those that attributes
+    /// of the namespaces `openprov` and `provext` name. Influences, alternates, and delegations without activity stay edges.
+    Qualified,
+    /// Java's `qualified-inv.*` formats: the same, but that an invalidation has its point between the entity and the activity, and
+    /// that dashed lines do not move the nodes.
+    QualifiedInvalidation,
+}
+
+impl Layout {
+    /// The length at which the values in the boxes are cut: that of the template service for the plain layout, and that of
+    /// Java's `QualifiedFormats` for the others
+    pub fn longest_value(self) -> usize {
+        if self == Layout::Plain { 100 } else { 20 }
+    }
+}
+
+/// The document as the template service draws it: the plain layout, with values cut at 100 characters
 pub fn write(document: &Document) -> Result<String, ModelError> {
-    let mut drawing = Drawing { out: "digraph \"title\" { rankdir=\"BT\"; \n".into(), boxes: 0, points: 0 };
+    write_as(document, Layout::Plain, Some(Layout::Plain.longest_value()))
+}
+
+/// The document in the notation of Graphviz, the values in its boxes cut at a number of characters, or whole. An error if a statement
+/// asks for a size that is not a number, if the name of an attribute has an escape that is none or, in the qualified layouts, if an
+/// attribute that refers to a statement has a value that is no name
+pub fn write_as(document: &Document, layout: Layout, longest: Option<usize>) -> Result<String, ModelError> {
+    let mut drawing = Drawing { layout, longest, out: "digraph \"title\" { rankdir=\"BT\"; \n".into(), boxes: 0, points: 0 };
     drawing.statements(document.items.iter().filter_map(|item| if let Item::Statement(statement) = item { Some(statement) } else { None }))?;
     for item in &document.items {
         if let Item::Bundle(Bundle { id, statements, .. }) = item {
@@ -36,6 +65,8 @@ pub fn write(document: &Document) -> Result<String, ModelError> {
 }
 
 struct Drawing {
+    layout: Layout,
+    longest: Option<usize>,
     out: String,
     /// the boxes of attributes, and the points of relations without identifier, drawn so far: they are named by their number
     boxes: usize,
@@ -49,6 +80,8 @@ struct Style {
     stroke: Option<String>,
     words: Vec<String>,
     font: Option<&'static str>,
+    /// an edge that does not move the nodes
+    loose: bool,
     pen: Option<f64>,
     width: Option<f64>,
     url: Option<String>,
@@ -106,6 +139,7 @@ impl Style {
         properties.extend(self.width.map(|v| ("width", number::double(v))));
         properties.extend(self.url.map(|v| ("URL", in_html(&v))));
         properties.extend(self.tooltip.map(|v| ("tooltip", v)));
+        properties.extend(self.loose.then(|| ("constraint", "false".to_string())));
         properties
     }
 }
@@ -138,11 +172,13 @@ impl Drawing {
         self.attributes(element, &key)
     }
 
-    /// The box of an element's attributes, tied to it; nothing if there are none to show
-    fn attributes(&mut self, element: &Statement, key: &str) -> Result<(), ModelError> {
-        let of = |kind| element.attributes.of(kind);
+    /// The box of a statement's attributes, tied to its node; nothing if there are none to show. That of a relation has its identifier
+    fn attributes(&mut self, statement: &Statement, key: &str) -> Result<(), ModelError> {
+        let of = |kind| statement.attributes.of(kind);
+        let relation = !statement.kind.is_element();
         let mut rows: Vec<(String, String)> = Vec::new();
-        for (name, kind) in [("type", AttributeKind::Type), ("label", AttributeKind::Label), ("value", AttributeKind::Value), ("location", AttributeKind::Location)] {
+        rows.extend(statement.id.as_ref().filter(|_| relation).map(|id| ("id".to_string(), id.local.to_string())));
+        for (name, kind) in [("type", AttributeKind::Type), ("label", AttributeKind::Label), ("value", AttributeKind::Value), ("role", AttributeKind::Role), ("location", AttributeKind::Location)] {
             // (an entity has one value at most in Java; and the language of a label is not shown)
             let shown = if kind == AttributeKind::Value { &of(kind)[..of(kind).len().min(1)] } else { of(kind) };
             rows.extend(shown.iter().map(|a| (name.to_string(), if kind == AttributeKind::Label { plain(&a.value) } else { shown_value(&a.value) })));
@@ -156,15 +192,16 @@ impl Drawing {
         }
         let mut table = String::from("<<TABLE cellpadding=\"0\" border=\"0\">\n");
         for (name, value) in rows {
-            let (name, value) = (in_html(&name), in_html(&cut(&value, LONGEST_VALUE, "...")));
+            let (name, value) = (in_html(&name), in_html(&self.longest.map_or(value.clone(), |longest| cut(&value, longest, "..."))));
             write!(table, "\t<TR>\n\t    <TD align=\"left\">{name}:</TD>\n\t    <TD align=\"left\">{value}</TD>\n\t</TR>\n").expect("a string takes any text");
         }
-        let place = format!("-attrs{}", self.boxes);
+        let place = format!("-attrs{}{}", if relation { key } else { "" }, self.boxes);
+        let (colour, font) = if relation { (QUALIFIED, QUALIFIED) } else { ("gray", "black") };
         self.boxes += 1;
         write!(self.out, "\n{}", quoted(&place)).expect("a string takes any text");
-        let style = Style { font: Some("black"), ..Style::new(None, Some("gray"), None) };
+        let style = Style { font: Some(font), ..Style::new(None, Some(colour), None) };
         self.properties(style.properties(vec![("label", table + "    </TABLE>>"), ("shape", "note".into())]));
-        self.edge(&place, key, None, vec![("arrowhead", "none".into())], Style::new(None, Some("gray"), Some("dashed")));
+        self.edge((&place, ""), (key, ""), None, vec![("arrowhead", "none".into())], Style::new(None, Some(colour), Some("dashed")));
         Ok(())
     }
 
@@ -177,10 +214,16 @@ impl Drawing {
         };
         let ends = &relation.arguments;
         let end = |i: usize| ends.get(i).and_then(Option::as_ref).map(QualifiedName::iri);
-        let others: Vec<String> = match relation.kind {
-            Kind::WasAssociatedWith | Kind::WasStartedBy | Kind::WasEndedBy | Kind::ActedOnBehalfOf => end(2).into_iter().collect(),
-            Kind::HadMember | Kind::QualifiedHadMember => ends.iter().skip(2).flatten().map(QualifiedName::iri).collect(),
-            _ => Vec::new(),
+        let others: Option<Vec<String>> = match relation.kind {
+            _ if self.layout != Layout::Plain && has_a_point(relation.kind) => Some(match relation.kind {
+                Kind::WasGeneratedBy | Kind::WasInvalidatedBy | Kind::SpecializationOf => Vec::new(),
+                Kind::WasDerivedFrom => [3, 4, 2].into_iter().filter_map(end).collect(),
+                Kind::WasAssociatedWith | Kind::WasStartedBy | Kind::WasEndedBy => references(relation)?.into_iter().chain(end(2)).collect(),
+                _ => references(relation)?,
+            }),
+            Kind::WasAssociatedWith | Kind::WasStartedBy | Kind::WasEndedBy | Kind::ActedOnBehalfOf => end(2).map(|other| vec![other]),
+            Kind::HadMember | Kind::QualifiedHadMember => Some(ends.iter().skip(2).flatten().map(QualifiedName::iri).collect()).filter(|others: &Vec<_>| !others.is_empty()),
+            _ => None,
         };
         let style = || Style::default().follow(relation);
         let labelled = || vec![("label", short.to_string()), ("labelfontsize", "8".to_string())];
@@ -190,36 +233,55 @@ impl Drawing {
             }
             properties
         };
-        if others.is_empty() {
+        let Some(others) = others else {
             if let (Some(effect), Some(cause)) = (end(0), end(1)) {
-                self.edge(&effect, &cause, Some(name), with_tail(labelled(), "both"), style()?);
+                self.edge((&effect, ""), (&cause, ""), Some(name), with_tail(labelled(), "both"), style()?);
             }
             return Ok(());
-        }
-        // more than two ends: they meet at a point
+        };
+        // the ends meet at a point
         let point = relation.id.as_ref().map(QualifiedName::iri).unwrap_or_else(|| {
             self.points += 1;
             format!("bn{}", self.points - 1)
         });
         write!(self.out, "\n{}", quoted(&point)).expect("a string takes any text");
         self.properties(vec![("label", String::new()), ("shape", "point".into())]);
+        let invalidation = relation.kind == Kind::WasInvalidatedBy;
+        // (from the activity up to the entity, with the same arrows at the same ends: Graphviz takes the ranks from the edges)
+        let reversed = invalidation && self.layout == Layout::QualifiedInvalidation;
+        let port = if invalidation { ":s" } else { "" };
         if let Some(effect) = end(0) {
-            self.edge(&effect, &point, Some(name), with_tail(vec![("arrowhead", "none".into())], "back"), style()?);
+            if reversed {
+                self.edge((&point, ""), (&effect, port), Some(name), vec![("arrowhead", "odiamond".into())], style()?);
+            } else {
+                self.edge((&effect, port), (&point, ""), Some(name), with_tail(vec![("arrowhead", "none".into())], "back"), style()?);
+            }
         }
         if let Some(cause) = end(1) {
-            self.edge(&point, &cause, Some(name), labelled(), style()?);
+            if reversed {
+                let mut properties = labelled();
+                properties.extend([("arrowhead", "none".to_string()), ("arrowtail", "normal".to_string()), ("dir", "back".to_string())]);
+                self.edge((&cause, port), (&point, ""), Some(name), properties, style()?);
+            } else {
+                self.edge((&point, ""), (&cause, port), Some(name), labelled(), style()?);
+            }
         }
         for other in others {
             let mut style = style()?;
             style.word("dashed");
             style.stroke = Some(QUALIFIED.into());
-            self.edge(&point, &other, Some(name), vec![("arrowhead", "none".into())], style);
+            style.loose = self.layout == Layout::QualifiedInvalidation;
+            self.edge((&point, ""), (&other, ""), Some(name), vec![("arrowhead", "none".into())], style);
+        }
+        if self.layout != Layout::Plain && relation.kind != Kind::HadMember && relation.kind != Kind::SpecializationOf {
+            self.attributes(relation, &point)?;
         }
         Ok(())
     }
 
-    fn edge(&mut self, from: &str, to: &str, name: Option<&str>, properties: Properties, style: Style) {
-        write!(self.out, "\n{} -> {}", quoted(from), quoted(to)).expect("a string takes any text");
+    /// An edge between two nodes, each with the side at which it is reached, if one is asked for
+    fn edge(&mut self, from: (&str, &str), to: (&str, &str), name: Option<&str>, properties: Properties, style: Style) {
+        write!(self.out, "\n{}{} -> {}{}", quoted(from.0), from.1, quoted(to.0), to.1).expect("a string takes any text");
         if let Some(name) = name {
             write!(self.out, " [comment=\"{name} _:_\"]").expect("a string takes any text");
         }
@@ -252,6 +314,28 @@ fn names(kind: Kind) -> (&'static str, &'static str) {
         Kind::HadMember | Kind::QualifiedHadMember => ("PROV_MEMBERSHIP", "mem"),
         Kind::Entity | Kind::Activity | Kind::Agent => unreachable!("not a relation"),
     }
+}
+
+/// Whether the qualified layouts draw a point for every relation of a kind; for the others, as in the plain one, only if it has more than two ends
+fn has_a_point(kind: Kind) -> bool {
+    !matches!(kind, Kind::ActedOnBehalfOf | Kind::WasInfluencedBy | Kind::AlternateOf | Kind::QualifiedAlternateOf | Kind::HadMember)
+}
+
+/// The statements that a relation refers to by its attributes, in the order of Java's tables
+fn references(relation: &Statement) -> Result<Vec<String>, ModelError> {
+    let mut references = Vec::new();
+    for namespace in [OPENPROV_NS, PROVEXT_NS, LEGACY_PROVEXT_NS] {
+        let attributes = || relation.attributes.of(AttributeKind::Other).iter().filter(|a| *a.element.namespace == *namespace);
+        let mut names = Hashtable::default();
+        attributes().for_each(|a| names.insert(&a.element.local, ""));
+        for (name, _) in names.iter() {
+            for attribute in attributes().filter(|a| *a.element.local == **name) {
+                let Value::Name(reference) = &attribute.value else { return Err(ModelError::NotAReference) };
+                references.push(reference.iri());
+            }
+        }
+    }
+    Ok(references)
 }
 
 fn is_dictionary(entity: &Statement) -> bool {

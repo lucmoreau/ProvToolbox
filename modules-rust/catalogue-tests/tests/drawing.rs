@@ -60,7 +60,9 @@ async fn a_drawing_is_that_of_the_java_service_() {
         made.retain(|(fqn, _, _)| { let n = taken.entry(fqn.clone()).or_default(); *n += 1; *n <= 3 });
         let mut asked: Vec<(String, Json, Json)> = Vec::new();
         for (fqn, id, principal) in &made {
-            asked.push((format!("/template/{fqn}/{id}.svg"), json!({"op": "document", "template": fqn, "id": id, "principal": principal}), Json::Null));
+            for layout in ["", "qualified.", "qualified-inv."] {
+                asked.push((format!("/template/{fqn}/{id}.{layout}svg"), json!({"op": "document", "template": fqn, "id": id, "principal": principal}), Json::Null));
+            }
         }
         // the node of a variable: one that has the name of a relation, of each record of a simple template
         for (fqn, id, principal) in &made {
@@ -71,14 +73,16 @@ async fn a_drawing_is_that_of_the_java_service_() {
         }
         let list = json!(made.iter().map(|(fqn, id, _)| json!({"isA": fqn, "ID": id})).collect::<Vec<_>>());
         for principal in ["joe", "zoe"] {
-            asked.push(("/templates.svg".into(), json!({"op": "document", "key": list, "principal": principal}), json!({"key": list})));
+            for layout in ["", "qualified.", "qualified-inv."] {
+                asked.push((format!("/templates.{layout}svg"), json!({"op": "document", "key": list, "principal": principal}), json!({"key": list})));
+            }
         }
         for relation in &catalogue.search {
             asked.push((format!("/live/{relation}/1.svg"), json!({"op": "live_node", "relation": relation, "id": 1, "principal": "joe"}), Json::Null));
         }
         let by_java = java(&database, name, &json!(asked.iter().map(|(_, step, _)| step).collect::<Vec<_>>())).unwrap();
         let mut running = support::start(config, &catalogue, settings()).await;
-        let (mut same, mut refused, mut nodes) = (0, 0, 0);
+        let (mut same, mut refused, mut nodes, mut qualified) = (0, 0, 0, 0);
         for ((path, step, body), j) in asked.iter().zip(&by_java) {
             let principal = step["principal"].as_str().unwrap();
             let answer = if body.is_null() { get(&running.address, path, principal).await } else { post(&running.address, path, principal, body).await };
@@ -90,7 +94,9 @@ async fn a_drawing_is_that_of_the_java_service_() {
                     continue;
                 }
             }
-            match j["dot"].as_str().and_then(drawn) {
+            let layout = if path.ends_with(".qualified.svg") { "qualified" } else if path.ends_with(".qualified-inv.svg") { "qualified-inv" } else { "dot" };
+            qualified += usize::from(layout != "dot" && j[layout] != j["dot"]);
+            match j[layout].as_str().and_then(drawn) {
                 Some(expected) => {
                     assert_eq!((answer.status, answer.header("Content-Type")), (200, Some("image/svg+xml")), "{path}: {}", answer.body);
                     assert!(answer.body == expected, "{name}, {principal}, {path}:\n{}\n{expected}", answer.body);
@@ -102,8 +108,8 @@ async fn a_drawing_is_that_of_the_java_service_() {
                 }
             }
         }
-        eprintln!("[catalogue-tests] {name}: {same} drawings are the same ({nodes} of a variable), {refused} are refused by both");
-        assert!(same > made.len() / 2);
+        eprintln!("[catalogue-tests] {name}: {same} drawings are the same ({nodes} of a variable, {qualified} in a qualified layout), {refused} are refused by both");
+        assert!(same > made.len() / 2 && qualified > made.len());
         running.stop().await;
     }
 }

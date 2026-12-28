@@ -6,7 +6,8 @@
 
 use crate::http::{Request, Response};
 use crate::{bad, drawing, Config, Server};
-use prov_model::{dot, jsonld, merge, provn, Context, Document, DocumentError, Documents, QualifiedName};
+use prov_model::dot::{self, Layout};
+use prov_model::{jsonld, merge, provn, Context, Document, DocumentError, Documents, QualifiedName};
 use provstore::Record;
 use serde::Deserialize;
 use serde_json::json;
@@ -18,15 +19,30 @@ pub enum Format {
     Provn,
     Jsonld,
     Svg,
+    /// The drawings of Java's formats `qualified.svg` and `qualified-inv.svg`, which only an address asks for
+    QualifiedSvg,
+    QualifiedInvalidationSvg,
 }
 
 impl Format {
+    /// How a drawing is laid out; none for what is not one.
+    pub fn layout(self) -> Option<Layout> {
+        match self {
+            Format::Provn | Format::Jsonld => None,
+            Format::Svg => Some(Layout::Plain),
+            Format::QualifiedSvg => Some(Layout::Qualified),
+            Format::QualifiedInvalidationSvg => Some(Layout::QualifiedInvalidation),
+        }
+    }
+
     /// From the extension of an address.
     pub fn of_extension(extension: &str) -> Option<Format> {
         match extension {
             "provn" => Some(Format::Provn),
             "jsonld" => Some(Format::Jsonld),
             "svg" => Some(Format::Svg),
+            "qualified.svg" => Some(Format::QualifiedSvg),
+            "qualified-inv.svg" => Some(Format::QualifiedInvalidationSvg),
             _ => None,
         }
     }
@@ -72,7 +88,7 @@ impl Format {
         match self {
             Format::Provn => "text/provenance-notation",
             Format::Jsonld => "application/ld+json",
-            Format::Svg => "image/svg+xml",
+            Format::Svg | Format::QualifiedSvg | Format::QualifiedInvalidationSvg => "image/svg+xml",
         }
     }
 }
@@ -220,7 +236,7 @@ impl Server {
         if self.documents.is_none() {
             return Err(unsupported("this server answers a record as csv, not as a document: it was not built for a catalogue"));
         }
-        if format == Format::Svg && self.dot.is_none() {
+        if format.layout().is_some() && self.dot.is_none() {
             return Err(unsupported("this server draws no document: it was started without the program dot of Graphviz"));
         }
         Ok(format)
@@ -240,14 +256,14 @@ impl Server {
             if let Some(names) = names {
                 document = document.select(&names);
             }
-            Ok(match format {
-                Format::Jsonld => Ok(jsonld::write(&document)),
-                Format::Provn => provn::write(&document),
-                Format::Svg => dot::write(&document),
+            Ok(match (format, format.layout()) {
+                (_, Some(layout)) => dot::write_as(&document, layout, Some(layout.longest_value())),
+                (Format::Provn, _) => provn::write(&document),
+                _ => Ok(jsonld::write(&document)),
             })
         });
         match made.await {
-            Ok(Ok(Ok(text))) if format == Format::Svg => match self.dot.as_ref().expect("a format is only given if it is written").svg(text).await {
+            Ok(Ok(Ok(text))) if format.layout().is_some() => match self.dot.as_ref().expect("a format is only given if it is written").svg(text).await {
                 Ok(drawing) => Response::new(200, format.media_type(), drawing),
                 Err(drawing::Failure::TooLong(seconds)) => {
                     log::warn!("a document was not drawn in {seconds} s: Graphviz was stopped");
@@ -302,5 +318,14 @@ mod tests {
         ] {
             assert_eq!(Format::accepted(accept), format, "{accept:?}");
         }
+    }
+
+    #[test]
+    fn a_layout_is_asked_for_by_the_extension() {
+        for (extension, layout) in [("svg", Some(Layout::Plain)), ("qualified.svg", Some(Layout::Qualified)), ("qualified-inv.svg", Some(Layout::QualifiedInvalidation)), ("provn", None)] {
+            assert_eq!(Format::of_extension(extension).unwrap().layout(), layout, "{extension}");
+        }
+        assert_eq!(Format::of_extension("qualified"), None);
+        assert_eq!(Format::of_extension("qualified.provn"), None);
     }
 }

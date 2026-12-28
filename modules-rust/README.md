@@ -157,7 +157,7 @@ target/release/plead_catalogue_server server.json
 ```
 
 ```bash
-curl http://127.0.0.1:7071/template/$N.PleadFiltering/1.provn                  # also .jsonld, and .svg
+curl http://127.0.0.1:7071/template/$N.PleadFiltering/1.provn                  # also .jsonld, .svg, .qualified.svg and .qualified-inv.svg
 curl http://127.0.0.1:7071/template/$N.PleadFiltering/1/filtered_file.provn    # only the node that a variable names
 curl http://127.0.0.1:7071/live/file/2.provn                                   # a node, from the records that mention it (30 at most)
 curl -X POST http://127.0.0.1:7071/templates.jsonld \
@@ -180,6 +180,11 @@ the Java one had (`PROV_API`), or the same records get other identifiers.
 
 **Times** are written in the time zone of the machine, as by the Java service: set `TZ` (`TZ=Europe/London`) to have another. The
 zones are read from the system, which must have them (`tzdata`); the server says at its start which zone it writes.
+
+**The layouts of a drawing** are those of Java's `prov-dot`, by the extension: `.svg` is the plain one, of the Java service. `.qualified.svg`
+draws nearly every relation with a point, a box for its identifier and its attributes, and dashed lines to the statements that it refers to; `.qualified-inv.svg`
+is the same, with an invalidation laid out between its entity and its activity. In these two, values are cut at 20 characters, not 100. The Java
+service does not serve them: there, they are formats of template expansion. `Accept` always gives the plain one.
 
 **Drawings** are made by the program `dot` of [Graphviz](https://graphviz.org), which must be installed, with fonts. The server finds it in `PATH`, or where
 the setting `dot` says; without it, SVG is answered 501 and the rest works. A drawing is stopped after `dot_timeout` seconds and answered 504, and

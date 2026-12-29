@@ -1,6 +1,6 @@
 # Calls of an application's own in the Rust server: design
 
-Status: **proposed 2026-12-29, nothing built.** Ticket T93. The questions X1–X6 are in §8, each with a recommendation.
+Status: **proposed 2026-12-29, nothing built.** Ticket T93. The questions X1–X7 are in §8, each with a recommendation.
 
 Read with [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md), §8 (the server), and
 [RUST-SIGNIN-DESIGN.md](RUST-SIGNIN-DESIGN.md) (who asks). Grounded in `fb5f5f571`, by reading the code; §9 says what was tried.
@@ -172,7 +172,8 @@ configuration refuses names that it does not know, and still does.
 its own 400, 404 and 405. The start is refused, with the reason, if the segment is not of small letters, digits and `-`; if it is an
 address of the server (`health`, `openapi.json`, `statements`, `template`, `templates`, `live`, `hash`, `rehash`, `query`, `record`,
 `explanation`, `mentioning`, `traversal`) or of its sign-in (`signin`, `callback`, `signout`, `session`), whatever `context` is; or if two
-extensions have it. An extension comes before the folder of pages: a page of that name is not delivered. *A later version of the server may
+extensions have it. Empty segments do not count, as at the server's own addresses: `/letters/17/` and `/letters//17` both give the `path`
+`["17"]`; `request.target` has the address as sent. An extension comes before the folder of pages: a page of that name is not delivered. *A later version of the server may
 have a new address, which would refuse the start of an extension that has the same: the notes of a release will say each new address.*
 
 **2. The sign-in.** The server's own check, before the call, for each `access`:
@@ -198,9 +199,14 @@ provided that this schema is not in the `search_path` of the server's role, and 
 SQL of an extension names its schema. Creating the schema, and the role's rights on it, stay the application's.
 
 **4. The body.** The bytes as sent. The largest size is the extension's `body`, for its addresses only, above or below `max_body`. A body beyond
-it is answered 413 with the extension's `marks`, without being read, and the connection is closed: a client that is still sending may see the
-connection broken instead of the 413, unless it waits for `100 Continue` (`Expect: 100-continue`), which the server handles. That is so for
-`max_body` today. A request states its `Content-Length`; a chunked one is answered 411, with the marks too.
+it is answered 413 with the extension's `marks`, and nothing of it is kept.
+*A refusal sent before the body is read reaches a client that is still sending.* Today the server answers and closes at once: the system may then
+break the connection, and the client loses the answer. A client that takes a broken connection for a server that is away would send the same body
+again for ever. So after such an answer the server ends its own side of the connection, reads what still comes and throws it away, then closes: until
+the client ends, for 30 seconds and 256 MiB at most. This holds for the 413, for the 411, and for the refusals of the sign-in that come before a large body
+(X3). Whether it holds for the server's own addresses too is X7. A client that sends `Expect: 100-continue` is answered before it sends its body, as today.
+A request states its `Content-Length`; a chunked one is answered 411, with the marks too. One that has neither `Content-Length` nor
+`Transfer-Encoding` has no body, and is not refused.
 *Who asks is checked before a body larger than `max_body` is read* (X3): without it, anyone who reaches the server could make it hold 32 MiB
 for each connection, where it is 16 today. Smaller bodies are read first, as today.
 
@@ -227,7 +233,7 @@ extension writes itself with `log` goes to the same place, and is its own affair
 
 ## 5. What does not change
 
-Without an extension: the answers, their headers, the log, the checks at the start, `/openapi.json`, the pool, the configuration, for the
+Without an extension, but for X7: the answers, their headers, the log, the checks at the start, `/openapi.json`, the pool, the configuration, for the
 generic program and for the generated ones. `run`, `Linked`, `Server::new` and `serve` keep their signatures, and the template compiler
 generates what it does today, for Rust and for the other languages. No new dependency.
 
@@ -237,20 +243,21 @@ generates what it does today, for Rust and for the other languages. No new depen
 |---|---|---|
 | `provstore-server/src/extension.rs` (new) | the trait and its types, the checks at the start, the call with its time limit and its panic | 200 |
 | `provstore-server/src/lib.rs` | the dispatch before the server's own addresses; the headers | 60 |
-| `provstore-server/src/http.rs` | the limit of a body asked for once the head is read, instead of one number | 40 |
+| `provstore-server/src/http.rs` | the limit of a body asked for once the head is read, instead of one number; the rest of a refused body thrown away | 70 |
 | `provstore-server/src/program.rs`, `openapi.rs` | `run_with`; the paths and schemas | 40 |
 | `provstore/src/database.rs` (new), `pool.rs` | `Database` and `Connection`; the time limit; a statement cut short | 100 |
-| tests | §7 | 350 |
+| tests | §7 | 380 |
 | guide of `modules-rust` | how to write one | 60 |
 
-One stage, without a choice left open once X1–X6 are ruled. The riskiest part is the reading of a request (`http.rs`), as every request passes
+One stage, without a choice left open once X1–X7 are ruled. The riskiest part is the reading of a request (`http.rs`), as every request passes
 through it. What it costs afterwards: the trait, `Request`, `Response` and `Database` become an interface that applications build on, so that a
 change to them has to be announced; and an application built on them follows the version of `tokio-postgres` that ProvToolbox has.
 
 ## 7. How it is tested
 
 An extension made for the tests, on a throwaway database: each `access`, with a reader, another principal and nobody; the marks on each kind of
-answer; a body just under and just over 32 MiB, and one larger than `max_body` without a sign-in, which is not read; a call that exceeds
+answer; a body just under and just over 32 MiB, and one larger than `max_body` without a sign-in, which is not kept; the refusal of a large body, seen by a client that sends all of it
+without `Expect`, several times and at several sizes, and by one that never ends its sending; a call that exceeds
 its time, one that panics, one that leaves a transaction open, and the next call after each; the pool of the extension used up while
 the store records; each refusal of the start; `/openapi.json`; the log, for what must not be in it. The present tests run unchanged, which
 is what §5 rests on, with `/openapi.json` compared to that of the version before.
@@ -265,9 +272,12 @@ is what §5 rests on, with `/openapi.json` compared to that of the version befor
 | **X4** | The connections of an extension? | **A pool of its own**, 2 by default. | The store's pool: fewer connections, but slow calls delay recording. |
 | **X5** | `tokio-postgres` in the interface? | **Yes**, exported again: typed parameters at no cost. | An interface of our own: more code, and each new type to be added. |
 | **X6** | May an extension refuse the start? | **Yes** (`check`), as the store does when its tables are missing. | No: missing tables show at the first call. |
+| **X7** | A refused body is read to its end, and thrown away (§4, 4): at which addresses? | **All.** It is the one thing that changes for a server without an extension: the 413 is the same, and now reaches the client. | Those of extensions only: the server's own 413 stays as easily lost as today. |
 
 ## 9. What was tried, and what was not
 
 The trait, its types and the example of §3.2 were compiled against stand-ins for `Database`, `Request` and `Response`, outside the
-repository. Nothing was run. That `tokio-postgres` maps `SystemTime` to `timestamptz` was read in its source. How a client sees a 413 whose body
-it is still sending depends on the client, and was not tried.
+repository. Nothing was run. That `tokio-postgres` maps `SystemTime` to `timestamptz` was read in its source. 
+The loss of a 413 was *measured for another repository and not repeated here*, with the HTTP client of JDK 25, the loopback address and a stand-in
+server, five requests for each of three sizes over 32 MiB: with a server that answers and closes, the client saw 2 to 4 of the 5; with one that then
+reads the rest and throws it away, all 5 each time. This server closes in the first way (`http::connection`), by reading its code.

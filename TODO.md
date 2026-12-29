@@ -155,9 +155,9 @@ two stores refuse the same files.
 An application that keeps data of its own beside the records, in the same database, adds a servlet filter to the Java service for it. The
 Rust server has no place for such calls. The design is
 [RUST-SERVER-EXTENSIONS-DESIGN.md](docs/design/RUST-SERVER-EXTENSIONS-DESIGN.md): a trait that the application implements, handed over by its
-own program. Its questions X1–X6 are to be ruled before anything is built.
+own program. Its questions X1–X7 are to be ruled before anything is built.
 
-**DoD.** X1–X6 ruled; built and tested as §7 of the design says; the tests of a server without an extension pass unchanged; the guide says how
+**DoD.** X1–X7 ruled; built and tested as §7 of the design says; the tests of a server without an extension pass unchanged; the guide says how
 to write one.
 
 ---

@@ -1,14 +1,17 @@
 //! HTTP/1.1, as much of it as the server needs: a request with a body of a stated length, an answer of a stated length, and
 //! connections kept open.
 
+use crate::Server;
 use serde_json::Value as Json;
-use std::future::Future;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 const MAX_HEAD: usize = 64 * 1024;
 const IDLE: Duration = Duration::from_secs(60);
+/// How long, and how much, of a refused body is read and thrown away.
+const REST: Duration = Duration::from_secs(30);
+const REST_BYTES: usize = 256 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct Request {
@@ -77,6 +80,9 @@ impl Response {
     fn reason(&self) -> &'static str {
         match self.status {
             200 => "OK",
+            201 => "Created",
+            202 => "Accepted",
+            204 => "No Content",
             302 => "Found",
             303 => "See Other",
             304 => "Not Modified",
@@ -90,7 +96,10 @@ impl Response {
             409 => "Conflict",
             411 => "Length Required",
             413 => "Content Too Large",
+            412 => "Precondition Failed",
             415 => "Unsupported Media Type",
+            422 => "Unprocessable Content",
+            429 => "Too Many Requests",
             431 => "Request Header Fields Too Large",
             500 => "Internal Server Error",
             501 => "Not Implemented",
@@ -106,9 +115,13 @@ impl Response {
         for (name, value) in &self.headers {
             out.push_str(&format!("{name}: {value}\r\n"));
         }
-        out.push_str(&format!("Content-Length: {}\r\n{}\r\n", self.body.len(), if close { "Connection: close\r\n" } else { "" }));
+        // (an answer 204 has neither a body nor its length)
+        if self.status != 204 {
+            out.push_str(&format!("Content-Length: {}\r\n", self.body.len()));
+        }
+        out.push_str(if close { "Connection: close\r\n\r\n" } else { "\r\n" });
         let mut bytes = out.into_bytes();
-        if !head {
+        if !head && self.status != 204 {
             bytes.extend_from_slice(&self.body);
         }
         bytes
@@ -143,7 +156,7 @@ enum Refusal {
     Answer(Response),
 }
 
-async fn read_request(stream: &mut TcpStream, buffer: &mut Vec<u8>, max_body: usize) -> Result<Request, Refusal> {
+async fn read_request(stream: &mut TcpStream, buffer: &mut Vec<u8>, server: &Server) -> Result<Request, Refusal> {
     // the head: up to the empty line
     let (head_length, method, target, headers) = loop {
         let mut parsed = [httparse::EMPTY_HEADER; 64];
@@ -164,19 +177,20 @@ async fn read_request(stream: &mut TcpStream, buffer: &mut Vec<u8>, max_body: us
         }
     };
     buffer.drain(..head_length);
-    let header = |name: &str| headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
-    if header("transfer-encoding").is_some() {
-        return Err(Refusal::Answer(Response::text(411, "a request states the length of its body: Content-Length")));
+    let mut request = Request { method, target, headers, body: Vec::new() };
+    let refused = |response: Response| Err(Refusal::Answer(server.unread(&request, response)));
+    if request.header("transfer-encoding").is_some() {
+        return refused(Response::text(411, "a request states the length of its body: Content-Length"));
     }
-    let length = match header("content-length").map(str::parse::<usize>) {
+    let length = match request.header("content-length").map(str::parse::<usize>) {
         None => 0,
         Some(Ok(length)) => length,
-        Some(Err(_)) => return Err(Refusal::Answer(Response::text(400, "Content-Length is not a number"))),
+        Some(Err(_)) => return refused(Response::text(400, "Content-Length is not a number")),
     };
-    if length > max_body {
-        return Err(Refusal::Answer(Response::text(413, &format!("the body of a request is of {max_body} bytes at most"))));
+    if let Err(response) = server.admits(&request, length).await {
+        return refused(response);
     }
-    if header("expect").is_some_and(|e| e.eq_ignore_ascii_case("100-continue")) && stream.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").await.is_err() {
+    if request.header("expect").is_some_and(|e| e.eq_ignore_ascii_case("100-continue")) && stream.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").await.is_err() {
         return Err(Refusal::Gone);
     }
     while buffer.len() < length {
@@ -186,32 +200,46 @@ async fn read_request(stream: &mut TcpStream, buffer: &mut Vec<u8>, max_body: us
             _ => return Err(Refusal::Gone),
         }
     }
-    let body: Vec<u8> = buffer.drain(..length).collect();
-    Ok(Request { method, target, headers, body })
+    // (a large body is not copied)
+    request.body = if buffer.len() == length { std::mem::take(buffer) } else { buffer.drain(..length).collect() };
+    Ok(request)
+}
+
+async fn thrown_away(stream: &mut TcpStream) {
+    let mut chunk = vec![0u8; 65536];
+    let mut left = REST_BYTES;
+    let _ = tokio::time::timeout(REST, async {
+        while left > 0 {
+            match stream.read(&mut chunk).await {
+                Ok(n) if n > 0 => left = left.saturating_sub(n),
+                _ => break,
+            }
+        }
+    })
+    .await;
 }
 
 /// Serves the requests of a connection, one after the other, until it closes.
-pub async fn connection<F, A>(mut stream: TcpStream, max_body: usize, answer: F)
-where
-    F: Fn(Request) -> A,
-    A: Future<Output = Response>,
-{
+pub(crate) async fn connection(mut stream: TcpStream, server: &Server) {
     let _ = stream.set_nodelay(true);
     let mut buffer = Vec::new();
     loop {
-        match read_request(&mut stream, &mut buffer, max_body).await {
+        match read_request(&mut stream, &mut buffer, server).await {
             Ok(request) => {
                 let close = request.header("connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
                 let head = request.method == "HEAD";
-                let response = answer(request).await;
+                let response = server.answer(&request).await;
                 if stream.write_all(&response.bytes(close, head)).await.is_err() || close {
                     break;
                 }
             }
             Err(Refusal::Answer(response)) => {
-                // what follows on the connection cannot be told from the request that was refused: answered, and closed
-                let _ = stream.write_all(&response.bytes(true, false)).await;
-                break;
+                // what follows on the connection cannot be told from the request that was refused: answered, and closed. But a client
+                // that is still sending would lose the answer if the connection broke: what it sends is thrown away until it ends
+                if stream.write_all(&response.bytes(true, false)).await.is_ok() && stream.shutdown().await.is_ok() {
+                    thrown_away(&mut stream).await;
+                }
+                return;
             }
             Err(Refusal::Gone) => break,
         }

@@ -9,6 +9,7 @@ See also GitHub releases https://github.com/lucmoreau/ProvToolbox/releases
 * modules-rust: the Rust store draws a document in Java's qualified layouts too, at the extensions .qualified.svg and .qualified-inv.svg (T90)
 * explanation-service (new): explains the records of a Rust store, for the catalogue whose jars it is given (T91)
 * prov-store-rust-archetype (new): a project that runs a Rust store for a template library, in containers, with its database, its explanations and its page forms.html (T91)
+* modules-rust: an application can add HTTP calls of its own to the Rust server, with its sign-in and connections to its database (trait Extension, run_with); a refusal of a large body (413) now reaches a client that is still sending (T93)
 * service-throughput (benchmark): Jackson 2.23.1 and PostgreSQL's JDBC driver 42.7.15, for the vulnerabilities of the former versions
 
 `2.6.1`

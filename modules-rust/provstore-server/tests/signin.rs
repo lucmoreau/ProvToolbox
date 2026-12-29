@@ -5,6 +5,8 @@
 
 #[path = "../../provstore/tests/common/mod.rs"]
 mod common;
+#[path = "support/letters.rs"]
+mod letters;
 #[path = "support/signer.rs"]
 mod signer;
 mod support;
@@ -580,5 +582,52 @@ async fn a_session_is_renewed_and_ends_() {
     tokio::time::sleep(Duration::from_millis(1000)).await;
     assert_eq!(joe.script(page).await.status, 401);
     assert_eq!(late.sign_in(&issuer, page).await.status, 302, "there is room again");
+    stop(running).await;
+}
+
+#[test]
+fn a_session_at_an_address_of_an_extension() {
+    support::run(a_session_at_an_address_of_an_extension_);
+}
+
+async fn a_session_at_an_address_of_an_extension_() {
+    let Some((config, catalogue)) = common::installed("signing_letters", common::library("plead")) else { return };
+    common::cluster().unwrap().sql("signing_letters", letters::SQL);
+    let folder = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("signin-letters");
+    std::fs::create_dir_all(folder.join("provapi")).unwrap();
+    // (a page of the same name is not delivered)
+    std::fs::write(folder.join("provapi/letters"), "a page").unwrap();
+    let issuer = Issuer::start().await;
+    let running = support::start_with(config, &catalogue, settings(&issuer, json!({"pages": folder, "readers": ["joe"], "max_body": 1000})), vec![Arc::new(letters::Letters::default())]).await;
+    let mut joe = Browser::new(&running.address);
+    const WHO: &str = "/x/provapi/letters/who?q=1";
+
+    // without a session: a page is sent to sign in, a script is refused, and both answers have the headers of the extension
+    let script = joe.script(WHO).await;
+    assert_eq!((script.status, script.header("Letters-Version"), script.header("Cache-Control"), script.header("Access-Control-Allow-Origin")), (401, Some("1"), Some("no-store"), None));
+    let large = "x".repeat(2000);
+    assert_eq!(joe.ask("PUT", "/x/provapi/letters/1", &[], &large).await.status, 401);
+    let sent = joe.open(WHO).await;
+    assert_eq!((sent.status, sent.header("Letters-Version")), (302, Some("1")));
+    let back = joe.open(&issuer.person_signs_in(sent.header("Location").unwrap())).await;
+    assert_eq!((back.status, back.header("Location")), (302, Some(WHO)), "{}", back.body);
+
+    let who = joe.open(WHO).await;
+    assert_eq!((&who.json()["principal"], &who.json()["reader"], &who.json()["open"]), (&json!("joe"), &json!(true), &json!(false)));
+    assert_eq!((who.header("Cache-Control"), who.header("X-Frame-Options"), who.header("Letters-Version"), who.header("Access-Control-Allow-Origin")), (Some("private, no-cache"), Some("SAMEORIGIN"), Some("1"), None));
+    // what the extension says itself is not said twice
+    assert_eq!(joe.open("/x/provapi/letters/headers").await.headers("Cache-Control"), ["max-age=60"]);
+    assert_eq!(joe.open("/x/provapi/letters").await.status, 404);
+
+    // a change: from a page of the server only, for a small body and for one that is refused before it is read
+    for body in ["a scan", large.as_str()] {
+        for origin in [None, Some("https://other.example")] {
+            let headers: Vec<(&str, &str)> = origin.map(|origin| ("Origin", origin)).into_iter().collect();
+            let refused = joe.ask("PUT", "/x/provapi/letters/1", &headers, body).await;
+            assert_eq!((refused.status, refused.header("Letters-Version")), (403, Some("1")), "{origin:?}");
+        }
+    }
+    assert_eq!(joe.ask("PUT", "/x/provapi/letters/1", &[("Origin", PUBLIC)], &large).await.status, 200);
+    assert_eq!(joe.open("/x/provapi/letters/1").await.body, large);
     stop(running).await;
 }

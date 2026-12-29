@@ -8,6 +8,7 @@
 
 ## Update history
 
+- **2026-12-29** — T93 (calls of an application's own in the Rust server) filed, ruled, done and recorded here.
 - **2026-12-28** — T71 (JSweet decommissioned) done and moved here from `TODO.md`.
 - **2026-12-28** — T89 (the activity logger outlives its service) found, done and recorded here.
 - **2026-12-28** — T88 (a catalogue compiled from a folder without `target`) found, done and recorded here.
@@ -34,6 +35,7 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T93 | An application adds HTTP calls of its own to the Rust server, with the server's sign-in and connections to the same database: the trait `Extension`, and `run_with`. | 2026-12-29 | [T93 section](#-t93-calls-of-an-applications-own-in-the-rust-server-2026-12-29) |
 | T91 | An archetype for a Rust store in containers (`prov-store-rust-archetype`), and the service that explains its records (`explanation-service`), for any catalogue. | 2026-12-28 | [T91 section](#-t91-the-archetype-of-the-rust-store-and-the-explanation-service-2026-12-28) |
 | T90 | The Rust store draws a document in the layouts `qualified` and `qualified-inv` of Java's `prov-dot` too: the same text, byte for byte. | 2026-12-28 | [T90 section](#-t90-the-qualified-layouts-in-rust-2026-12-28) |
 | T71 | JSweet decommissioned: `form2.html` is now `forms.html`, the only page; the JavaScript runtime has `JsonText` and `Pseudonyms`; the two candy modules, j4ts and the nested JSweet builds are gone. | 2026-12-28 | [T71 section](#-t71-jsweet-decommissioned-2026-12-28) |
@@ -1584,6 +1586,19 @@ synchronous `POST /provapi/templates/viz` returning `image/svg+xml`,
 with the browser showing a single "Loading…" spinner for the full span.
 Now decomposed into observable stages and exposed via an SSE endpoint,
 so the browser shows per-stage progress as work happens.
+
+#### ✅ T93: Calls of an application's own in the Rust server (2026-12-29)
+
+An application that keeps data of its own beside the records, in the same database, adds a servlet filter to the Java service for it. The Rust
+server had no place for such calls. Now it implements the trait `Extension` of `provstore-server`, and its program hands it over (`run_with`). Design,
+rulings X1–X7 (as recommended; the largest body of the calls that asked for this is 50 MB, not 32) and what was made otherwise:
+[RUST-SERVER-EXTENSIONS-DESIGN.md](docs/design/RUST-SERVER-EXTENSIONS-DESIGN.md). Guide: `modules-rust/README.md`, *Calls of your own*; example:
+`modules-rust/provstore-server/examples/letters.rs`.
+
+For a server without an extension one thing changes (X7): after a refusal that comes before the body is read, the rest is read and thrown away, 30 seconds
+and 256 MiB at most, so that a client that is still sending has the answer.
+
+---
 
 #### ✅ T91: The archetype of the Rust store, and the explanation service (2026-12-28)
 

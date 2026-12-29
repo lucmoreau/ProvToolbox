@@ -96,6 +96,13 @@ pub(crate) fn description(server: &Server) -> Json {
             "Slice": {"type": "object", "required": ["from", "to"], "properties": {"from": schema("Node"), "to": schema("Node"), "relations": relations, "max_depth": bound(100), "max_nodes": bound(2000)}}
         }}
     });
+    for mounted in &server.extensions {
+        for (place, added) in [("/paths", &mounted.description.paths), ("/components/schemas", &mounted.description.schemas)] {
+            if let Some(Json::Object(all)) = description.pointer_mut(place) {
+                all.extend(added.clone());
+            }
+        }
+    }
     if server.bearer.is_some() {
         description["components"]["securitySchemes"] = json!({"bearer": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}});
         description["security"] = json!([{"bearer": []}]);

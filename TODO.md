@@ -21,7 +21,6 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
-| T93 | An application adds HTTP calls of its own to the Rust server, with the server's sign-in and connections to the same database. Design written, not ruled; nothing built. | ⬜ BACKLOG | Store / Rust | [T93 section](#-t93-calls-of-an-applications-own-in-the-rust-server) |
 | T92 | A principal who registers a `@unique` value again with a new submission key is answered, but the key is not kept, in either store. Not to be built without a strong justification. | ⬜ BACKLOG | Service / Store | [T92 section](#-t92-the-submission-key-of-a-unique-value-registered-again) |
 | T84 | The Rust server signs people in with a browser, through an OpenID Connect issuer; on by default. Built; a real Keycloak is still to be tried. | 🟡 IN PROGRESS | Store / Rust, Security | [T84 section](#-t84-browser-sign-in-in-the-rust-server) |
 | T83 | The page `forms.html` offers what the Rust server does not have: CSV, and the tabs Navigator, Slicer, Activity and Instantiater. | ⬜ BACKLOG | Store / Rust, JavaScript | [T83 section](#-t83-the-page-formshtml-on-the-rust-server) |
@@ -145,20 +144,6 @@ declaration gives up all the same:
 two stores refuse the same files.
 
 **DoD.** As ruled; with (1), a test: a declared reading that inserts in an ordinary table is refused by PostgreSQL.
-
----
-
-### ⬜ T93: Calls of an application's own in the Rust server
-
-**Priority**: ⬜ BACKLOG (not ruled).  **Category**: Store / Rust.  **Filed 2026-12-29**.
-
-An application that keeps data of its own beside the records, in the same database, adds a servlet filter to the Java service for it. The
-Rust server has no place for such calls. The design is
-[RUST-SERVER-EXTENSIONS-DESIGN.md](docs/design/RUST-SERVER-EXTENSIONS-DESIGN.md): a trait that the application implements, handed over by its
-own program. Its questions X1–X7 are to be ruled before anything is built.
-
-**DoD.** X1–X7 ruled; built and tested as §7 of the design says; the tests of a server without an extension pass unchanged; the guide says how
-to write one.
 
 ---
 

@@ -11,6 +11,8 @@ pub(crate) struct Pool {
     config: tokio_postgres::Config,
     idle: Mutex<Vec<Connection>>,
     permits: Arc<Semaphore>,
+    /// What a new connection is told first.
+    first: Option<String>,
 }
 
 pub(crate) struct Connection {
@@ -22,14 +24,19 @@ pub(crate) struct Connection {
 pub(crate) struct Pooled {
     connection: Option<Connection>,
     pool: Arc<Pool>,
-    _permit: OwnedSemaphorePermit,
+    permit: Option<OwnedSemaphorePermit>,
     /// True while the connection is in a state that the next user must not inherit (an open transaction).
     pub(crate) discard: bool,
 }
 
 impl Pool {
     pub(crate) fn new(config: tokio_postgres::Config, size: usize) -> Arc<Pool> {
-        Arc::new(Pool { config, idle: Mutex::new(Vec::new()), permits: Arc::new(Semaphore::new(size.max(1))) })
+        Arc::new(Pool { config, idle: Mutex::new(Vec::new()), permits: Arc::new(Semaphore::new(size.max(1))), first: None })
+    }
+
+    /// Another pool, to the same database, whose connections are told this first.
+    pub(crate) fn apart(&self, size: usize, first: String) -> Arc<Pool> {
+        Arc::new(Pool { config: self.config.clone(), idle: Mutex::new(Vec::new()), permits: Arc::new(Semaphore::new(size.max(1))), first: Some(first) })
     }
 
     pub(crate) async fn get(self: &Arc<Pool>) -> Result<Pooled> {
@@ -44,10 +51,13 @@ impl Pool {
                         log::warn!("a connection to the database ended: {e}");
                     }
                 });
+                if let Some(first) = &self.first {
+                    client.batch_execute(first).await?;
+                }
                 Connection { client, statements: HashMap::new() }
             }
         };
-        Ok(Pooled { connection: Some(connection), pool: self.clone(), _permit: permit, discard: false })
+        Ok(Pooled { connection: Some(connection), pool: self.clone(), permit: Some(permit), discard: false })
     }
 }
 
@@ -91,13 +101,31 @@ impl Pooled {
         self.try_query(sql, params).await.map_err(Error::from)
     }
 
-    pub(crate) async fn execute(&mut self, sql: &str, params: &[&(dyn ToSql + Sync)]) -> Result<u64> {
+    pub(crate) async fn try_execute(&mut self, sql: &str, params: &[&(dyn ToSql + Sync)]) -> std::result::Result<u64, tokio_postgres::Error> {
         let statement = self.statement(sql).await?;
-        Ok(self.connection().client.execute(&statement, params).await?)
+        self.connection().client.execute(&statement, params).await
+    }
+
+    pub(crate) async fn execute(&mut self, sql: &str, params: &[&(dyn ToSql + Sync)]) -> Result<u64> {
+        self.try_execute(sql, params).await.map_err(Error::from)
     }
 
     /// Statements without parameters nor rows: the transaction's own, and a script.
     pub(crate) async fn batch(&mut self, sql: &str) -> Result<()> {
-        Ok(self.connection().client.batch_execute(sql).await?)
+        self.try_batch(sql).await.map_err(Error::from)
+    }
+
+    pub(crate) async fn try_batch(&mut self, sql: &str) -> std::result::Result<(), tokio_postgres::Error> {
+        self.connection().client.batch_execute(sql).await
+    }
+
+    /// Asks PostgreSQL to end the statement under way, whose answer nobody waits for; its place in the pool is free once this is asked.
+    pub(crate) fn cancel(&mut self) {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
+        let (token, permit) = (self.connection().client.cancel_token(), self.permit.take());
+        runtime.spawn(async move {
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(5), token.cancel_query(NoTls)).await;
+            drop(permit);
+        });
     }
 }

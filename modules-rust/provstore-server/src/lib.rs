@@ -11,12 +11,14 @@
 
 //!
 //! A program built for a catalogue, with the crate that the template compiler generates for it, also answers a record as a PROV
-//! document ([`documents`]). [`run`] is the whole of such a program, and of the generic one.
+//! document ([`documents`]). [`run`] is the whole of such a program, and of the generic one; [`run_with`] is the same with calls of an
+//! application's own ([`extension`]).
 
 pub mod auth;
 pub mod documents;
 pub mod drawing;
 pub mod explain;
+pub mod extension;
 pub mod http;
 pub mod issuer;
 mod openapi;
@@ -25,7 +27,8 @@ mod program;
 pub mod session;
 pub mod signin;
 
-pub use program::{run, Linked};
+pub use extension::{Answer, Answering, Call, Caller, Checking, Description, Extension, Limits};
+pub use program::{run, run_with, Linked};
 
 use http::{Request, Response};
 use provstore::{Bounds, Error, Node, Search, Store, StoreConfig, Submission};
@@ -440,6 +443,8 @@ pub struct Server {
     pub documents: Option<documents::Maker>,
     /// What draws them, if there is a program for it.
     pub dot: Option<Arc<drawing::Dot>>,
+    /// The calls of an application's own.
+    pub(crate) extensions: Vec<extension::Mounted>,
 }
 
 fn failure(e: &Error) -> Response {
@@ -506,7 +511,7 @@ impl Server {
         let signin = if config.access == Access::SignIn { Some(signin::SignIn::new(&config)?) } else { None };
         let pages = config.pages.as_deref().map(pages::Pages::new).transpose()?;
         let explainer = explain::Explainer::new(&config)?;
-        Ok(Server { store, config, bearer, signin, pages, explainer, documents: None, dot: None })
+        Ok(Server { store, config, bearer, signin, pages, explainer, documents: None, dot: None, extensions: Vec::new() })
     }
 
     /// The server, with the builders of its catalogue: it then answers records as documents, and draws them if Graphviz is there. An
@@ -556,6 +561,9 @@ impl Server {
         let (path, _) = request.target.split_once('?').unwrap_or((&request.target, ""));
         let segments: Vec<String> = path.split('/').filter(|s| !s.is_empty()).map(http::percent_decoded).collect();
         let segments: Vec<&str> = segments.iter().map(String::as_str).collect();
+        if let Some((mounted, rest)) = self.extension_at(&segments) {
+            return self.extended(request, mounted, rest).await;
+        }
         let under = |path: &str| {
             let above = path.split('/').filter(|s| !s.is_empty()).count();
             (segments.len() >= above && path.split('/').filter(|s| !s.is_empty()).eq(segments[..above].iter().copied())).then(|| segments[above..].to_vec())
@@ -942,7 +950,7 @@ pub async fn serve(server: Arc<Server>, listener: tokio::net::TcpListener, stop:
                 let (server, under_way) = (server.clone(), under_way.clone());
                 connections += 1;
                 tokio::spawn(async move {
-                    http::connection(stream, server.config.max_body, |request| { let server = server.clone(); async move { server.answer(&request).await } }).await;
+                    http::connection(stream, &server).await;
                     under_way.add_permits(1);
                 });
             }

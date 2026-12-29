@@ -1,6 +1,7 @@
 # Calls of an application's own in the Rust server: design
 
-Status: **proposed 2026-12-29, nothing built.** Ticket T93. The questions X1–X7 are in §8, each with a recommendation.
+Status: **ruled and built 2026-12-29.** Ticket T93. X1–X7 (§8) are as recommended, with a largest body of 50 MB instead of 32 for the calls that
+asked for this. §10 says what was made otherwise than written here, and what was tested.
 
 Read with [RUST-PROVENANCE-STORE-DESIGN.md](RUST-PROVENANCE-STORE-DESIGN.md), §8 (the server), and
 [RUST-SIGNIN-DESIGN.md](RUST-SIGNIN-DESIGN.md) (who asks). Grounded in `fb5f5f571`, by reading the code; §9 says what was tried.
@@ -123,7 +124,7 @@ struct Letters;
 
 impl Extension for Letters {
     fn segment(&self) -> &str { "letters" }
-    fn limits(&self) -> Limits { Limits { body: Some(32 * 1024 * 1024), ..Limits::default() } }
+    fn limits(&self) -> Limits { Limits { body: Some(50 * 1024 * 1024), ..Limits::default() } }
     fn marks(&self) -> Vec<(String, String)> { vec![("Letters-Version".into(), "1".into())] }
 
     fn answer<'a>(&'a self, call: Call<'a>) -> Answering<'a> {
@@ -207,7 +208,7 @@ the client ends, for 30 seconds and 256 MiB at most. This holds for the 413, for
 (X3). Whether it holds for the server's own addresses too is X7. A client that sends `Expect: 100-continue` is answered before it sends its body, as today.
 A request states its `Content-Length`; a chunked one is answered 411, with the marks too. One that has neither `Content-Length` nor
 `Transfer-Encoding` has no body, and is not refused.
-*Who asks is checked before a body larger than `max_body` is read* (X3): without it, anyone who reaches the server could make it hold 32 MiB
+*Who asks is checked before a body larger than `max_body` is read* (X3): without it, anyone who reaches the server could make it hold 50 MiB
 for each connection, where it is 16 today. Smaller bodies are read first, as today.
 
 **5. The answer.** Any status, content type, headers and bytes. What the server does with it:
@@ -256,13 +257,15 @@ change to them has to be announced; and an application built on them follows the
 ## 7. How it is tested
 
 An extension made for the tests, on a throwaway database: each `access`, with a reader, another principal and nobody; the marks on each kind of
-answer; a body just under and just over 32 MiB, and one larger than `max_body` without a sign-in, which is not kept; the refusal of a large body, seen by a client that sends all of it
+answer; a body just under and just over 50 MiB, and one larger than `max_body` without a sign-in, which is not kept; the refusal of a large body, seen by a client that sends all of it
 without `Expect`, several times and at several sizes, and by one that never ends its sending; a call that exceeds
 its time, one that panics, one that leaves a transaction open, and the next call after each; the pool of the extension used up while
 the store records; each refusal of the start; `/openapi.json`; the log, for what must not be in it. The present tests run unchanged, which
 is what §5 rests on, with `/openapi.json` compared to that of the version before.
 
 ## 8. Questions
+
+**Ruled 2026-12-29**: all as recommended, and "make the limit 50MB". The size is what an extension says (`limits`); the server's `max_body` stays at 16 MiB.
 
 | | Question | Recommended | Otherwise |
 |---|---|---|---|
@@ -281,3 +284,24 @@ repository. Nothing was run. That `tokio-postgres` maps `SystemTime` to `timesta
 The loss of a 413 was *measured for another repository and not repeated here*, with the HTTP client of JDK 25, the loopback address and a stand-in
 server, five requests for each of three sizes over 32 MiB: with a server that answers and closes, the client saw 2 to 4 of the 5; with one that then
 reads the rest and throws it away, all 5 each time. This server closes in the first way (`http::connection`), by reading its code.
+
+## 10. As built
+
+The interface is that of §3. What §§3–7 did not say, or said otherwise:
+
+- `limits`, `marks` and `description` are asked once, at the start. A mark that is not a header, or that is one of the server's own (`Content-Length`,
+  `Connection`, `Transfer-Encoding`, `X-Content-Type-Options`), refuses the start; so do no connection, or no time.
+- A mark replaces a header of the same name in an answer. A name that is not a header's is left out.
+- An answer 204 is sent without a body and without `Content-Length`; a status under 200 or over 599 is answered 500.
+- `check` has the time of `limits`; it may not end in time or panic: the start is refused.
+- A connection is not used again after a statement other than `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `WITH`, `VALUES` and `MERGE`, as it may have changed the session.
+- When a call is cut in a statement, PostgreSQL is asked to cancel it. The statement's own limit is the same as the call's, and may come first: the extension
+  then sees an error of PostgreSQL (57014) and answers what it wants.
+- `COMMIT` after a statement that failed is a `ROLLBACK` for PostgreSQL, and is not told as an error: the statement's error is.
+- A request whose body is not read is logged at an extension's address (`PUT /letters -> 413, its body not read`), and as before not at the server's.
+- The rest of a refused request is thrown away after every refusal that comes before the body is read: 400 and 431 too.
+
+The example of §3.2 is `modules-rust/provstore-server/examples/letters.rs`, compiled with the tests; it was run as a program on a throwaway database.
+Tests: `provstore-server/tests/extension.rs`, and one in `signin.rs`, for what §7 lists. A client that sends all of a refused body without waiting had
+its answer 15 times out of 15 (five times each at 50 MiB and one byte, 60 and 90 MiB); without the reading of the rest, the same test fails at the first.
+`/openapi.json` is compared with that of a server without an extension, not with a build of the version before.

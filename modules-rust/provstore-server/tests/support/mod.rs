@@ -79,6 +79,11 @@ pub fn config() -> Config {
 
 /// A server on a free port of the loopback interface.
 pub async fn start(store: StoreConfig, catalogue: &Catalogue, config: Config) -> Running {
+    start_with(store, catalogue, config, Vec::new()).await
+}
+
+/// The same, with calls of an application's own.
+pub async fn start_with(store: StoreConfig, catalogue: &Catalogue, config: Config, extensions: Vec<Arc<dyn provstore_server::Extension>>) -> Running {
     let store = Store::connect(store.readers(config.readers.clone()), catalogue.clone()).await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap().to_string();
@@ -88,6 +93,7 @@ pub async fn start(store: StoreConfig, catalogue: &Catalogue, config: Config) ->
     if let Some(documents) = linked::builders_of(catalogue) {
         server = server.with_documents(documents).unwrap();
     }
+    server = server.with_extensions(extensions).await.unwrap();
     if let Some(bearer) = &mut server.bearer {
         // (a test does not wait a minute for keys to be asked again)
         bearer.retry = std::time::Duration::from_millis(50);

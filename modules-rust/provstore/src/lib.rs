@@ -5,6 +5,7 @@
 
 mod bean;
 pub mod blocking;
+pub mod database;
 pub mod error;
 mod install;
 pub mod line;
@@ -20,7 +21,10 @@ pub mod value;
 
 pub use provstore_api::descriptor;
 pub use provstore_api::TemplateInput;
+/// The client of PostgreSQL that the store uses: its rows, its types and its errors, in the version that [`Database`] has.
+pub use tokio_postgres as postgres;
 
+pub use database::{Connection, Database};
 pub use error::{Error, Result};
 pub use named::{Cell, Table};
 pub use traversal::{Bounds, Edge, Node, Traversal};

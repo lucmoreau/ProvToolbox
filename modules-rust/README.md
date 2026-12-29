@@ -506,6 +506,40 @@ a setter takes one: `None` removes the value. An interface that exists only in J
 `backward`, `forward` and `slice` are the questions of the server; `provstore::blocking::Store` is the same without `async`.
 `cargo doc --no-deps --open` has the rest.
 
+## Calls of your own
+
+An application that keeps data of its own beside the records, in the same database, can answer HTTP calls for it from the same server, with
+the same sign-in. It implements the trait `Extension` of `provstore-server`, and its program hands it over:
+
+```rust
+fn main() -> std::process::ExitCode {
+    let linked = Linked { descriptor: catalogue::DESCRIPTOR, sql: catalogue::SQL, documents: Arc::new(CatalogueDocuments) };
+    provstore_server::run_with(Some(linked), vec![Arc::new(Letters)])
+}
+```
+
+[`provstore-server/examples/letters.rs`](provstore-server/examples/letters.rs) is a whole one: letters scanned, in a table of the
+application's (`cargo run --example letters configuration.json`). `Linked` is what the generated program of a catalogue gives to `run`.
+
+- **Address.** `segment` is the first segment under `path_prefix`; all that follows it is the extension's, for every method. A segment that the server
+  has, or another extension, refuses the start.
+- **Who asks** is known before the call: `caller.principal`, whether it is among `readers`, and whether nobody is asked at all (`open`). With
+  `access` at `proxy`, a request without the header comes as `nil`: refuse `nil` if a person is needed.
+- **Database.** `call.database.connection()` is one of a few connections that are the extension's only (`limits`: 2 by default). Name the schema in
+  the SQL. PostgreSQL has to allow them beside the store's (`connections`). A connection that is dropped in a transaction, in a statement, or after a
+  statement such as `SET`, is closed. Errors are PostgreSQL's (`provstore::postgres`); as a `provstore::Error` they print with their words.
+- **Tables** are the application's to create; `check` can refuse the start when they are not there. `install` does not look at extensions.
+- **Limits.** `body` is the largest body, `max_body` by default; it can be larger, and who asks is then known before such a body is read. It is held in memory. `time`
+  (60 seconds) is for the whole call, beyond which the answer is 504, and for each statement. Code that computes for long without an `await` is not interrupted.
+- **Answers** are of any status, type and bytes. The server adds `nosniff` and a `Content-Security-Policy` without scripts, and what `marks` gives, on its own refusals there too. It does **not** add
+  `Access-Control-Allow-Origin`, unlike at its own addresses: give it, if pages of other sites may read the answer. A call that panics is answered 500.
+- **Log.** One line for each request: the segment, then what the answer says for it (`said`). Put nothing in it that a person sent.
+- **Description.** `description` adds paths and schemas to `/openapi.json`.
+
+A request whose body is refused before it is read (413, 411, or without a sign-in) is answered at once, at every address of the server. What the client still sends is then read and thrown
+away, for 30 seconds and 256 MiB at most, so that the answer reaches a client that is still sending; beyond that the connection is closed, and the
+client may see it broken instead of the answer.
+
 ## Tests
 
 ```bash

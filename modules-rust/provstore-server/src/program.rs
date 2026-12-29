@@ -1,6 +1,6 @@
 //! The program: its arguments, its configuration, its log and its end.
 
-use crate::{serve, Access, Config, Server};
+use crate::{serve, Access, Config, Extension, Server};
 use prov_model::Documents;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -32,8 +32,13 @@ pub struct Linked {
 /// `renew-hashes [--write] [--drop-signatures] [configuration.json]` computes again the hashes that a version before 2.6.1 kept, and ends. The
 /// generic program (`None`) is told of its catalogue: by `descriptor` in the configuration, and `install catalogue.sql [configuration.json]`.
 pub fn run(linked: Option<Linked>) -> ExitCode {
+    run_with(linked, Vec::new())
+}
+
+/// The same program, whose server also answers calls of an application's own. The installation, and `renew-hashes`, do not look at them.
+pub fn run_with(linked: Option<Linked>, extensions: Vec<Arc<dyn Extension>>) -> ExitCode {
     match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
-        Ok(runtime) => runtime.block_on(program(linked)),
+        Ok(runtime) => runtime.block_on(program(linked, extensions)),
         Err(e) => {
             eprintln!("{e}");
             ExitCode::from(2)
@@ -69,7 +74,7 @@ fn told(renewed: &provstore::Renewed, renewal: provstore::Renewal) {
     eprintln!("{} rows of record_index have no hash, and {} are of no template of this catalogue", renewed.without, renewed.elsewhere);
 }
 
-async fn program(linked: Option<Linked>) -> ExitCode {
+async fn program(linked: Option<Linked>, extensions: Vec<Arc<dyn Extension>>) -> ExitCode {
     let _ = log::set_logger(&Lines).map(|()| log::set_max_level(log::LevelFilter::Info));
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
     let install = arguments.first().is_some_and(|a| a == "install");
@@ -153,6 +158,7 @@ async fn program(linked: Option<Linked>) -> ExitCode {
         if let Some(linked) = &linked {
             server = server.with_documents(linked.documents.clone())?;
         }
+        server = server.with_extensions(extensions).await?;
         Ok::<_, String>((Arc::new(server), listener))
     };
     let (server, listener) = match started.await {
@@ -194,6 +200,9 @@ async fn program(linked: Option<Linked>) -> ExitCode {
             Some(dot) => log::info!("documents are drawn by {}", dot.program.display()),
             None => log::info!("no document is drawn: {}", if server.config.dot.is_some() { "the configuration says so" } else { "the program dot of Graphviz is not in PATH, and the configuration does not name it" }),
         }
+    }
+    for mounted in &server.extensions {
+        log::info!("{} is answered by an extension: {}", mounted.address(), mounted.bounds(server.config.max_body));
     }
     let stop = async {
         let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("a handler of the signal to end");

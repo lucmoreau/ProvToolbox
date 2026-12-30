@@ -81,6 +81,9 @@ services:
     volumes:
       - ./catalogue:/catalogue:ro
       - ./install:/install:ro
+    # PostgreSQL's image asks for a volume for its data, and this job has none: without this, each new container leaves an empty one
+    tmpfs:
+      - /var/lib/postgresql/data
     depends_on:
       store-install:
         condition: service_completed_successfully

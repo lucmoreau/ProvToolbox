@@ -40,7 +40,7 @@ make test.store
 
 | Service | |
 |---|---|
-| `store-db` | PostgreSQL 16, not published. Three roles: `store_owner` installs, `store_server` records and reads, can change no definition and delete nothing (`make test.roles`), `store_reader` only reads |
+| `store-db` | PostgreSQL 16, not published. Three roles: `store_owner` installs, `store_server` records and reads, can change no definition and delete nothing, but may make temporary tables (`make test.roles`), `store_reader` only reads |
 | `store-install` | runs once and ends: the store's own install of the catalogue |
 | `store-sql` | runs once and ends: `docker.conf/catalogue/extra/*.sql` in the order of their names, then the roles' rights |
 | `store` | the Rust server, on `127.0.0.1:$STORE_PORT`, read-only file system, no capability, not root. It signs people in, checks the tokens of programs, and delivers the page `<context>/forms.html` itself: nothing stands in front of it. `PAGES=no` leaves the page out |

@@ -8,6 +8,7 @@
 
 ## Update history
 
+- **2026-12-30** — T94 (two faults of the Rust store in containers) found, done and recorded here.
 - **2026-12-29** — T93 (calls of an application's own in the Rust server) filed, ruled, done and recorded here.
 - **2026-12-28** — T71 (JSweet decommissioned) done and moved here from `TODO.md`.
 - **2026-12-28** — T89 (the activity logger outlives its service) found, done and recorded here.
@@ -35,6 +36,7 @@
 
 | T# | Description | Completed | Section |
 |----|-------------|-----------|---------|
+| T94 | The Rust store in containers: the server may make temporary tables, for a reading that needs one; the job `store-sql` leaves no empty volume. | 2026-12-30 | [T94 section](#-t94-two-faults-of-the-rust-store-in-containers-2026-12-30) |
 | T93 | An application adds HTTP calls of its own to the Rust server, with the server's sign-in and connections to the same database: the trait `Extension`, and `run_with`. | 2026-12-29 | [T93 section](#-t93-calls-of-an-applications-own-in-the-rust-server-2026-12-29) |
 | T91 | An archetype for a Rust store in containers (`prov-store-rust-archetype`), and the service that explains its records (`explanation-service`), for any catalogue. | 2026-12-28 | [T91 section](#-t91-the-archetype-of-the-rust-store-and-the-explanation-service-2026-12-28) |
 | T90 | The Rust store draws a document in the layouts `qualified` and `qualified-inv` of Java's `prov-dot` too: the same text, byte for byte. | 2026-12-28 | [T90 section](#-t90-the-qualified-layouts-in-rust-2026-12-28) |
@@ -1586,6 +1588,19 @@ synchronous `POST /provapi/templates/viz` returning `image/svg+xml`,
 with the browser showing a single "Loading…" spinner for the full span.
 Now decomposed into observable stages and exposed via an SSE endpoint,
 so the browser shows per-stage progress as work happens.
+
+#### ✅ T94: Two faults of the Rust store in containers (2026-12-30)
+
+In the stack of `prov-store-rust-archetype`:
+
+- **Temporary tables.** `01-roles.sql` takes every right on the database from all, so `store_server` could make no temporary table, and a reading
+  with `-- @temporary-tables` was answered 500 (`42501`). `extra-sql.sh` now grants it `TEMPORARY`; it still changes no definition and
+  deletes nothing. `make test.roles` checks it.
+- **Volumes.** The job `store-sql` runs in PostgreSQL's image, which declares a volume for its data, so each new container of the job left an empty,
+  unnamed one. The job now has a `tmpfs` there. Volumes left before the change stay until they are removed by hand.
+
+An existing store takes both at its next `make docker.up`, once its project has the two files. Checked on throwaway stacks, on an image of the server that
+was there already: the former files show both faults, the new ones neither, on a new database and on one that the former files had made.
 
 #### ✅ T93: Calls of an application's own in the Rust server (2026-12-29)
 

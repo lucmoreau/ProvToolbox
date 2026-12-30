@@ -23,6 +23,7 @@ refused  store_server STORE_DB_SERVER_PASS "DELETE from record_index" "DELETE FR
 table="$(q store_reader STORE_DB_READER_PASS "SELECT 'table:' || min(table_name) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> 'record_index'" | sed -n 's/^table://p')"
 refused  store_server STORE_DB_SERVER_PASS "DELETE from the records ($table)" "DELETE FROM \"$table\""
 refused  store_server STORE_DB_SERVER_PASS "CREATE FUNCTION" "CREATE FUNCTION test_roles_f() RETURNS int LANGUAGE sql AS 'SELECT 1'"
+accepted store_server STORE_DB_SERVER_PASS "a temporary table, for a reading that needs one" "CREATE TEMPORARY TABLE test_roles_t (a int)"
 accepted store_reader STORE_DB_READER_PASS "reads record_index" "SELECT count(*) FROM record_index"
 refused  store_reader STORE_DB_READER_PASS "INSERT" "INSERT INTO record_index (key, table_name, principal) VALUES (0, 'test.roles', 'test.roles')"
 refused  store_reader STORE_DB_READER_PASS "CREATE TABLE" "CREATE TABLE test_roles_x (a int)"

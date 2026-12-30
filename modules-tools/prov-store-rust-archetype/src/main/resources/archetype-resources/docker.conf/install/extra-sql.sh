@@ -13,6 +13,8 @@ GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO store_server;
 -- (no DELETE: a store installed before 2026-12-26 gave it one, on this table, for a value registered again)
 REVOKE DELETE ON record_index FROM store_server;
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO store_server;
+-- a reading that says -- @temporary-tables makes some, for its own connection; they are no tables of the store
+GRANT TEMPORARY ON DATABASE :"DBNAME" TO store_server;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO store_reader;
 GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO store_reader;
 SQL

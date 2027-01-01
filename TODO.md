@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T94** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T95) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T95** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T96) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T95 | Heterogeneous composite templates: a composite whose elements are records of several simple templates, with output variables shared across them. Designed, with a board; nothing built. | ⬜ BACKLOG | Template compiler / Store | [T95 section](#-t95-heterogeneous-composite-templates) |
 | T92 | A principal who registers a `@unique` value again with a new submission key is answered, but the key is not kept, in either store. Not to be built without a strong justification. | ⬜ BACKLOG | Service / Store | [T92 section](#-t92-the-submission-key-of-a-unique-value-registered-again) |
 | T84 | The Rust server signs people in with a browser, through an OpenID Connect issuer; on by default. Built; a real Keycloak is still to be tried. | 🟡 IN PROGRESS | Store / Rust, Security | [T84 section](#-t84-browser-sign-in-in-the-rust-server) |
 | T83 | The page `forms.html` offers what the Rust server does not have: CSV, and the tabs Navigator, Slicer, Activity and Instantiater. | ⬜ BACKLOG | Store / Rust, JavaScript | [T83 section](#-t83-the-page-formshtml-on-the-rust-server) |
@@ -146,6 +147,22 @@ two stores refuse the same files.
 **DoD.** As ruled; with (1), a test: a declared reading that inserts in an ordinary table is refused by PostgreSQL.
 
 ---
+
+### ⬜ T95: Heterogeneous composite templates
+
+**Priority**: ⬜ BACKLOG, until Luc rules on the design.  **Category**: Template compiler / Store.  **Filed 2027-01-01**.
+
+A composite template holds records of one simple template, which share some output variables: statically, by the `sharing` of
+its declaration, and at run time by the tokens its elements give. T95 is a composite whose elements are records of **several**
+simple templates: its declaration names the templates allowed, and which output variables of which templates are shared.
+
+- Design: `docs/design/HETEROGENEOUS-COMPOSITES-DESIGN.md`, with three examples on the `plead` templates and the drawings of the
+  templates that result. Its questions for Luc are H1 to H10 (§12).
+- Board: `docs/design/HETEROGENEOUS-COMPOSITES-BOARD.md`, stages HC1 to HC12.
+- Branch: `claude/heterogeneous-composites`.
+
+**Nothing is built.** Implementation starts when Luc rules on H1 to H10. The design also gives a message to a defect noted under
+T53: a composite that lists an input in `sharing` has SQL that does not load (its check C3, stage HC1).
 
 ### ⬜ T92: The submission key of a unique value registered again
 

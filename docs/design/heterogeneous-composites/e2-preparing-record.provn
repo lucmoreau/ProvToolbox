@@ -1,0 +1,32 @@
+document
+prefix plead <https://plead-project.org/ns/plead#>
+prefix file <https://example.org/live/file/>
+prefix act <https://example.org/live/activity/>
+prefix ag <https://example.org/live/agent/>
+prefix method <https://example.org/live/method/>
+
+agent(ag:7,[prov:type = 'plead:DataEngineer', prov:type = 'prov:Person'])
+activity(act:501,-,-,[prov:type = 'plead:TransformingData', prov:type = 'plead:SelectingData'])
+wasAssociatedWith(act:501,ag:7,method:3)
+wasAssociatedWith(act:501,ag:7,method:4)
+entity(method:3,[prov:type = 'plead:Method'])
+entity(method:4,[prov:type = 'plead:Method'])
+// element 0: plead_transforming, file 12, tokens prepared_file=1, preparing=1
+entity(file:12,[prov:type = 'plead:DataFile', prov:type = 'plead:CSVFile'])
+entity(file:101,[prov:type = 'plead:DataFile', prov:type = 'plead:CSVFile', plead:filename = "clean.csv"])
+used(act:501,file:12,-)
+wasGeneratedBy(file:101,act:501,-)
+wasDerivedFrom(file:101, file:12, act:501, -, -)
+wasAttributedTo(file:101, ag:7)
+// element 1: plead_filtering, file 13, tokens prepared_file=1, preparing=1
+entity(file:13,[prov:type = 'plead:DataFile', prov:type = 'plead:CSVFile'])
+used(act:501,file:13,-)
+wasDerivedFrom(file:101, file:13, act:501, -, -)
+// element 2: plead_filtering, file 14, tokens prepared_file=2, preparing=1
+entity(file:14,[prov:type = 'plead:DataFile', prov:type = 'plead:CSVFile'])
+entity(file:102,[prov:type = 'plead:DataFile', prov:type = 'plead:CSVFile', plead:filename = "recent.csv"])
+used(act:501,file:14,-)
+wasGeneratedBy(file:102,act:501,-)
+wasDerivedFrom(file:102, file:14, act:501, -, -)
+wasAttributedTo(file:102, ag:7)
+endDocument

@@ -1,0 +1,33 @@
+document
+bundle vargen:view
+prefix vargen <http://openprovenance.org/vargen#>
+prefix sk <https://scikit-learn.org/stable/modules/generated/sklearn.>
+prefix tmpl <http://openprovenance.org/ns/tmpl#>
+prefix var <http://openprovenance.org/var#>
+prefix plead <https://plead-project.org/ns/plead#>
+
+// plead_transforming: 'transforming' -> 'preparing', 'transformed_file' -> 'prepared_file'
+agent(var:plead_transforming.engineer,[prov:type = 'plead:DataEngineer', prov:type = 'prov:Person'])
+agent(var:plead_transforming.organization,[prov:type = 'plead:CreditProvider', prov:type = 'prov:Organization'])
+entity(var:plead_transforming.file,[prov:type = 'plead:DataFile', prov:type = 'plead:CSVFile'])
+entity(var:plead_transforming.method,[prov:type = 'plead:Method'])
+entity(var:prepared_file,[prov:type = 'plead:DataFile', prov:type = 'plead:CSVFile'])
+activity(var:preparing,-,-,[prov:type = 'plead:TransformingData', prov:type = 'plead:SelectingData'])
+used(var:preparing,var:plead_transforming.file,-)
+wasGeneratedBy(var:prepared_file,var:preparing,-)
+wasDerivedFrom(var:prepared_file, var:plead_transforming.file, var:preparing, -, -)
+wasAssociatedWith(var:preparing,var:plead_transforming.engineer,var:plead_transforming.method)
+actedOnBehalfOf(var:plead_transforming.engineer,var:plead_transforming.organization,var:preparing)
+wasAttributedTo(var:prepared_file, var:plead_transforming.engineer)
+// plead_filtering: 'filtering' -> 'preparing', 'filtered_file' -> 'prepared_file'
+agent(var:plead_filtering.engineer,[prov:type = 'plead:DataEngineer', prov:type = 'prov:Person'])
+agent(var:plead_filtering.organization,[prov:type = 'plead:CreditProvider', prov:type = 'prov:Organization'])
+entity(var:plead_filtering.file,[prov:type = 'plead:DataFile', prov:type = 'plead:CSVFile'])
+entity(var:plead_filtering.method,[prov:type = 'plead:Method'])
+used(var:preparing,var:plead_filtering.file,-)
+wasDerivedFrom(var:prepared_file, var:plead_filtering.file, var:preparing, -, -)
+wasAssociatedWith(var:preparing,var:plead_filtering.engineer,var:plead_filtering.method)
+actedOnBehalfOf(var:plead_filtering.engineer,var:plead_filtering.organization,var:preparing)
+wasAttributedTo(var:prepared_file, var:plead_filtering.engineer)
+endBundle
+endDocument

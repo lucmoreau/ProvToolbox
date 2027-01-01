@@ -1,0 +1,33 @@
+document
+bundle vargen:view
+prefix vargen <http://openprovenance.org/vargen#>
+prefix sk <https://scikit-learn.org/stable/modules/generated/sklearn.>
+prefix tmpl <http://openprovenance.org/ns/tmpl#>
+prefix var <http://openprovenance.org/var#>
+prefix plead <https://plead-project.org/ns/plead#>
+
+// plead_training, its variable 'training' replaced by the shared variable 'fit_and_score'
+agent(var:plead_training.engineer,[prov:type = 'plead:DataEngineer', prov:type = 'prov:Person'])
+agent(var:plead_training.organization,[prov:type = 'plead:CreditProvider', prov:type = 'prov:Organization'])
+entity(var:plead_training.training_dataset,[prov:type = 'plead:DataFile', prov:type = 'plead:CSVFile'])
+entity(var:plead_training.pipeline,[prov:type = 'sk:Pipeline'])
+activity(var:fit_and_score,-,-,[prov:type = 'plead:FittingData', prov:type = 'plead:AssessingPerformance'])
+used(var:fit_and_score,var:plead_training.training_dataset,-)
+wasGeneratedBy(var:plead_training.pipeline,var:fit_and_score,-)
+wasDerivedFrom(var:plead_training.pipeline, var:plead_training.training_dataset, var:fit_and_score, -, -)
+wasAssociatedWith(var:fit_and_score,var:plead_training.engineer,-)
+actedOnBehalfOf(var:plead_training.engineer,var:plead_training.organization,var:fit_and_score)
+wasAttributedTo(var:plead_training.pipeline, var:plead_training.engineer)
+// plead_validating, its variable 'validating' replaced by the shared variable 'fit_and_score'
+agent(var:plead_validating.engineer,[prov:type = 'plead:DataEngineer', prov:type = 'prov:Person'])
+agent(var:plead_validating.organization,[prov:type = 'plead:CreditProvider', prov:type = 'prov:Organization'])
+entity(var:plead_validating.testing_dataset,[prov:type = 'plead:DataFile'])
+entity(var:plead_validating.score,[prov:type = 'plead:AccuracyScore'])
+used(var:fit_and_score,var:plead_validating.testing_dataset,-)
+wasGeneratedBy(var:plead_validating.score,var:fit_and_score,-)
+wasDerivedFrom(var:plead_validating.score, var:plead_validating.testing_dataset, var:fit_and_score, -, -)
+wasAssociatedWith(var:fit_and_score,var:plead_validating.engineer,-)
+actedOnBehalfOf(var:plead_validating.engineer,var:plead_validating.organization,var:fit_and_score)
+wasAttributedTo(var:plead_validating.score, var:plead_validating.engineer)
+endBundle
+endDocument

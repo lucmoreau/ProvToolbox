@@ -1,0 +1,21 @@
+document
+bundle vargen:view
+prefix vargen <http://openprovenance.org/vargen#>
+prefix sk <https://scikit-learn.org/stable/modules/generated/sklearn.>
+prefix tmpl <http://openprovenance.org/ns/tmpl#>
+prefix var <http://openprovenance.org/var#>
+prefix plead <https://plead-project.org/ns/plead#>
+
+agent(var:engineer,[prov:type = 'plead:DataEngineer', prov:type = 'prov:Person'])
+agent(var:organization,[prov:type = 'plead:CreditProvider', prov:type = 'prov:Organization'])
+entity(var:training_dataset,[prov:type = 'plead:DataFile', prov:type = 'plead:CSVFile'])
+entity(var:pipeline,[prov:type = 'sk:Pipeline', plead:createdAt = 'var:time', plead:filename = 'var:filename', plead:path = 'var:path'])
+activity(var:training,-,-,[prov:type = 'plead:FittingData', tmpl:startTime = 'var:start', tmpl:endTime = 'var:end'])
+used(var:training,var:training_dataset,-)
+wasGeneratedBy(var:pipeline,var:training,-)
+wasDerivedFrom(var:pipeline, var:training_dataset, var:training, -, -)
+wasAssociatedWith(var:training,var:engineer,-)
+actedOnBehalfOf(var:engineer,var:organization,var:training)
+wasAttributedTo(var:pipeline, var:engineer)
+endBundle
+endDocument

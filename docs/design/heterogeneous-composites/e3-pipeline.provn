@@ -1,0 +1,39 @@
+document
+bundle vargen:view
+prefix vargen <http://openprovenance.org/vargen#>
+prefix sk <https://scikit-learn.org/stable/modules/generated/sklearn.>
+prefix tmpl <http://openprovenance.org/ns/tmpl#>
+prefix var <http://openprovenance.org/var#>
+prefix plead <https://plead-project.org/ns/plead#>
+
+agent(var:plead_splitting.engineer,[prov:type = 'plead:DataEngineer', prov:type = 'prov:Person'])
+entity(var:plead_splitting.file,[prov:type = 'plead:DataFile', prov:type = 'plead:CSVFile'])
+entity(var:training_set,[prov:type = 'plead:DataFile', prov:type = 'plead:CSVFile'])
+entity(var:testing_set,[prov:type = 'plead:DataFile', prov:type = 'plead:CSVFile'])
+activity(var:plead_splitting.splitting,-,-,[prov:type = 'plead:SplittingData'])
+used(var:plead_splitting.splitting,var:plead_splitting.file,-)
+wasGeneratedBy(var:training_set,var:plead_splitting.splitting,-)
+wasGeneratedBy(var:testing_set,var:plead_splitting.splitting,-)
+wasDerivedFrom(var:training_set, var:plead_splitting.file, var:plead_splitting.splitting, -, -)
+wasDerivedFrom(var:testing_set, var:plead_splitting.file, var:plead_splitting.splitting, -, -)
+wasAssociatedWith(var:plead_splitting.splitting,var:plead_splitting.engineer,-)
+wasAttributedTo(var:training_set, var:plead_splitting.engineer)
+wasAttributedTo(var:testing_set, var:plead_splitting.engineer)
+agent(var:plead_training.engineer,[prov:type = 'plead:DataEngineer', prov:type = 'prov:Person'])
+entity(var:plead_training.pipeline,[prov:type = 'sk:Pipeline'])
+activity(var:plead_training.training,-,-,[prov:type = 'plead:FittingData'])
+used(var:plead_training.training,var:training_set,-)
+wasGeneratedBy(var:plead_training.pipeline,var:plead_training.training,-)
+wasDerivedFrom(var:plead_training.pipeline, var:training_set, var:plead_training.training, -, -)
+wasAssociatedWith(var:plead_training.training,var:plead_training.engineer,-)
+wasAttributedTo(var:plead_training.pipeline, var:plead_training.engineer)
+agent(var:plead_validating.engineer,[prov:type = 'plead:DataEngineer', prov:type = 'prov:Person'])
+entity(var:plead_validating.score,[prov:type = 'plead:AccuracyScore'])
+activity(var:plead_validating.validating,-,-,[prov:type = 'plead:AssessingPerformance'])
+used(var:plead_validating.validating,var:testing_set,-)
+wasGeneratedBy(var:plead_validating.score,var:plead_validating.validating,-)
+wasDerivedFrom(var:plead_validating.score, var:testing_set, var:plead_validating.validating, -, -)
+wasAssociatedWith(var:plead_validating.validating,var:plead_validating.engineer,-)
+wasAttributedTo(var:plead_validating.score, var:plead_validating.engineer)
+endBundle
+endDocument

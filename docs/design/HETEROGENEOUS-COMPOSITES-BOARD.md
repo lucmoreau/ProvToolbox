@@ -1,6 +1,7 @@
 # Heterogeneous composite templates: implementation board
 
-Status: **proposed 2027-01-01 (T95). No stage is started**: implementation begins when Luc rules on H1 to H12.
+Status: **proposed 2027-01-01 (T95). No stage is started**: ruled on 2027-01-02: H1, H2, H3, H6, H7, H9, H10, H12 (design §12.1);
+open: H4 (before HC3), H5 (HC11), H8 (a check of HC1), H11 (the stores, HC7 and HC8).
 Markers are negative numbers (design §2), in every test below. H2 is ruled: a member is a list of two names.
 Design: [HETEROGENEOUS-COMPOSITES-DESIGN.md](HETEROGENEOUS-COMPOSITES-DESIGN.md) (sections are cited as §, questions as H, checks as C).
 
@@ -221,6 +222,7 @@ of the record compared with `e3-pipeline.provn`.
 **What**: the page of a composite of the new form (`CompilerDocumentation`): types, shared variables, warnings, and the drawing of
 its template. The guide of the template compiler and `modules-rust/README.md`. If H9 says so, `plead_fit_and_score` and
 `plead_preparing` in `tp_plead.json`. The design's "as built" notes, and T95 to `DONE.md` with what is left.
+**A ticket is filed here for H6** (how many elements of each type a declaration may require), as Luc ruled.
 
 **Tests**: the full build; the comparisons of the "nothing generated today changes" rule, one last time, over the whole library
 (with the two new composites as the only differences, if H9).

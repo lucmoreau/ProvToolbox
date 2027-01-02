@@ -1,7 +1,8 @@
 # Heterogeneous composite templates: design
 
 Status: **proposed 2027-01-01 (T95). Nothing is built.** The questions for Luc are numbered H1 to H12 in §12, each with a
-recommendation; the design below is written as if every recommendation were accepted. H2 is ruled.
+recommendation; the design below is written as if every recommendation were accepted.
+**Ruled by Luc on 2027-01-02** (§12.1): H1, H2, H3, H6, H7, H9, H10, H12. **Open**: H4, H5, H8, H11.
 Revised 2027-01-02, on Luc's word: **a marker is a negative number** (§2, R2). It changes the examples, §7.4, and makes `feeding`
 (§9) simpler; H11 is new. A member is **a list of two names**, not a name with a dot (§3, H2).
 Companion: [HETEROGENEOUS-COMPOSITES-BOARD.md](HETEROGENEOUS-COMPOSITES-BOARD.md), the stages, their tests and the branch rule.
@@ -626,3 +627,19 @@ with two start times; whether anything but the JSON schema refuses, today, a mar
 | **H10** | Languages | **All four are written, through PAST.** Tested: Java and Rust against a database; Python and JavaScript loaded and a composite built, as T50 and T53 test today's. | Java and Rust only, the two others refusing the new form. |
 | **H11** | A member given a value that is not negative | **Refused by both stores**, for a composite of the new form, before anything is stored: a positive value there is most likely an identifier given by mistake, and with `feeding` the sign is what tells a marker from an identifier. Today's form is left as it is (H3): only its JSON schema says it. | A convention only, as today: any integer ties. Then `feeding` cannot go by the sign and needs a field of its own for the marker. |
 | **H12** | Traversals rooted at the elements of a composite: the roots functions take one template and one property (§8.5) | **Leave them.** One call per element type, and the union of the edges: the same edges, an ancestor shared by two types being expanded once per call. Nothing in this repository calls them with more than one row. | Roots given as three arrays (identifiers, templates, properties), so that a heterogeneous composite is one root: the nine functions of `sql/traversal` and their wrappers change, in both stores. |
+
+### 12.1 Rulings, 2027-01-02
+
+| | Ruling |
+|---|---|
+| H1 | **One type**: the `composite` entry is extended. Luc's condition: today's composite is compiled with today's code. It is: that is H3, and the first rule of the board. |
+| H2 | **A list of two names**, `["<template name>", "<variable>"]`. |
+| H3 | **As recommended**: today's form takes today's path, and nothing generated for it changes. |
+| H6 | **Not now.** A ticket is filed when the implementation ends (board, HC12). |
+| H7 | **As recommended**: a warning when compiling. |
+| H9 | **As recommended**: a test catalogue; the library only on Luc's word. |
+| H10 | **As recommended**: the four languages, through PAST. |
+| H12 | **A separate ticket, T96**: roots of a traversal that are rows of several templates and properties. Luc's remark: the problem is there with today's composite. It is, in part: its elements are of one template, but a call takes one property, and its elements have several outputs. T95 leaves the roots functions as they are. |
+
+Open: **H4** (the shape of the SQL array function), **H5** (`feeding`), **H8** (`@unique` in an element type), **H11** (a member that
+is not negative). Until they are ruled, HC1 and HC2 can be built; HC3 waits for H4, and the stores for H11.

@@ -1,7 +1,7 @@
 # ProvToolbox TODO — Outstanding Work
 
-> **🔢 LAST ALLOCATED TASK NUMBER: T95** — the highest task id ever assigned (whether still open here or retired to
-> `DONE.md`). **When allocating a new task, take the NEXT number (T96) and bump this line.** Do NOT reuse a number
+> **🔢 LAST ALLOCATED TASK NUMBER: T96** — the highest task id ever assigned (whether still open here or retired to
+> `DONE.md`). **When allocating a new task, take the NEXT number (T97) and bump this line.** Do NOT reuse a number
 > freed by retirement. T22–T25 were placeholders never filled (removed 2026-10-16); their numbers stay taken.
 >
 > Completed tasks are in `DONE.md`. Paths are relative to the repository root unless stated.
@@ -21,6 +21,7 @@ attempt history — belongs in the task's `###` section under `## Tasks` below, 
 
 | # | Task | Priority | Category | Section |
 |---|---|---|---|---|
+| T96 | Traversals rooted at several rows: the roots functions take one template and one property, so the elements of a composite cannot be one root when they differ in template (T95) or when several of their outputs are wanted. A generic solution. | ⬜ BACKLOG | Service / Store | [T96 section](#-t96-traversals-rooted-at-rows-of-several-templates-and-properties) |
 | T95 | Heterogeneous composite templates: a composite whose elements are records of several simple templates, with output variables shared across them. Designed, with a board; nothing built. | ⬜ BACKLOG | Template compiler / Store | [T95 section](#-t95-heterogeneous-composite-templates) |
 | T92 | A principal who registers a `@unique` value again with a new submission key is answered, but the key is not kept, in either store. Not to be built without a strong justification. | ⬜ BACKLOG | Service / Store | [T92 section](#-t92-the-submission-key-of-a-unique-value-registered-again) |
 | T84 | The Rust server signs people in with a browser, through an OpenID Connect issuer; on by default. Built; a real Keycloak is still to be tried. | 🟡 IN PROGRESS | Store / Rust, Security | [T84 section](#-t84-browser-sign-in-in-the-rust-server) |
@@ -148,6 +149,25 @@ two stores refuse the same files.
 
 ---
 
+### ⬜ T96: Traversals rooted at rows of several templates and properties
+
+**Priority**: ⬜ BACKLOG.  **Category**: Service / Store.  **Filed 2027-01-02**, from question H12 of the design of T95, on Luc's
+ruling: a generic solution, in a ticket of its own.
+
+`backwardtraversal_star_roots` and `forward_traversal_star_roots` (`TemplateQuery`, and the files of
+`service-templates-core/src/main/sql/traversal/`, which the Rust store embeds) take an array of identifiers with **one** template
+and **one** property. The rows are walked as one root: an ancestor that several of them share is expanded once.
+
+- *Today's composite*: its elements are of one template, so one call covers them, for one property. Its elements have several
+  outputs: for two of them, two calls.
+- *A heterogeneous composite (T95)*: its elements are rows of several templates, whose shared outputs have several names. One call
+  per element type, and the union of the edges: the same edges, a shared ancestor being expanded once per call.
+- In this repository the roots functions are called with one row only; both stores refuse a traversal that starts from a composite.
+
+**To decide**: the shape of a generic root (three arrays: identifiers, templates, properties; or a composite and its linker, read
+by the function), and whether the stores then accept a traversal that starts from a composite. **Not read**: how applications call
+these functions with several rows. Design of T95, §8.5.
+
 ### ⬜ T95: Heterogeneous composite templates
 
 **Priority**: ⬜ BACKLOG, until Luc rules on the design.  **Category**: Template compiler / Store.  **Filed 2027-01-01**.
@@ -161,7 +181,8 @@ simple templates: its declaration names the templates allowed, and which output 
 - Board: `docs/design/HETEROGENEOUS-COMPOSITES-BOARD.md`, stages HC1 to HC12.
 - Branch: `claude/heterogeneous-composites`.
 
-**Nothing is built.** Implementation starts when Luc rules on H1 to H12. The design also gives a message to a defect noted under
+**Nothing is built.** Ruled on 2027-01-02: H1, H2, H3, H6, H7, H9, H10, H12 (design §12.1). Open: H4, H5, H8, H11. H12 became T96;
+a ticket for H6 is filed when the implementation ends. The design also gives a message to a defect noted under
 T53: a composite that lists an input in `sharing` has SQL that does not load (its check C3, stage HC1).
 
 ### ⬜ T92: The submission key of a unique value registered again

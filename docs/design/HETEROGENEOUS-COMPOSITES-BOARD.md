@@ -1,6 +1,6 @@
 # Heterogeneous composite templates: implementation board
 
-Status: **proposed 2027-01-01 (T95). No stage is started**: implementation begins when Luc rules on H1 to H11.
+Status: **proposed 2027-01-01 (T95). No stage is started**: implementation begins when Luc rules on H1 to H12.
 Markers are negative numbers (design §2), in every test below. H2 is ruled: a member is a list of two names.
 Design: [HETEROGENEOUS-COMPOSITES-DESIGN.md](HETEROGENEOUS-COMPOSITES-DESIGN.md) (sections are cited as §, questions as H, checks as C).
 
@@ -163,6 +163,9 @@ verification; the document of a record.
 
 **Tests**: integration tests of the service on the test catalogue: each of the above; a CSV composite without a count is refused;
 a member given zero or a positive number is refused, nothing stored (H11);
+traversals (design §8.5), with no change to their functions: backward from a record that uses the shared file of example 2
+reaches the elements of both types and their two files; forward from one of those files reaches the shared file and not the
+other file; a traversal that starts from the composite is refused;
 a resend with another number of elements is refused and one with the same is answered with the first record; the document of the
 record of example 2 has one activity and two resulting files (compared with `e2-preparing-record.provn`); the search with composites
 with two types of equal identifiers.
@@ -175,7 +178,7 @@ with two types of equal identifiers.
 hashing, verifying, access control, documents, for a composite whose linker names the template of each element.
 
 **Tests**: the store's tests on the test catalogue; **the comparison with the Java service** on the same database, as the store's
-conformance tests do for today's composites: same rows, same answers, same hashes, for each composite of the test catalogue.
+conformance tests do for today's composites: same rows, same answers, same hashes, same edges of the traversals of HC7, for each composite of the test catalogue.
 
 **Done when**: the tests pass, and the store's tests on the library's catalogues as before.
 
@@ -208,7 +211,7 @@ new form is reported here, and corrected if it is small, or filed as a task.
 negative takes the identifier allocated for that marker; both stores refusing a fed marker that no member holds.
 
 **Tests**: `pipeline`, in SQL, in the Java service and in the Rust store: three elements, two fed inputs, one record; a fed input
-given an identifier (positive) instead of a marker: stored as it is; a marker that no member holds: refused, nothing stored; the document
+given an identifier (positive) instead of a marker: stored as it is; a marker that no member holds: refused, nothing stored; backward from the pipeline reaches the file that was split; the document
 of the record compared with `e3-pipeline.provn`.
 
 **Done when**: the tests pass. Only if H5 is ruled yes.

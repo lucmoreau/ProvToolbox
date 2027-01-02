@@ -1,6 +1,6 @@
 # Heterogeneous composite templates: design
 
-Status: **proposed 2027-01-01 (T95). Nothing is built.** The questions for Luc are numbered H1 to H11 in §12, each with a
+Status: **proposed 2027-01-01 (T95). Nothing is built.** The questions for Luc are numbered H1 to H12 in §12, each with a
 recommendation; the design below is written as if every recommendation were accepted. H2 is ruled.
 Revised 2027-01-02, on Luc's word: **a marker is a negative number** (§2, R2). It changes the examples, §7.4, and makes `feeding`
 (§9) simpler; H11 is new. A member is **a list of two names**, not a name with a dot (§3, H2).
@@ -527,6 +527,38 @@ of its own template. Nothing changes: the shared identifiers are what makes the 
 `PrivacyPolicy.checkComposite` makes check C7 for each member. The privacy register lists a composite's elements under their own
 templates, as today.
 
+### 8.5 Traversals, backward and forward
+
+Read in `service/TemplateQuery` (the recursive functions and the table of dispatch), in the files of
+`service-templates-core/src/main/sql/traversal/`, and in `modules-rust/provstore/src/traversal.rs`. Nothing was run.
+
+**How a traversal walks.** It never reads a composite nor a linker. A node is a triple (identifier of a record, template,
+property). One hop backward goes from an input of a record to every record, of any template, that has the same value in an
+output column of the same table of nodes (`backward_dispatch`, computed over the simple templates, table by table); inside a
+record, `predecessor_table` says which inputs an output comes from. Forward is the transpose. Both stores refuse a traversal
+that starts from a composite: it starts from a record of a simple template.
+
+**So, for the walk itself, nothing changes**, and nothing is to be generated:
+
+- An element is a row of its own template's table, and a member is still an output of that template in the catalogue (it is an
+  input only in the variant bean). The dispatch already pairs every input with the outputs of *all* templates in the same table:
+  it needs no new row.
+- A shared node is an output of several rows. Backward from a record that uses file 101 of example 2, the walk reaches the
+  transforming row and the filtering row, and from them files 12 and 13. Today's composite already gives several producer rows;
+  what is new is that they are of several templates. Forward from file 12 reaches 101 through the transforming row, and then
+  the consumers of 101; it does not reach file 13: the walk does not pass from one producer of a node to another.
+- Neither a marker nor the column `template` of the linker is ever read by a traversal.
+
+**With `feeding` (§9)**, a fed input holds the identifier that another element's output was given, which is what a traversal
+follows: backward from the pipeline of example 3, the walk reaches the training set, the splitting element and the file that
+was split, inside one record. No change is needed for it either.
+
+**What does assume one type: the roots.** `backwardtraversal_star_roots` and `forward_traversal_star_roots` take an array of
+identifiers with *one* template and *one* property, so that the elements of a composite are walked as one root, an ancestor
+they share being expanded once. The elements of a heterogeneous composite are rows of several templates, and their members
+have several names. In this repository these functions are called only with one row; an application that roots a traversal at
+a composite's elements calls them once per element type, and takes the union of the edges (H12).
+
 ## 9. Extension: an output that feeds an input (H5)
 
 Not in the request, which is about output variables; example 3 shows why it comes with several types. It is the last stage of
@@ -569,7 +601,7 @@ refuses it (C3) with a message, in today's form too, instead of writing SQL that
 *Read*: the declaration classes and schema; `ConfigProcessor`, `CompilerBeanGenerator`, `CompilerSQL` and `CompilerSqlComposer` where
 they handle `sharing` and `consistsOf`; for the convention of markers, `CompilerJsonSchema`, the generator of `distinctX` and
 `CompilerIdentifierRegistry`; the SQL and the Java generated for `plead_transforming_composite`; the Java service's
-`TemplateLogic`, `EnactCsvRecords`, `RecordCsv`, and `TemplateQuery` where it names composites; the Rust descriptor; the Rust store
+`TemplateLogic`, `EnactCsvRecords`, `RecordCsv`, and `TemplateQuery` where it names composites; the traversals (§8.5); the Rust descriptor; the Rust store
 design.
 
 *Run*: `provconvert`, on the PROV-N files of the figures.
@@ -593,3 +625,4 @@ with two start times; whether anything but the JSON schema refuses, today, a mar
 | **H9** | Where do the examples live? | **A test catalogue** in the compiler's tests, then in the Rust catalogue tests. `plead_fit_and_score` and `plead_preparing` enter `tp_plead.json` only on your word: they add files to the library, and tables to its stores. | In the library from the start. |
 | **H10** | Languages | **All four are written, through PAST.** Tested: Java and Rust against a database; Python and JavaScript loaded and a composite built, as T50 and T53 test today's. | Java and Rust only, the two others refusing the new form. |
 | **H11** | A member given a value that is not negative | **Refused by both stores**, for a composite of the new form, before anything is stored: a positive value there is most likely an identifier given by mistake, and with `feeding` the sign is what tells a marker from an identifier. Today's form is left as it is (H3): only its JSON schema says it. | A convention only, as today: any integer ties. Then `feeding` cannot go by the sign and needs a field of its own for the marker. |
+| **H12** | Traversals rooted at the elements of a composite: the roots functions take one template and one property (§8.5) | **Leave them.** One call per element type, and the union of the edges: the same edges, an ancestor shared by two types being expanded once per call. Nothing in this repository calls them with more than one row. | Roots given as three arrays (identifiers, templates, properties), so that a heterogeneous composite is one root: the nine functions of `sql/traversal` and their wrappers change, in both stores. |

@@ -1,7 +1,7 @@
 # Heterogeneous composite templates: implementation board
 
-Status: **proposed 2027-01-01 (T95). No stage is started**: ruled on 2027-01-02: H1, H2, H3, H6, H7, H9, H10, H12 (design §12.1);
-open: H4 (before HC3), H5 (HC11), H8 (a check of HC1), H11 (the stores, HC7 and HC8).
+Status: **proposed 2027-01-01 (T95). No stage is started**: ruled on 2027-01-02: H1 to H10 and H12 (design §12.1);
+open: H11 (the stores, HC7 and HC8) and H13 (HC11). Implementation starts on Luc's word.
 Markers are negative numbers (design §2), in every test below. H2 is ruled: a member is a list of two names.
 Design: [HETEROGENEOUS-COMPOSITES-DESIGN.md](HETEROGENEOUS-COMPOSITES-DESIGN.md) (sections are cited as §, questions as H, checks as C).
 
@@ -208,14 +208,15 @@ new form is reported here, and corrected if it is small, or filed as a task.
 
 ### HC11. Feeding an input (§9, H5)
 
-**What**: `feeding` in the declaration and the model, with its checks; the array function, where a fed input that is
-negative takes the identifier allocated for that marker; both stores refusing a fed marker that no member holds.
+**What**: `feeding` in the declaration and the model, with its checks; the array function, where a fed input
+takes the identifier allocated for its marker (H13: the declaration says it holds one); both stores refusing a fed marker that
+no member holds.
 
 **Tests**: `pipeline`, in SQL, in the Java service and in the Rust store: three elements, two fed inputs, one record; a fed input
-given an identifier (positive) instead of a marker: stored as it is; a marker that no member holds: refused, nothing stored; backward from the pipeline reaches the file that was split; the document
+given the identifier of a file that exists: refused, as a marker that no member holds, nothing stored; backward from the pipeline reaches the file that was split; the document
 of the record compared with `e3-pipeline.provn`.
 
-**Done when**: the tests pass. Only if H5 is ruled yes.
+**Done when**: the tests pass. H5 is ruled: built, and last.
 
 ### HC12. Documentation, the library, final check (§7.5)
 

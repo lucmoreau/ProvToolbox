@@ -181,7 +181,7 @@ simple templates: its declaration names the templates allowed, and which output 
 - Board: `docs/design/HETEROGENEOUS-COMPOSITES-BOARD.md`, stages HC1 to HC12.
 - Branch: `claude/heterogeneous-composites`.
 
-**Nothing is built.** Ruled on 2027-01-02: H1, H2, H3, H6, H7, H9, H10, H12 (design §12.1). Open: H4, H5, H8, H11. H12 became T96;
+**Nothing is built.** Ruled on 2027-01-02: H1 to H10 and H12 (design §12.1). Open: H11 and H13 (how `feeding` says that an input holds a marker). H12 became T96;
 a ticket for H6 is filed when the implementation ends. The design also gives a message to a defect noted under
 T53: a composite that lists an input in `sharing` has SQL that does not load (its check C3, stage HC1).
 

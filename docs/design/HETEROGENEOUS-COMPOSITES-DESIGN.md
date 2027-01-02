@@ -2,9 +2,9 @@
 
 Status: **proposed 2027-01-01 (T95). Nothing is built.** The questions for Luc are numbered H1 to H12 in §12, each with a
 recommendation; the design below is written as if every recommendation were accepted.
-**Ruled by Luc on 2027-01-02** (§12.1): H1, H2, H3, H6, H7, H9, H10, H12. **Open**: H4, H5, H8, H11.
-Revised 2027-01-02, on Luc's word: **a marker is a negative number** (§2, R2). It changes the examples, §7.4, and makes `feeding`
-(§9) simpler; H11 is new. A member is **a list of two names**, not a name with a dot (§3, H2).
+**Ruled by Luc on 2027-01-02** (§12.1): H1 to H10 and H12. **Open**: H11 and H13.
+Revised 2027-01-02, on Luc's word: **a marker is a negative number** (§2, R2), a convention that nothing decides by: whether a
+value is a marker is said by the declaration, never by its sign (§9, H13). A member is **a list of two names**, not a name with a dot (§3, H2).
 Companion: [HETEROGENEOUS-COMPOSITES-BOARD.md](HETEROGENEOUS-COMPOSITES-BOARD.md), the stages, their tests and the branch rule.
 Grounded in `development2_0` at e49a9ce87. §11 says what was read, what was run and what was not.
 
@@ -62,8 +62,9 @@ stored. In `insert_<composite>_array`, for each shared variable, each distinct m
 the variable's table (`nextval('file_id_seq')`), and every element with that marker is inserted with that identifier. (The
 generated SQL calls a marker a token: `_token`, `_<variable>_tokens`. These names are kept.)
 
-**A marker is a negative number**: −1, −2, … An identifier comes from a sequence and is positive, so a value says by its sign
-what it is: negative, a node that this submission makes; positive, a node that exists. The convention is in the code in three
+**A marker is a negative number**: −1, −2, … An identifier comes from a sequence and is positive, so a reader is not misled: a negative value is
+never a node that exists. It is a convention for the reader: nothing in this design tells a marker from an identifier by its
+sign; the declaration says which variables hold markers. The convention is in the code in three
 places: the JSON schema of a shared variable has `"maximum": -1` and the words "convention: negative integer"
 (`CompilerJsonSchema`); `distinctX(v)` gives the elements `v`, `v-1`, `v-2`, … (`CompilerBeanGenerator`), where `shareAllX(v)`
 gives them all `v`; and the generated `IdentifierRegistry`, made with `negative`, counts down from −2000. Nothing but the schema
@@ -292,7 +293,7 @@ Three activities, each of its own element; the two parts of the split are the no
 makes the three one record.
 
 In a submission, the splitting element gives `split_file1` the marker −1, and the training element gives `training_dataset`
-the same −1, where it would otherwise give the identifier of a file that exists: the sign says which (§9).
+the same −1: in this composite `training_dataset` holds a marker, because the declaration feeds it (§9).
 
 ## 6. Compilation: the server side
 
@@ -570,16 +571,27 @@ two names. Checks: the shared variable exists;
 each fed variable is an input, an identifier, of the same table, type, prefix and kind as the shared variable (C4, C5); a
 variable is fed by at most one shared variable.
 
-**Meaning.** In an element, a fed input is given either an identifier, as today, or a marker of the shared variable. Its sign
-says which: positive, a node that exists; negative, the node that the shared variable allocates for that marker, with whose
-identifier the input is stored. A marker that no *member* holds in the same submission is refused: nothing in the record made
-that node.
+**Meaning** (H13). **The declaration decides**: in an element of this composite, a fed input holds a marker of its shared
+variable, always, as a member does. It is stored with the identifier that the shared variable allocates for that marker. A
+marker that no *member* holds in the same submission is refused: nothing in the record made that node. What a value is never
+depends on the value: a variable named in `sharing` or in `feeding` holds a marker, every other variable holds what it holds
+today.
 
-**Compilation.** Because a marker is negative, a fed input needs nothing of its own: no second field in the bean, no parameter
-more in SQL, and an element type that is only fed has no variant. The array function joins the input to the table of markers
-of its shared variable with a left join, and passes `COALESCE(<allocated>, v)` to the insert: a positive `v` meets no marker
-and passes as it is. That table is still made from the members alone. In the JSON schema a fed input loses nothing: it is an
-integer, of either sign.
+What this gives up: in such a composite a fed input cannot name a node that exists. A training element whose data set is a file
+recorded before is submitted by itself, as today, or in a composite whose declaration does not feed that input.
+
+**Compilation.** A fed input needs nothing of its own: the field of the bean and the column of the type are those of the input,
+and hold the marker. The array function joins the input to the table of markers of its shared variable, as it does a member,
+and passes the allocated identifier to the insert. That table is still made from the members alone: a fed input allocates
+nothing. In the JSON schema a fed input is described as a member is (required, `"maximum": -1`, marked as shared).
+
+**Two other designs, not taken** (H13):
+
+- *A field of its own.* The variant has, beside the input `v`, a field `v__marker`; an element gives one or the other, and is
+  refused with both or neither. One declaration then covers both cases, element by element. It costs a field in the beans of
+  four languages, a parameter more per fed input in SQL, a column in CSV, and a `COALESCE` between the two.
+- *The sign.* One field, a negative value being a marker and a positive one an identifier. Withdrawn: Luc does not want the
+  sign of a value to decide what it is (2027-01-02).
 
 **A defect this gives a meaning to.** Today a composite that lists an *input* in `sharing` has SQL that does not load (`TODO.md`,
 under T53, found with `"sharing": ["measuring", "operator"]`: `insert_<composite>` uses `input_operator`, its parameter is
@@ -625,8 +637,9 @@ with two start times; whether anything but the JSON schema refuses, today, a mar
 | **H8** | An element type with a `@unique` variable | **Refused** when compiling, until T77 and T92 are settled. | Allowed, with the insert that does not handle a repeated value, as today's composites. |
 | **H9** | Where do the examples live? | **A test catalogue** in the compiler's tests, then in the Rust catalogue tests. `plead_fit_and_score` and `plead_preparing` enter `tp_plead.json` only on your word: they add files to the library, and tables to its stores. | In the library from the start. |
 | **H10** | Languages | **All four are written, through PAST.** Tested: Java and Rust against a database; Python and JavaScript loaded and a composite built, as T50 and T53 test today's. | Java and Rust only, the two others refusing the new form. |
-| **H11** | A member given a value that is not negative | **Refused by both stores**, for a composite of the new form, before anything is stored: a positive value there is most likely an identifier given by mistake, and with `feeding` the sign is what tells a marker from an identifier. Today's form is left as it is (H3): only its JSON schema says it. | A convention only, as today: any integer ties. Then `feeding` cannot go by the sign and needs a field of its own for the marker. |
+| **H11** | A member given a value that is not negative | **Refused by both stores**, for a composite of the new form, before anything is stored: it keeps the convention, and a positive value there is most likely an identifier given by mistake. It decides nothing else: a member is a marker whatever its sign. Today's form is left as it is (H3): only its JSON schema says it. | A convention only, as today: any integer ties. |
 | **H12** | Traversals rooted at the elements of a composite: the roots functions take one template and one property (§8.5) | **Leave them.** One call per element type, and the union of the edges: the same edges, an ancestor shared by two types being expanded once per call. Nothing in this repository calls them with more than one row. | Roots given as three arrays (identifiers, templates, properties), so that a heterogeneous composite is one root: the nine functions of `sql/traversal` and their wrappers change, in both stores. |
+| **H13** | How is a fed input said to hold a marker and not an identifier (§9)? | **By the declaration**: a fed input always holds a marker in that composite, as a member does. Nothing is read from the value; no field, no parameter more. A fed input cannot then name a node that exists. | A field of its own, `v__marker`, beside the input: one or the other, per element; more to generate in four languages and in SQL. (By the sign of the value: withdrawn.) |
 
 ### 12.1 Rulings, 2027-01-02
 
@@ -635,11 +648,14 @@ with two start times; whether anything but the JSON schema refuses, today, a mar
 | H1 | **One type**: the `composite` entry is extended. Luc's condition: today's composite is compiled with today's code. It is: that is H3, and the first rule of the board. |
 | H2 | **A list of two names**, `["<template name>", "<variable>"]`. |
 | H3 | **As recommended**: today's form takes today's path, and nothing generated for it changes. |
+| H4 | **As recommended**: typed arrays with positions. |
+| H5 | **Yes, and last**: `feeding` is built as the last stage (HC11). |
 | H6 | **Not now.** A ticket is filed when the implementation ends (board, HC12). |
 | H7 | **As recommended**: a warning when compiling. |
+| H8 | **As recommended**: an element type with a `@unique` variable is refused when compiling. |
 | H9 | **As recommended**: a test catalogue; the library only on Luc's word. |
 | H10 | **As recommended**: the four languages, through PAST. |
 | H12 | **A separate ticket, T96**: roots of a traversal that are rows of several templates and properties. Luc's remark: the problem is there with today's composite. It is, in part: its elements are of one template, but a call takes one property, and its elements have several outputs. T95 leaves the roots functions as they are. |
 
-Open: **H4** (the shape of the SQL array function), **H5** (`feeding`), **H8** (`@unique` in an element type), **H11** (a member that
-is not negative). Until they are ruled, HC1 and HC2 can be built; HC3 waits for H4, and the stores for H11.
+Open: **H11** (a member that is not negative: refused, or a convention only) and **H13** (how a fed input is said to hold a marker).
+H13 concerns HC11 alone; H11 concerns the stores (HC7, HC8). Nothing else waits.

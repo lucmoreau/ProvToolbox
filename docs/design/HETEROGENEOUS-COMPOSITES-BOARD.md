@@ -1,6 +1,7 @@
 # Heterogeneous composite templates: implementation board
 
-Status: **proposed 2027-01-01 (T95). No stage is started**: implementation begins when Luc rules on H1 to H10.
+Status: **proposed 2027-01-01 (T95). No stage is started**: implementation begins when Luc rules on H1 to H11.
+Markers are negative numbers (design §2), in every test below. H2 is ruled: a member is a list of two names.
 Design: [HETEROGENEOUS-COMPOSITES-DESIGN.md](HETEROGENEOUS-COMPOSITES-DESIGN.md) (sections are cited as §, questions as H, checks as C).
 
 ## Rules
@@ -28,7 +29,7 @@ the `plead` templates `plead_training`, `plead_validating`, `plead_transforming`
 | `transforming_old` | today's | the reference |
 | `transforming_new` | new, one type, the same sharing | equality with the reference |
 | `fit_and_score` | new, two types, one shared variable | example 1 |
-| `preparing` | new, two types, two shared variables | example 2: tokens across types |
+| `preparing` | new, two types, two shared variables | example 2: markers across types |
 | `pipeline` | new, three types, with `feeding` | example 3 (HC11 only) |
 
 and one catalogue file per refusal of §3.1, each failing one check.
@@ -106,10 +107,10 @@ composite table, `insert_<c>_and_linker`.
 - the script of the test catalogue loads;
 - `transforming_new` against `transforming_old`: same rows in `plead_transforming`, same identifiers allocated, same order, for 1,
   3 and 5,000 elements;
-- `fit_and_score`: the two elements hold one activity; two pairs with two tokens hold two;
-- `preparing`: the record of example 2, and the same elements with other tokens;
+- `fit_and_score`: the two elements hold one activity; two pairs with two markers (−1, −2) hold two;
+- `preparing`: the record of example 2, and the same elements with other markers;
 - order: elements of two types interleaved are answered, and linked, in the order sent;
-- an element without a token: the answer has fewer rows than the submission (what the stores will check);
+- an element without a marker: the answer has fewer rows than the submission (what the stores will check);
 - two types whose tables hold the same identifiers: the linker tells them apart.
 
 **Done when**: the tests pass; the SQL of `prov-template-library` is unchanged. The sketch of §6.2 is replaced in the design by
@@ -161,6 +162,7 @@ verification; the document of a record.
 (`Linker`).
 
 **Tests**: integration tests of the service on the test catalogue: each of the above; a CSV composite without a count is refused;
+a member given zero or a positive number is refused, nothing stored (H11);
 a resend with another number of elements is refused and one with the same is answered with the first record; the document of the
 record of example 2 has one activity and two resulting files (compared with `e2-preparing-record.provn`); the search with composites
 with two types of equal identifiers.
@@ -202,11 +204,11 @@ new form is reported here, and corrected if it is small, or filed as a task.
 
 ### HC11. Feeding an input (§9, H5)
 
-**What**: `feeding` in the declaration and the model, with its checks; the field `v__token` of a variant; the array function
-with the tokens of fed inputs; both stores refusing a fed token that no member holds.
+**What**: `feeding` in the declaration and the model, with its checks; the array function, where a fed input that is
+negative takes the identifier allocated for that marker; both stores refusing a fed marker that no member holds.
 
 **Tests**: `pipeline`, in SQL, in the Java service and in the Rust store: three elements, two fed inputs, one record; a fed input
-given an identifier instead of a token; both given: refused; a token that no member holds: refused, nothing stored; the document
+given an identifier (positive) instead of a marker: stored as it is; a marker that no member holds: refused, nothing stored; the document
 of the record compared with `e3-pipeline.provn`.
 
 **Done when**: the tests pass. Only if H5 is ruled yes.

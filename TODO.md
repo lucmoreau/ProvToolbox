@@ -153,15 +153,15 @@ two stores refuse the same files.
 **Priority**: ⬜ BACKLOG, until Luc rules on the design.  **Category**: Template compiler / Store.  **Filed 2027-01-01**.
 
 A composite template holds records of one simple template, which share some output variables: statically, by the `sharing` of
-its declaration, and at run time by the tokens its elements give. T95 is a composite whose elements are records of **several**
+its declaration, and at run time by the markers (negative numbers) its elements give. T95 is a composite whose elements are records of **several**
 simple templates: its declaration names the templates allowed, and which output variables of which templates are shared.
 
 - Design: `docs/design/HETEROGENEOUS-COMPOSITES-DESIGN.md`, with three examples on the `plead` templates and the drawings of the
-  templates that result. Its questions for Luc are H1 to H10 (§12).
+  templates that result. Its questions for Luc are H1 to H11 (§12).
 - Board: `docs/design/HETEROGENEOUS-COMPOSITES-BOARD.md`, stages HC1 to HC12.
 - Branch: `claude/heterogeneous-composites`.
 
-**Nothing is built.** Implementation starts when Luc rules on H1 to H10. The design also gives a message to a defect noted under
+**Nothing is built.** Implementation starts when Luc rules on H1 to H11. The design also gives a message to a defect noted under
 T53: a composite that lists an input in `sharing` has SQL that does not load (its check C3, stage HC1).
 
 ### ⬜ T92: The submission key of a unique value registered again

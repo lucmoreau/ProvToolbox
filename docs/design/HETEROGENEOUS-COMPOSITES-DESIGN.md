@@ -1,7 +1,9 @@
 # Heterogeneous composite templates: design
 
-Status: **proposed 2027-01-01 (T95). Nothing is built.** The questions for Luc are numbered H1 to H10 in §12, each with a
-recommendation; the design below is written as if every recommendation were accepted.
+Status: **proposed 2027-01-01 (T95). Nothing is built.** The questions for Luc are numbered H1 to H11 in §12, each with a
+recommendation; the design below is written as if every recommendation were accepted. H2 is ruled.
+Revised 2027-01-02, on Luc's word: **a marker is a negative number** (§2, R2). It changes the examples, §7.4, and makes `feeding`
+(§9) simpler; H11 is new. A member is **a list of two names**, not a name with a dot (§3, H2).
 Companion: [HETEROGENEOUS-COMPOSITES-BOARD.md](HETEROGENEOUS-COMPOSITES-BOARD.md), the stages, their tests and the branch rule.
 Grounded in `development2_0` at e49a9ce87. §11 says what was read, what was run and what was not.
 
@@ -54,11 +56,17 @@ What follows is read from the code and from the SQL generated for `plead_transfo
 variable becomes an input: the compiler writes a *variant* of the template's bean of inputs, `Plead_transformingInputs_1`
 (`CompilerBeanGenerator.newVariant`; one variant per template and per set of shared variables).
 
-**Dynamic sharing.** The value an element gives to a shared variable is a **token**: an integer that is compared and never
-stored. In `insert_<composite>_array`, for each shared variable, each distinct token gets one new identifier from the sequence of
-the variable's table (`nextval('file_id_seq')`), and every element with that token is inserted with that identifier. The
-generated bean has two helpers for each shared variable: `shareAllX(v)` gives all elements one token, `distinctX(v)` gives each
-its own.
+**Dynamic sharing.** The value an element gives to a shared variable is a **marker**: an integer that is compared and never
+stored. In `insert_<composite>_array`, for each shared variable, each distinct marker gets one new identifier from the sequence of
+the variable's table (`nextval('file_id_seq')`), and every element with that marker is inserted with that identifier. (The
+generated SQL calls a marker a token: `_token`, `_<variable>_tokens`. These names are kept.)
+
+**A marker is a negative number**: −1, −2, … An identifier comes from a sequence and is positive, so a value says by its sign
+what it is: negative, a node that this submission makes; positive, a node that exists. The convention is in the code in three
+places: the JSON schema of a shared variable has `"maximum": -1` and the words "convention: negative integer"
+(`CompilerJsonSchema`); `distinctX(v)` gives the elements `v`, `v-1`, `v-2`, … (`CompilerBeanGenerator`), where `shareAllX(v)`
+gives them all `v`; and the generated `IdentifierRegistry`, made with `negative`, counts down from −2000. Nothing but the schema
+checks it today.
 
 **Stored as**: one row per element in the element template's own table (an element is a record of its template, with its own
 hash, its own row of `record_index`, its own relations); one row in `<composite>` (`bean`, `count`, `type`); one row per element
@@ -80,13 +88,14 @@ The `composite` entry is extended, not replaced (H1). `consistsOf` may be a list
   "package": "org.openprovenance.prov.template.library.plead",
   "consistsOf": [ "org.openprovenance.prov.template.library.plead.PleadTraining",
                   "org.openprovenance.prov.template.library.plead.PleadValidating" ],
-  "sharing": { "fit_and_score": [ "plead_training.training", "plead_validating.validating" ] } }
+  "sharing": { "fit_and_score": [ ["plead_training", "training"], ["plead_validating", "validating"] ] } }
 ```
 
 - **`consistsOf`**, a list: the element types, by fully qualified name, as today. An element of the composite is a record of one
   of them. Any number of elements of each type, in any order, at least one element in all.
 - **`sharing`**, an object: each key is a **shared variable** of the composite, a name of the composite's own. Its value lists
-  the **members**: `<template name>.<variable>`, where the template name is the `name` of an element type (H2). A template may
+  the **members**, each a list of two: `["<template name>", "<variable>"]`, where the template name is the `name` of an element
+  type (H2, ruled by Luc on 2027-01-02: two names, not one name with a dot to take apart). A template may
   have several of its variables in one shared variable, and a shared variable may have a single member.
 - The two forms are not mixed: a string goes with a list of names (today's form), a list goes with an object.
 
@@ -94,8 +103,8 @@ Today's form is the particular case of one type, where each shared variable has 
 
 ```
 "consistsOf": "…PleadTransforming",                 "consistsOf": ["…PleadTransforming"],
-"sharing": ["transformed_file", "transforming"]  ≡  "sharing": { "transformed_file": ["plead_transforming.transformed_file"],
-                                                                 "transforming":     ["plead_transforming.transforming"] }
+"sharing": ["transformed_file", "transforming"]  ≡  "sharing": { "transformed_file": [["plead_transforming", "transformed_file"]],
+                                                                 "transforming":     [["plead_transforming", "transforming"]] }
 ```
 
 A composite in today's form is compiled as today, and what is generated for it does not change (H3). The right-hand form is
@@ -109,7 +118,7 @@ that fails one.
 | | Check | Why |
 |---|---|---|
 | C1 | Each element type is a simple template of the catalogue, named once. | An element is stored in its template's table. |
-| C2 | Each member names an element type of this composite and a variable of it. | |
+| C2 | Each member is a list of two names: an element type of this composite, and a variable of it. | |
 | C3 | Each member is an output (`@output: true`), an identifier (`@id`) with a table (`@sql.table`). | Only what the store allocates can be allocated once for several elements. |
 | C4 | The members of one shared variable have the same `@sql.table`, the same `@type`, and the same prefix in `@id`, bound to the same namespace in the `context` of their bindings. | One identifier, one sequence, and one qualified name: otherwise the elements name two different nodes. |
 | C5 | The members of one shared variable are nodes of the same kind in their templates: all entities, all activities or all agents. | A node that is an entity in one element and an activity in another is not a valid document. |
@@ -127,14 +136,14 @@ allows once: `tmpl:startTime`, `tmpl:endTime`, `prov:value`. The merged node the
 **R1.** A record of the composite is an ordered list of elements. Each element is a record of one element type, and is stored as
 a record of that template: same table, same hash, same row of `record_index`, same relations, as if it had been submitted alone.
 
-**R2.** In an element, a member variable is not an output but an input: it carries a **token**, an integer. A member without a
-token is refused, as today.
+**R2.** In an element, a member variable is not an output but an input: it carries a **marker**, a negative integer (§2). A
+member without a marker is refused, as today; so is a member whose value is zero or positive (H11).
 
-**R3.** For each shared variable, the store allocates one new identifier per distinct token, in the table of the shared variable.
-Every member variable that holds that token, in any element of any type, is stored with that identifier.
+**R3.** For each shared variable, the store allocates one new identifier per distinct marker, in the table of the shared variable.
+Every member variable that holds that marker, in any element of any type, is stored with that identifier.
 
-**R4.** Tokens are compared within one shared variable and one submission. The same integer in two shared variables, or in two
-submissions, ties nothing. A token is never stored and never answered.
+**R4.** Markers are compared within one shared variable and one submission. The same marker in two shared variables, or in two
+submissions, ties nothing. A marker is never stored and never answered: what is stored and answered is positive.
 
 **R5.** An output variable that is no member is allocated for its element alone, as today.
 
@@ -143,7 +152,7 @@ identifier and its outputs, members included, now with their identifiers.
 
 **R7.** All of it is one transaction: every element, the composite and its links, or nothing.
 
-So the declaration bounds what a submission can tie together (R3 applies to members only), and the tokens choose, per
+So the declaration bounds what a submission can tie together (R3 applies to members only), and the markers choose, per
 submission, what is tied (R3, R4). An element type without any member is allowed: its elements are recorded with the others, in
 the same transaction and under the composite's hash, and share nothing.
 
@@ -155,7 +164,7 @@ The **template of a composite** is the document obtained from one copy of the te
 - every other variable `v` of the type `t` is renamed `t.v`, so that the variables of two types stay apart.
 
 It is what the documentation shows for the composite (§7.5), and what checks C4 and C5 and the warning are computed on. It is a
-picture of the declaration, not of every record: a record may have several elements of a type, or none, and its tokens may keep
+picture of the declaration, not of every record: a record may have several elements of a type, or none, and its markers may keep
 apart what the picture shows joined. The document of a *record* is the merge of the documents of its elements (§8.3).
 
 ## 5. Examples
@@ -187,9 +196,9 @@ A submission, in JSON, and its answer:
 { "isA": "org.openprovenance.prov.template.library.plead.PleadFitAndScore",
   "__elements": [
     { "isA": "org.openprovenance.prov.template.library.plead.PleadTraining",
-      "training": 1, "training_dataset": 201, "filename": "model.pkl", "engineer": 7 },
+      "training": -1, "training_dataset": 201, "filename": "model.pkl", "engineer": 7 },
     { "isA": "org.openprovenance.prov.template.library.plead.PleadValidating",
-      "validating": 1, "testing_dataset": 202, "score_value": 0.93, "engineer": 7 } ] }
+      "validating": -1, "testing_dataset": 202, "score_value": 0.93, "engineer": 7 } ] }
 ```
 
 ```json
@@ -199,13 +208,13 @@ A submission, in JSON, and its answer:
     { "isA": "org.openprovenance.prov.template.library.plead.PleadValidating", "ID": 17, "score": 31,     "validating": 501 } ] }
 ```
 
-Both elements gave the token 1 for their member of `fit_and_score`: both are answered activity 501.
+Both elements gave the marker −1 for their member of `fit_and_score`: both are answered activity 501.
 
 The compiler warns here (§3.1): both templates give their activity `tmpl:startTime` and `tmpl:endTime`. If the two elements give
 different times, activity 501 has two start times. Today's `plead_transforming_composite` has the same property, between elements
 of its one type; nothing checks it.
 
-### Example 2. One preparation step, and tokens that decide
+### Example 2. One preparation step, and markers that decide
 
 A preparation step reads several files; some are transformed, some are filtered; what comes out is one file or several.
 `plead_transforming` and `plead_filtering` have the same shape: a file, an activity, a resulting file.
@@ -218,28 +227,30 @@ A preparation step reads several files; some are transformed, some are filtered;
   "consistsOf": [ "org.openprovenance.prov.template.library.plead.PleadTransforming",
                   "org.openprovenance.prov.template.library.plead.PleadFiltering" ],
   "sharing": {
-    "preparing":     [ "plead_transforming.transforming",     "plead_filtering.filtering" ],
-    "prepared_file": [ "plead_transforming.transformed_file", "plead_filtering.filtered_file" ] } }
+    "preparing":     [ ["plead_transforming", "transforming"],     ["plead_filtering", "filtering"] ],
+    "prepared_file": [ ["plead_transforming", "transformed_file"], ["plead_filtering", "filtered_file"] ] } }
 ```
 
 Its template:
 
 ![The template of plead_preparing](heterogeneous-composites/e2-preparing.svg)
 
-A record of three elements. All three give the same token for `preparing`; the third gives another token for `prepared_file`:
+A record of three elements. All three give the same marker for `preparing`; the third gives another marker for `prepared_file`:
 
-| | Type | `file` | token for `prepared_file` | token for `preparing` | → resulting file | → activity |
+| | Type | `file` | marker for `prepared_file` | marker for `preparing` | → resulting file | → activity |
 |---|---|---|---|---|---|---|
-| 0 | `plead_transforming` | 12 | 1 | 1 | 101 | 501 |
-| 1 | `plead_filtering` | 13 | 1 | 1 | 101 | 501 |
-| 2 | `plead_filtering` | 14 | 2 | 1 | 102 | 501 |
+| 0 | `plead_transforming` | 12 | −1 | −1 | 101 | 501 |
+| 1 | `plead_filtering` | 13 | −1 | −1 | 101 | 501 |
+| 2 | `plead_filtering` | 14 | −2 | −1 | 102 | 501 |
+
+Negative on the way in, positive on the way out: `file` is a file that exists, the two markers are nodes this record makes.
 
 The document of that record (the merge of its three elements; identifiers shown without their prefix):
 
 ![A record of plead_preparing](heterogeneous-composites/e2-preparing-record.svg)
 
 One activity, 501. File 101 is derived from file 12, by a transformation, and from file 13, by a filter; file 102 is derived
-from file 14. With other tokens the same three elements give three resulting files, or three activities: the declaration is the
+from file 14. With other markers the same three elements give three resulting files, or three activities: the declaration is the
 same.
 
 In typed Java (§7.1):
@@ -249,9 +260,9 @@ Plead_preparingInputs c = new Plead_preparingInputs();
 c.__elements.add(transforming12);   // a Plead_transformingInputs_1
 c.__elements.add(filtering13);      // a Plead_filteringInputs_1
 c.__elements.add(filtering14);
-c.shareAllPreparing(1);             // one activity for every element, whatever its type
-c.shareAllPrepared_file(1);         // one resulting file...
-filtering14.filtered_file = 2;      // ...but for the third
+c.shareAllPreparing(-1);            // one activity for every element, whatever its type
+c.shareAllPrepared_file(-1);        // one resulting file...
+filtering14.filtered_file = -2;     // ...but for the third
 ```
 
 ### Example 3. A pipeline in one record (the extension of §9)
@@ -267,10 +278,10 @@ one element and an **input** of another: `split_file1` of `plead_splitting` is t
   "consistsOf": [ "org.openprovenance.prov.template.library.plead.PleadSplitting",
                   "org.openprovenance.prov.template.library.plead.PleadTraining",
                   "org.openprovenance.prov.template.library.plead.PleadValidating" ],
-  "sharing": { "training_set": [ "plead_splitting.split_file1" ],
-               "testing_set":  [ "plead_splitting.split_file2" ] },
-  "feeding": { "training_set": [ "plead_training.training_dataset" ],
-               "testing_set":  [ "plead_validating.testing_dataset" ] } }
+  "sharing": { "training_set": [ ["plead_splitting", "split_file1"] ],
+               "testing_set":  [ ["plead_splitting", "split_file2"] ] },
+  "feeding": { "training_set": [ ["plead_training", "training_dataset"] ],
+               "testing_set":  [ ["plead_validating", "testing_dataset"] ] } }
 ```
 
 ![The template of plead_pipeline](heterogeneous-composites/e3-pipeline.svg)
@@ -278,6 +289,9 @@ one element and an **input** of another: `split_file1` of `plead_splitting` is t
 Three activities, each of its own element; the two parts of the split are the nodes that tie the record together. Without
 `feeding`, this takes three submissions, the client carrying the identifiers of the first answer into the next two, and nothing
 makes the three one record.
+
+In a submission, the splitting element gives `split_file1` the marker −1, and the training element gives `training_dataset`
+the same −1, where it would otherwise give the identifier of a file that exists: the sign says which (§9).
 
 ## 6. Compilation: the server side
 
@@ -311,7 +325,7 @@ CompositeModel
 ```
 
 `CompositeTemplateCompilerConfig` keeps `consistsOf` and `sharing` for today's form and gains the two new shapes (its JSON takes
-a string or a list, a list or an object); `template-project-schema.json` says so with `oneOf`. `ConfigProcessor` asks the model
+a string or a list, a list or an object whose values are lists of pairs); `template-project-schema.json` says so with `oneOf`. `ConfigProcessor` asks the model
 whether a composite is of today's form: if so, it takes today's path, untouched.
 
 The **variant** of an element type is what `CompilerBeanGenerator.newVariant` already makes: the bean of inputs of the template
@@ -342,7 +356,7 @@ CREATE OR REPLACE FUNCTION insert_plead_fit_and_score_array(
         SELECT (_plead_validating[_i]).*, _plead_validating_ord[_i] AS _ord
         FROM generate_subscripts(_plead_validating, 1) AS _i),
 
-    -- one allocation per shared variable, over the tokens of all its members, whatever their type
+    -- one allocation per shared variable, over the markers of all its members, whatever their type
     _fit_and_score_tokens AS (
         SELECT _token, id, insert_into_activity(id) AS _newid
         FROM (SELECT _token, cast(nextval('activity_id_seq') AS INT) AS id
@@ -373,12 +387,12 @@ CREATE OR REPLACE FUNCTION insert_plead_fit_and_score_array(
  $$ language SQL;
 ```
 
-- The token table of a shared variable is the **union** of the tokens of its members: this is the whole of heterogeneous sharing.
+- The table of markers of a shared variable is the **union** of the markers of its members: this is the whole of heterogeneous sharing.
   `UNION` removes duplicates, as `DISTINCT ON` does today.
 - The answer has one row per element, with its position and its template, and one column per **output variable name** of any
   element type (hence C8). A member is answered under its own name in its own type: `training` and `validating` above hold the
   same identifier. A column that is not of the row's type is null.
-- A join, not a left join, ties an element to its tokens: an element without a token for a member disappears from the answer.
+- A join, not a left join, ties an element to its markers: an element without a marker for a member disappears from the answer.
   The stores refuse it before, as today, and check that the answer has as many rows as the submission.
 - Within a type, rows are inserted in the order sent, so that identifiers grow with positions, as the correction of the order of
   a composite's elements (Rust store design, §6.3) made them for one type.
@@ -427,13 +441,13 @@ today, version 1, byte for byte. A reader of version 1 refuses version 2, as the
 The beans are written through PAST, once for the four languages.
 
 - **Element interface.** For a composite `c`, three interfaces: `<C>Element` (beans), `<C>InputsElement`, `<C>OutputsElement`.
-  `<C>InputsElement` declares, for each shared variable `s`, `void share<S>(Integer token)`.
+  `<C>InputsElement` declares, for each shared variable `s`, `void share<S>(Integer marker)`.
 - **Variants.** The variant `<T>Inputs_<n>` of each element type implements `<C>InputsElement`: `share<S>` assigns the members
   of `s` that the type has, and does nothing if it has none. `<T>Bean` and `<T>Outputs` implement the other two. A class that
   exists today gains an `implements`, in a catalogue that declares such a composite, and in no other.
 - **Composite beans.** `<C>Bean`, `<C>Inputs`, `<C>Outputs` as today, with `List<<C>…Element> __elements`. No constant
   `consistsOf`, and `type` is left null: each element has its own `isA`. `<C>Inputs` has `shareAll<S>(v)` and `distinct<S>(v)`
-  for each shared variable, which call `share<S>` on each element; `addElements(Object)` accepts the classes of its types.
+  for each shared variable, which call `share<S>` on each element, `distinct<S>` counting down from `v` as today (§2); `addElements(Object)` accepts the classes of its types.
 - **In Rust** an interface with a closed set of implementations is an `enum`, one case per element type, read and written by its
   `isA`. PAST has no such notion today: it gains one (an interface that lists its implementations), which the Java, Python and
   JavaScript emitters write as an interface or as nothing, and the Rust emitter as an enum. This is the part of the compiler
@@ -467,7 +481,8 @@ meaning. `type` is empty.
 
 `CompilerJsonSchema` writes `__elements.items` as a reference to the definition of the one element type, with the shared
 variables added to its inputs. For the new form: `items` is `oneOf` the definitions of the variants, each with `isA` as a
-constant, which is what tells them apart; `isA` is required in each element.
+constant, which is what tells them apart; `isA` is required in each element. A member keeps what a shared variable has today:
+required, `"maximum": -1`, and its description marked as a shared variable.
 
 ### 7.5 Documentation
 
@@ -517,17 +532,21 @@ templates, as today.
 Not in the request, which is about output variables; example 3 shows why it comes with several types. It is the last stage of
 the board and is not needed by the others.
 
-**Declaration.** `feeding` maps a shared variable to **input** variables of element types. Checks: the shared variable exists;
+**Declaration.** `feeding` maps a shared variable to **input** variables of element types, each written as a member is: a list of
+two names. Checks: the shared variable exists;
 each fed variable is an input, an identifier, of the same table, type, prefix and kind as the shared variable (C4, C5); a
 variable is fed by at most one shared variable.
 
-**Meaning.** In an element, a fed input is given either an identifier, as today, or a token of the shared variable, and not
-both. With a token, it is stored with the identifier that the shared variable allocates for that token. A token that no *member*
-holds in the same submission is refused: nothing in the record made that node.
+**Meaning.** In an element, a fed input is given either an identifier, as today, or a marker of the shared variable. Its sign
+says which: positive, a node that exists; negative, the node that the shared variable allocates for that marker, with whose
+identifier the input is stored. A marker that no *member* holds in the same submission is refused: nothing in the record made
+that node.
 
-**Compilation.** The variant of the type has, beside the input `v`, a field `v__token`. The array function takes one more
-parameter per fed input (the tokens, by position), joins it to the token table with a left join, and passes
-`COALESCE(<allocated>, v)` to the insert. The token table of the shared variable is still made from its members alone.
+**Compilation.** Because a marker is negative, a fed input needs nothing of its own: no second field in the bean, no parameter
+more in SQL, and an element type that is only fed has no variant. The array function joins the input to the table of markers
+of its shared variable with a left join, and passes `COALESCE(<allocated>, v)` to the insert: a positive `v` meets no marker
+and passes as it is. That table is still made from the members alone. In the JSON schema a fed input loses nothing: it is an
+integer, of either sign.
 
 **A defect this gives a meaning to.** Today a composite that lists an *input* in `sharing` has SQL that does not load (`TODO.md`,
 under T53, found with `"sharing": ["measuring", "operator"]`: `insert_<composite>` uses `input_operator`, its parameter is
@@ -538,7 +557,7 @@ refuses it (C3) with a message, in today's form too, instead of writing SQL that
 
 | Risk | What limits it |
 |---|---|
-| The generated SQL of the new form is wrong in a way the sketch does not show (evaluation of the CTEs, order) | its stage runs it on PostgreSQL before any client is written: order, tokens across types, and the one-type composite against today's |
+| The generated SQL of the new form is wrong in a way the sketch does not show (evaluation of the CTEs, order) | its stage runs it on PostgreSQL before any client is written: order, markers across types, and the one-type composite against today's |
 | A sum of classes in PAST, for Rust | a stage of its own, after Java works; until then the Rust store records through its JSON call |
 | A place that assumes one type is missed | the first stage lists them from the code; the test catalogue is compiled and its four languages built |
 | The change touches today's composites | today's form takes today's path; generated files of the library are compared before and after each stage |
@@ -548,7 +567,8 @@ refuses it (C3) with a message, in today's form too, instead of writing SQL that
 ## 11. What was read, run, and not
 
 *Read*: the declaration classes and schema; `ConfigProcessor`, `CompilerBeanGenerator`, `CompilerSQL` and `CompilerSqlComposer` where
-they handle `sharing` and `consistsOf`; the SQL and the Java generated for `plead_transforming_composite`; the Java service's
+they handle `sharing` and `consistsOf`; for the convention of markers, `CompilerJsonSchema`, the generator of `distinctX` and
+`CompilerIdentifierRegistry`; the SQL and the Java generated for `plead_transforming_composite`; the Java service's
 `TemplateLogic`, `EnactCsvRecords`, `RecordCsv`, and `TemplateQuery` where it names composites; the Rust descriptor; the Rust store
 design.
 
@@ -556,14 +576,14 @@ design.
 
 *Not run, not checked*: the SQL of §6.2; the generators of §7.2 beyond their names and what they generate for `plead`; the Python
 and JavaScript emitters; `forms.html`, which composes composites in the browser and will need its own look; the merge of a node
-with two start times.
+with two start times; whether anything but the JSON schema refuses, today, a marker that is not negative (none was found).
 
 ## 12. Questions for Luc
 
 | | Question | Recommendation | Alternative |
 |---|---|---|---|
 | **H1** | Extend the `composite` entry, or a new `@type`? | **Extend**: `consistsOf` a list, `sharing` an object. A composite is one notion, and today's form is its case of one type. | A new `@type` (`"mixed"`): no field with two shapes, but two notions to explain and to keep in step. |
-| **H2** | How does `sharing` name a member? | **`<template name>.<variable>`**, in a list: short, and a template may give two variables. | An object from fully qualified name to variable: consistent with `consistsOf`, but long. |
+| **H2** | How does `sharing` name a member? | **Ruled, 2027-01-02: a list of two names**, `["<template name>", "<variable>"]`. A template may give two variables: two members. | Was proposed: `<template name>.<variable>`. Also: an object from fully qualified name to variable. |
 | **H3** | Do today's composites move to the new path? | **No**: today's form is compiled as today, and nothing generated for it changes. Once the new path is proven equal on one type, moving them is a separate decision. | Move them at once: one path, but every generated composite changes, and so do its stored functions. |
 | **H4** | The SQL array function: typed arrays with positions, or one JSON parameter? | **Typed arrays with positions**, two parameters per type. | One `jsonb` parameter, turned into records by `isA` in SQL: keeps order by itself, but the signature no longer says what is sent. |
 | **H5** | Build `feeding` (§9)? | **Yes, as the last stage.** A pipeline cannot be one record without it. | Leave it: the design and the first stages do not depend on it. |
@@ -572,3 +592,4 @@ with two start times.
 | **H8** | An element type with a `@unique` variable | **Refused** when compiling, until T77 and T92 are settled. | Allowed, with the insert that does not handle a repeated value, as today's composites. |
 | **H9** | Where do the examples live? | **A test catalogue** in the compiler's tests, then in the Rust catalogue tests. `plead_fit_and_score` and `plead_preparing` enter `tp_plead.json` only on your word: they add files to the library, and tables to its stores. | In the library from the start. |
 | **H10** | Languages | **All four are written, through PAST.** Tested: Java and Rust against a database; Python and JavaScript loaded and a composite built, as T50 and T53 test today's. | Java and Rust only, the two others refusing the new form. |
+| **H11** | A member given a value that is not negative | **Refused by both stores**, for a composite of the new form, before anything is stored: a positive value there is most likely an identifier given by mistake, and with `feeding` the sign is what tells a marker from an identifier. Today's form is left as it is (H3): only its JSON schema says it. | A convention only, as today: any integer ties. Then `feeding` cannot go by the sign and needs a field of its own for the marker. |

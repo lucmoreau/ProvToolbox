@@ -1,7 +1,7 @@
 # Heterogeneous composite templates: implementation board
 
 Status: **proposed 2027-01-01 (T95). No stage is started**: ruled on 2027-01-02: H1 to H10 and H12 (design §12.1);
-open: H11 (the stores, HC7 and HC8) and H13 (HC11). Implementation starts on Luc's word.
+open: H11 (the stores, HC7 and HC8; not final, to look at again there) and H13 (HC11). Implementation starts on Luc's word.
 Markers are negative numbers (design §2), in every test below. H2 is ruled: a member is a list of two names.
 Design: [HETEROGENEOUS-COMPOSITES-DESIGN.md](HETEROGENEOUS-COMPOSITES-DESIGN.md) (sections are cited as §, questions as H, checks as C).
 

@@ -659,3 +659,6 @@ with two start times; whether anything but the JSON schema refuses, today, a mar
 
 Open: **H11** (a member that is not negative: refused, or a convention only) and **H13** (how a fed input is said to hold a marker).
 H13 concerns HC11 alone; H11 concerns the stores (HC7, HC8). Nothing else waits.
+
+**H11 is not final** (Luc, 2027-01-02): the alternative, a convention only, may be neither viable nor elegant. Neither answer is
+taken as decided; it is looked at again when the stores are reached (HC7), with what the code then shows.
